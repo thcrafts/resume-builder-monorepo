@@ -61,6 +61,10 @@ export class Resume {
   @Prop({ required: false })
   coverLetter?: string;
 
+  /** Collected job (apps/service) this resume was built from, if any. */
+  @Prop({ type: String, required: false, index: true })
+  jobId?: string;
+
   @Prop({
     type: [QuestionSchema],
     default: [],
@@ -73,3 +77,4 @@ export class Resume {
 }
 
 export const ResumeSchema = SchemaFactory.createForClass(Resume);
+ResumeSchema.index({ userId: 1, createdAt: -1 });

@@ -1,0 +1,5 @@
+pymongo>=4.8,<5
+# 1.x prints v30 deprecation banners on every client; 0.21 fully supports server 27.
+typesense>=0.21,<1
+python-dotenv>=1.0,<2
+certifi>=2024.2.2

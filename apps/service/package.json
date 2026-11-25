@@ -1,0 +1,14 @@
+{
+  "name": "resume-builder-service",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Runtime service that collects fully-remote job postings into MongoDB + Typesense",
+  "scripts": {
+    "setup": "node scripts/py.mjs setup --dev",
+    "dev": "node scripts/py.mjs run collector.runner",
+    "once": "node scripts/py.mjs run collector.runner --once",
+    "discover": "node scripts/py.mjs run collector.discover",
+    "test": "node scripts/py.mjs run pytest -q",
+    "lint": "node scripts/py.mjs run ruff check collector tests"
+  }
+}

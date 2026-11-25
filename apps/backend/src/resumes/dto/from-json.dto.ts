@@ -6,6 +6,7 @@ export const fromJsonSchema = z.object({
   jobDescription: z.string().min(1, 'Job description is required'),
   aiModel: z.string().min(1, 'AI model provider is required'),
   aiVersion: z.string().min(1, 'AI model version is required'),
+  jobId: z.string().regex(/^[a-f0-9]{32}$/).optional(),
   jsonContent: z
     .string()
     .min(1, 'JSON content is required')

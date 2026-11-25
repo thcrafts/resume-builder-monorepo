@@ -177,6 +177,7 @@ export class ResumesService {
     aiModel?: string,
     aiVersion?: string,
     generationSource: 'ai' | 'manual' = 'ai',
+    jobId?: string,
   ) {
     const pdfSettings = await this.getResumePdfSettingsForUser(userId);
     const pdfBuffer = await this.generatePDF(
@@ -196,11 +197,17 @@ export class ResumesService {
       aiModel,
       aiVersion,
       generationSource,
+      jobId,
     });
 
     const savedResume = await resume.save();
 
-    return { resume: savedResume, pdfBuffer, userName };
+    return {
+      resume: savedResume,
+      resumeId: savedResume._id.toString(),
+      pdfBuffer,
+      userName,
+    };
   }
 
   /**
@@ -213,6 +220,7 @@ export class ResumesService {
     jobDescription: string,
     aiModel?: string,
     aiVersion?: string,
+    jobId?: string,
   ) {
     await this.assertUnderGenerationConcurrencyCap(userId);
 
@@ -224,6 +232,7 @@ export class ResumesService {
       status: 'in_progress',
       aiModel,
       aiVersion,
+      jobId,
     });
 
     const savedResume = await resume.save();

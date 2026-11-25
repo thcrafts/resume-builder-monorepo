@@ -50,3 +50,12 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 
 # Backend uploads (generated at runtime)
 apps/backend/uploads/
+
+# Python job service
+apps/service/.venv/
+apps/service/data/
+apps/service/.env
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/

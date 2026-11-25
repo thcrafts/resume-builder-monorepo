@@ -1,0 +1,40 @@
+# Local infrastructure for development. Works with Docker Desktop, Docker Engine
+# on Ubuntu, or Docker inside WSL (scripts/compose.mjs picks the right one).
+#
+#   npm run infra:up            # Typesense only
+#   npm run infra:up -- --mongo # Typesense + MongoDB (fresh machines without Mongo)
+#   npm run infra:down
+name: resume-builder
+
+services:
+  typesense:
+    image: typesense/typesense:27.1
+    restart: unless-stopped
+    # Host port defaults to 8118 so it does not collide with other Typesense
+    # instances that commonly sit on 8108.
+    ports:
+      - "${TYPESENSE_PORT:-8118}:8108"
+    volumes:
+      - typesense-data:/data
+    command:
+      - --data-dir=/data
+      - --api-key=${TYPESENSE_API_KEY:-dev-typesense-key}
+      - --enable-cors
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c ':> /dev/tcp/127.0.0.1/8108' || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  mongo:
+    image: mongo:7
+    profiles: ["mongo"]
+    restart: unless-stopped
+    ports:
+      - "${MONGO_PORT:-27017}:27017"
+    volumes:
+      - mongo-data:/data/db
+
+volumes:
+  typesense-data:
+  mongo-data:

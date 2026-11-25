@@ -33,12 +33,14 @@ import {
 import { sendAttachment } from '../common/download-headers';
 import { formatAiProviderError } from '../ai/format-ai-error';
 import { sanitizeFilename } from '@resume-builder/shared';
+import { JobApplicationsService } from '../jobs/job-applications.service';
 
 @Controller('resumes')
 export class ResumesController {
   constructor(
     private resumesService: ResumesService,
     private resumeGenerationService: ResumeGenerationService,
+    private jobApplications: JobApplicationsService,
   ) {}
 
   @UseGuards(JwtAuthGuard)
@@ -89,6 +91,12 @@ export class ResumesController {
         generateResumeDto.jobDescription,
         generateResumeDto.aiModel,
         generateResumeDto.aiVersion,
+        generateResumeDto.jobId,
+      );
+      await this.jobApplications.markFromResume(
+        req.user._id,
+        generateResumeDto.jobId,
+        resumeRecord._id.toString(),
       );
 
       // Send resume ID immediately so frontend can redirect
@@ -174,7 +182,7 @@ export class ResumesController {
       json.contact.email = json.contact.email.match(/\[([^\]]+)\]\(mailto:[^)]+\)/)?.[1] ?? json.contact.email;
     }
 
-    const { pdfBuffer, userName } = await this.resumesService.create(
+    const { pdfBuffer, userName, resumeId } = await this.resumesService.create(
       req.user._id,
       req.user.name,
       fromJsonDto.companyName,
@@ -187,7 +195,9 @@ export class ResumesController {
       fromJsonDto.aiModel,
       fromJsonDto.aiVersion,
       'manual',
+      fromJsonDto.jobId,
     );
+    await this.jobApplications.markFromResume(req.user._id, fromJsonDto.jobId, resumeId);
     const filename = `${sanitizeFilename(userName)}.pdf`;
     sendAttachment(res, 'application/pdf', filename, pdfBuffer);
   }

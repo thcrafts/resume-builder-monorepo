@@ -1,0 +1,318 @@
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
+
+import { AiService } from '../ai/ai.service';
+import { UsersService } from '../users/users.service';
+import { ListJobsDto } from './dto/jobs.dto';
+import {
+  ApplicationState,
+  JobApplicationsService,
+} from './job-applications.service';
+import {
+  extractJsonLdJobPosting,
+  fetchJobPageHtml,
+  pageText,
+} from './job-page';
+import { Job } from './schemas/job.schema';
+import {
+  TypesenseJobDoc,
+  TypesenseSearch,
+  TypesenseSearchResult,
+  TypesenseService,
+  tsValue,
+} from './typesense.service';
+
+/** Descriptions shorter than this are treated as missing and enriched on open. */
+export const MIN_DESCRIPTION_CHARS = 200;
+const ENRICH_RETRY_MS = 24 * 3600 * 1000;
+const MAX_FILTER_IDS = 1500;
+
+export interface JobListItem {
+  id: string;
+  title: string;
+  company: string;
+  location: string;
+  regions: string[];
+  platform: string;
+  postedAt: string;
+  hasSalary: boolean;
+  closed: boolean;
+  employmentType: string | null;
+  application: ApplicationState | null;
+}
+
+export interface JobSection {
+  items: JobListItem[];
+  total: number;
+  page: number;
+  hasMore: boolean;
+}
+
+export interface FacetCount {
+  value: string;
+  count: number;
+}
+
+/** Build the shared Typesense filter for a list request (date window + chips). */
+export function buildBaseFilter(
+  dto: Pick<ListJobsDto, 'from' | 'to' | 'hideClosed'>,
+): string[] {
+  const from = Math.floor(dto.from.getTime() / 1000);
+  const to = Math.floor(dto.to.getTime() / 1000) - 1;
+  const parts = [`postedAt:[${from}..${to}]`];
+  if (dto.hideClosed) parts.push('closed:=false');
+  return parts;
+}
+
+export function buildChipFilter(
+  dto: Pick<ListJobsDto, 'regions' | 'platforms'>,
+): string[] {
+  const parts: string[] = [];
+  if (dto.regions.length)
+    parts.push(`regions:=[${dto.regions.map(tsValue).join(',')}]`);
+  if (dto.platforms.length)
+    parts.push(`platform:=[${dto.platforms.map(tsValue).join(',')}]`);
+  return parts;
+}
+
+/** Split applied ids according to the outcome filter. */
+export function selectAppliedIds(
+  applications: Map<string, ApplicationState>,
+  outcome: ListJobsDto['outcome'],
+): { all: string[]; shown: string[] } {
+  const all = [...applications.keys()];
+  const shown = all.filter((id) => {
+    const failed = applications.get(id)!.failedAt !== null;
+    return outcome === 'all' || (outcome === 'failed' ? failed : !failed);
+  });
+  return {
+    all: all.slice(0, MAX_FILTER_IDS),
+    shown: shown.slice(0, MAX_FILTER_IDS),
+  };
+}
+
+@Injectable()
+export class JobsService {
+  private readonly logger = new Logger(JobsService.name);
+  private readonly enrichModel: string;
+  private readonly enriching = new Map<string, Promise<void>>();
+
+  constructor(
+    @InjectModel(Job.name) private jobModel: Model<Job>,
+    private typesense: TypesenseService,
+    private applications: JobApplicationsService,
+    private usersService: UsersService,
+    private aiService: AiService,
+    config: ConfigService,
+  ) {
+    this.enrichModel = config.get<string>('jobs.enrichModel')!;
+  }
+
+  private toItem(
+    doc: TypesenseJobDoc,
+    application: ApplicationState | null,
+  ): JobListItem {
+    return {
+      id: doc.id,
+      title: doc.title,
+      company: doc.company,
+      location: doc.location ?? '',
+      regions: doc.regions ?? [],
+      platform: doc.platform,
+      postedAt: new Date(doc.postedAt * 1000).toISOString(),
+      hasSalary: doc.hasSalary,
+      closed: doc.closed,
+      employmentType: doc.employmentType ?? null,
+      application,
+    };
+  }
+
+  async list(userId: string, dto: ListJobsDto) {
+    const applications = await this.applications.forRange(
+      userId,
+      dto.from,
+      dto.to,
+    );
+    const { all, shown } = selectAppliedIds(applications, dto.outcome);
+    const base = buildBaseFilter(dto);
+    const chips = buildChipFilter(dto);
+    const q = dto.q || '*';
+    const common = {
+      q,
+      query_by: 'title,company,location',
+      sort_by: dto.q ? '_text_match:desc,postedAt:desc' : 'postedAt:desc',
+      per_page: dto.perPage,
+    };
+
+    const notApplied: TypesenseSearch = {
+      ...common,
+      page: dto.notAppliedPage,
+      filter_by: [
+        ...base,
+        ...chips,
+        ...(all.length ? [`id:!=[${all.join(',')}]`] : []),
+      ].join(' && '),
+    };
+    const applied: TypesenseSearch | null = shown.length
+      ? {
+          ...common,
+          page: dto.appliedPage,
+          filter_by: [...base, ...chips, `id:[${shown.join(',')}]`].join(
+            ' && ',
+          ),
+        }
+      : null;
+    // Facet counts ignore the chip filters so every chip shows how many it would add.
+    const facets: TypesenseSearch = {
+      q,
+      query_by: common.query_by,
+      filter_by: base.join(' && '),
+      facet_by: 'regions,platform',
+      max_facet_values: 30,
+      per_page: 0,
+    };
+
+    // When "Failed only" is selected, the not-applied section is irrelevant.
+    const searches = [
+      dto.outcome === 'failed' ? null : notApplied,
+      applied,
+      facets,
+    ];
+    const live = searches.filter((s): s is TypesenseSearch => s !== null);
+    const results = await this.typesense.multiSearch(live);
+    const byIndex: Array<TypesenseSearchResult | null> = [];
+    let k = 0;
+    for (const s of searches) byIndex.push(s ? results[k++] : null);
+
+    const section = (
+      r: TypesenseSearchResult | null,
+      pageNo: number,
+    ): JobSection => {
+      const items = (r?.hits ?? []).map((h) =>
+        this.toItem(h.document, applications.get(h.document.id) ?? null),
+      );
+      const total = r?.found ?? 0;
+      return {
+        items,
+        total,
+        page: pageNo,
+        hasMore: pageNo * dto.perPage < total,
+      };
+    };
+    const facetOf = (field: string): FacetCount[] =>
+      (byIndex[2]?.facet_counts ?? [])
+        .find((f) => f.field_name === field)
+        ?.counts.map((c) => ({ value: c.value, count: c.count })) ?? [];
+
+    return {
+      notApplied: section(byIndex[0], dto.notAppliedPage),
+      applied: section(byIndex[1], dto.appliedPage),
+      facets: { regions: facetOf('regions'), platforms: facetOf('platform') },
+      totalInWindow: byIndex[2]?.found ?? 0,
+    };
+  }
+
+  async detail(userId: string, jobId: string) {
+    let job = await this.jobModel.findById(jobId).lean().exec();
+    if (!job) throw new NotFoundException('Job not found');
+
+    if (
+      (job.description ?? '').length < MIN_DESCRIPTION_CHARS &&
+      this.shouldEnrich(job)
+    ) {
+      await this.enrichOnce(userId, job);
+      job = (await this.jobModel.findById(jobId).lean().exec()) ?? job;
+    }
+    const application = await this.applications.forJob(userId, jobId);
+    const description = job.description ?? '';
+    return {
+      id: job._id,
+      title: job.title,
+      company: job.company,
+      location: job.location ?? '',
+      regions: job.regions ?? [],
+      platform: job.platform,
+      url: job.url,
+      postedAt: job.postedAt,
+      dateOnly: !!job.dateOnly,
+      salary: job.salary ?? null,
+      employmentType: job.employmentType ?? null,
+      closed: !!job.closedAt,
+      description,
+      descriptionSource: job.descriptionSource ?? null,
+      descriptionMissing: description.trim().length < 40,
+      application,
+    };
+  }
+
+  private shouldEnrich(job: Job): boolean {
+    return (
+      !job.enrichAttemptAt ||
+      Date.now() - new Date(job.enrichAttemptAt).getTime() > ENRICH_RETRY_MS
+    );
+  }
+
+  /** De-duplicate concurrent enrichment of the same job (double clicks, two tabs). */
+  private enrichOnce(userId: string, job: Job): Promise<void> {
+    const pending = this.enriching.get(job._id);
+    if (pending) return pending;
+    const task = this.enrich(userId, job).finally(() =>
+      this.enriching.delete(job._id),
+    );
+    this.enriching.set(job._id, task);
+    return task;
+  }
+
+  /**
+   * Fill a missing description, cheapest source first:
+   * 1. schema.org JobPosting JSON-LD on the job page (free, exact)
+   * 2. the user's OpenRouter key with the cheap JOB_ENRICH_MODEL
+   * 3. raw visible page text
+   */
+  private async enrich(userId: string, job: Job): Promise<void> {
+    const update: Partial<Job> = { enrichAttemptAt: new Date() };
+    try {
+      const html = await fetchJobPageHtml(job.url);
+      const jsonLd = extractJsonLdJobPosting(html);
+      if (jsonLd) {
+        update.description = jsonLd.description.slice(0, 40_000);
+        update.descriptionSource = 'jsonld';
+      } else {
+        const { title, text } = pageText(html);
+        const keys = await this.usersService.getApiKeysForUser(userId);
+        if (keys.openrouter?.trim() && text.length >= 80) {
+          try {
+            const extracted = await this.aiService.extractJobPostingFromPage(
+              {
+                pageText: text.slice(0, 40_000),
+                pageTitle: title,
+                pageUrl: job.url,
+                companyGuess: job.company,
+                roleGuess: job.title,
+              },
+              keys,
+              this.enrichModel,
+            );
+            update.description = extracted.jobDescription.slice(0, 40_000);
+            update.descriptionSource = 'ai';
+          } catch (error) {
+            this.logger.warn(
+              `AI extraction failed for job ${job._id}: ${(error as Error).message}`,
+            );
+          }
+        }
+        if (!update.description && text.length >= MIN_DESCRIPTION_CHARS) {
+          update.description = text.slice(0, 20_000);
+          update.descriptionSource = 'page';
+        }
+      }
+    } catch (error) {
+      this.logger.warn(
+        `Could not fetch job page for ${job._id}: ${(error as Error).message}`,
+      );
+    }
+    await this.jobModel.updateOne({ _id: job._id }, { $set: update }).exec();
+  }
+}

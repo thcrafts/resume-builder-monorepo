@@ -144,6 +144,7 @@ export class AiService {
       roleGuess?: string;
     },
     apiKeys?: UserApiKeys,
+    model: string = DEFAULT_JD_EXTRACTION_MODEL,
   ) {
     const fallback = {
       companyName: (input.companyGuess || '').trim() || 'Unknown company',
@@ -169,7 +170,7 @@ export class AiService {
       const { data } = await this.openRouterService.createJsonCompletion<unknown>(
         systemPrompt,
         userPrompt,
-        DEFAULT_JD_EXTRACTION_MODEL,
+        model,
         JOB_POSTING_EXTRACT_MAX_TOKENS,
         apiKeys,
       );

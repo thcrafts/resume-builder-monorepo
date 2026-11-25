@@ -211,7 +211,16 @@ export class UsersService {
   }
 
   async create(createUserDto: CreateUserDto) {
-    const createdUser = new this.userModel(createUserDto);
+    // The body is not schema-validated: never let it set server-only fields.
+    const {
+      isSuperAdmin: _isSuperAdmin,
+      encryptedOpenrouterApiKey: _encryptedKey,
+      ...safe
+    } = createUserDto as CreateUserDto & {
+      isSuperAdmin?: unknown;
+      encryptedOpenrouterApiKey?: unknown;
+    };
+    const createdUser = new this.userModel(safe);
     await createdUser.save();
     return this.toPublicUser(
       (await this.userModel

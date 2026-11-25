@@ -46,7 +46,7 @@ export class ResumeSettingsEmbedded {
   includeJdSkillsInCoreTechnologies: boolean;
 }
 
-@Schema()
+@Schema({ timestamps: true })
 export class User {
   @Prop({ required: true, unique: true })
   email: string;
@@ -59,6 +59,13 @@ export class User {
 
   @Prop({ default: 'user', enum: ['user', 'admin'] })
   role: string;
+
+  /**
+   * Can see every user's build stats. Set ONLY via the backend CLI
+   * (`npm run sa -w resume-builder-backend`); no API accepts this field.
+   */
+  @Prop({ type: Boolean, default: false })
+  isSuperAdmin: boolean;
 
   @Prop({
     default: 'template1',

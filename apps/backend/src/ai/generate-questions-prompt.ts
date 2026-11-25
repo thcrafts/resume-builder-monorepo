@@ -1,6 +1,7 @@
 import {
   DEFAULT_QUESTIONS_PROMPT,
   QUESTIONS_VOICE_OVERLAY,
+  untrusted,
 } from '@resume-builder/shared';
 import { cleanText } from './clean-text';
 
@@ -21,7 +22,7 @@ export function buildQuestionsSystemInstructions(options: {
   return [
     prompt,
     QUESTIONS_VOICE_OVERLAY,
-    `Job description:\n${cleanText(options.jobDescription)}`,
-    `Resume:\n${JSON.stringify(resumeCopy)}`,
+    `Job description:\n${untrusted('job_description', cleanText(options.jobDescription))}`,
+    `Resume:\n${untrusted('resume_json', JSON.stringify(resumeCopy))}`,
   ].join('\n\n');
 }

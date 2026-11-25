@@ -1,4 +1,4 @@
-import { SUMMARY_SKILL_MENTION_LIMIT } from '@resume-builder/shared';
+import { SUMMARY_SKILL_MENTION_LIMIT, untrusted } from '@resume-builder/shared';
 import { cleanText } from './clean-text';
 
 export function buildSummaryChunkUserPrompt(options: {
@@ -12,7 +12,7 @@ export function buildSummaryChunkUserPrompt(options: {
   userInstructions?: string;
 }): string {
   const parts = [
-    `Job Context:\n${cleanText(options.jobContext)}`,
+    `Job Context:\n${untrusted('job_description', cleanText(options.jobContext))}`,
     `Resume Title: ${options.finalTitle}`,
     `Companies:\n${options.companySummaries.join('\n')}`,
   ];

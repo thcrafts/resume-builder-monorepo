@@ -1,6 +1,4 @@
-import {
-  DEFAULT_COMPANY_EXPERIENCE_PROMPT,
-} from '@resume-builder/shared';
+import { DEFAULT_COMPANY_EXPERIENCE_PROMPT } from '@resume-builder/shared';
 import { buildExperienceJsonSchema } from './schemas/experience.schema';
 
 /** Remove employer name mentions so bullets stay generic/credible. */
@@ -54,26 +52,18 @@ export function prepareCompanyExperienceInstructions(options: {
     achievementsCount,
   });
 
+  // Behavioural rules live in DEFAULT_COMPANY_EXPERIENCE_PROMPT (priority
+  // ordered); this block is only the output contract, so a custom user prompt
+  // can never drop it.
   parts.push(`MANDATORY OUTPUT RULES
 - Return valid JSON only matching this schema:
 ${JSON.stringify(experienceJsonSchema, null, 2)}
-- achievements must contain exactly ${achievementsCount} full resume bullet sentences as plain strings (not objects).
-- Do NOT return a skills field — skills are generated from these bullets in a later step.
-- Example (with metric — required in 1–2 bullets): "Cut p95 API latency by <metric target> by redesigning the caching layer on the clinical data platform." (always use the Metric targets given for this role, never a number from this example)
-- Example (no metric — use for the remaining bullets): "Led checkout rewrite for the payments platform, improving reliability under peak traffic."
-- Do NOT return objects like {"text":"..."} — each achievements array item must be a string.
-- NEVER pad the achievements array with true, false, null, numbers, or empty strings — every slot must be a real sentence.
-- NEVER include the company name in any achievement bullet.
-- NEVER change the official job title to the JD title.
-- Do not replace company experience with JD skills. Write about this company's product, mission, job type, and extra context.
-- Keep recent modern frameworks, languages, and key technologies from the candidate skill set in those product bullets.
-- ADD assigned mandatory JD skill names into that existing-work story, together with modern skillsets. No gap-fill, no implied stacks, no weak evidence.
-- Most recent role: include the mandatory JD skills and the mandatory JD experience on the main product, added realistically with modern skillsets. Older roles: weaker match with fewer assigned skills.
-- Each achievement is one sentence: strong action + this company's work + modern/key and added mandatory skill + impact.
-- Numerical improvements (%, ms, $, users, x, weeks) REQUIRED in exactly 1–2 bullets total, using the Metric targets for this role so numbers differ across roles and resumes. The remaining bullets must have no numeric improvement metrics.
-- When Target Role Alignment lists mandatory JD skills or experience for this role, add those into bullets about this employer's main product. Older roles receive fewer skills to add and must stay historically plausible.
-- Do not include a responsibilities field.
-- Do not invent employers, dates, or unsupported technologies.`);
+- achievements must contain exactly ${achievementsCount} full resume bullet sentences as plain strings (never objects like {"text":"..."}).
+- NEVER pad the array with true, false, null, numbers or empty strings — every slot is a real sentence.
+- Do NOT return a skills or responsibilities field.
+- Re-check before answering: NEVER include the company name; NEVER change the official job title; numeric metrics in exactly 1–2 bullets.
+- Example (with metric): "Cut p95 API latency by <metric target> by redesigning the caching layer on the clinical data platform." (use the Metric targets given for this role, never this number)
+- Example (no metric): "Led the checkout rewrite for the payments platform, improving reliability under peak traffic."`);
 
   const overlay = options.industryOverlay?.trim();
   if (overlay) {

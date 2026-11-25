@@ -4,6 +4,7 @@ export * from './job-title-family';
 export * from './tech-stack-skills';
 export * from './resume-settings';
 export * from './default-prompts';
+export * from './untrusted-input';
 export * from './ai-models';
 export * from './candidate-profile';
 export * from './templates';

@@ -30,6 +30,7 @@ import {
   buildExperienceAlignmentUserBlock,
   JD_MOST_RECENT_EXCERPT_CHARS,
   applySummaryExperienceYears,
+  untrusted,
 } from '@resume-builder/shared';
 import { cleanText } from './clean-text';
 import { buildMetricHints } from './metric-hints';
@@ -51,11 +52,16 @@ import {
   jobPostingJsonSchema,
   parseJobPostingResult,
 } from './schemas/job-posting.schema';
-import { parseSummaryResult, summaryJsonSchema } from './schemas/summary.schema';
-import { parseSkillsResult, buildSkillsJsonSchema, buildSkillsFallback } from './schemas/skills.schema';
 import {
-  parseExperienceResult,
-} from './schemas/experience.schema';
+  parseSummaryResult,
+  summaryJsonSchema,
+} from './schemas/summary.schema';
+import {
+  parseSkillsResult,
+  buildSkillsJsonSchema,
+  buildSkillsFallback,
+} from './schemas/skills.schema';
+import { parseExperienceResult } from './schemas/experience.schema';
 import {
   prepareCompanyExperienceInstructions,
   stripCompanyNameFromBullets,
@@ -96,7 +102,7 @@ export class AiService {
     model = DEFAULT_TITLE_MATCH_MODEL,
   ) {
     const userPrompt = [
-      `Job Description:\n${cleanText(jobDescription)}`,
+      `Job Description:\n${untrusted('job_description', cleanText(jobDescription))}`,
       `Professional Title: ${professionalTitle}`,
       `Company Titles:\n${companyTitles.map((t) => `- ${t}`).join('\n')}`,
     ].join('\n\n');
@@ -126,7 +132,7 @@ export class AiService {
 
     const { data } = await this.openRouterService.createJsonCompletion<unknown>(
       systemPrompt,
-      `Job Description:\n${cleanText(jobDescription)}`,
+      `Job Description:\n${untrusted('job_description', cleanText(jobDescription))}`,
       DEFAULT_JD_EXTRACTION_MODEL,
       JD_EXTRACTION_MAX_TOKENS,
       apiKeys,
@@ -149,7 +155,8 @@ export class AiService {
     const fallback = {
       companyName: (input.companyGuess || '').trim() || 'Unknown company',
       roleType:
-        (input.roleGuess || input.pageTitle || '').trim() || 'Software Engineer',
+        (input.roleGuess || input.pageTitle || '').trim() ||
+        'Software Engineer',
       jobDescription: cleanText(input.pageText),
     };
 
@@ -160,20 +167,21 @@ export class AiService {
         ? `Company hint: ${cleanText(input.companyGuess)}`
         : '',
       input.roleGuess ? `Title hint: ${cleanText(input.roleGuess)}` : '',
-      `Page text:\n${cleanText(input.pageText)}`,
+      `Page text:\n${untrusted('page_text', cleanText(input.pageText))}`,
     ]
       .filter(Boolean)
       .join('\n');
 
     try {
       const systemPrompt = `${DEFAULT_JOB_POSTING_EXTRACT_PROMPT}\n\nSchema:\n${JSON.stringify(jobPostingJsonSchema)}`;
-      const { data } = await this.openRouterService.createJsonCompletion<unknown>(
-        systemPrompt,
-        userPrompt,
-        model,
-        JOB_POSTING_EXTRACT_MAX_TOKENS,
-        apiKeys,
-      );
+      const { data } =
+        await this.openRouterService.createJsonCompletion<unknown>(
+          systemPrompt,
+          userPrompt,
+          model,
+          JOB_POSTING_EXTRACT_MAX_TOKENS,
+          apiKeys,
+        );
       return parseJobPostingResult(data, fallback);
     } catch (error) {
       if (fallback.jobDescription.length >= 80) {
@@ -238,7 +246,7 @@ export class AiService {
     const targetCategories = settings.skillCategories.length;
 
     const userPromptParts = [
-      `Job Context:\n${cleanText(jobContext)}`,
+      `Job Context:\n${untrusted('job_description', cleanText(jobContext))}`,
       `Baseline Skills:\n${JSON.stringify(baselineSkills)}`,
     ];
 
@@ -314,7 +322,9 @@ export class AiService {
         {
           baselineSkills,
           roleSkills,
-          jdSkills: settings.includeJdSkillsInCoreTechnologies ? jdSkills : undefined,
+          jdSkills: settings.includeJdSkillsInCoreTechnologies
+            ? jdSkills
+            : undefined,
         },
         settings,
       ),
@@ -360,13 +370,14 @@ export class AiService {
         assignedJdSkills: options?.assignedJdSkills,
       });
 
-      const { data } = await this.openRouterService.createJsonCompletion<unknown>(
-        systemPrompt,
-        userPrompt,
-        model,
-        EXPERIENCE_SKILLS_MAX_TOKENS,
-        apiKeys,
-      );
+      const { data } =
+        await this.openRouterService.createJsonCompletion<unknown>(
+          systemPrompt,
+          userPrompt,
+          model,
+          EXPERIENCE_SKILLS_MAX_TOKENS,
+          apiKeys,
+        );
 
       const parsed = parseExperienceSkillsResult(data);
       return finalizeCompanyExperienceSkills(
@@ -412,7 +423,9 @@ export class AiService {
     const isMostRecent = options?.isMostRecent ?? false;
     const recencyRank = options?.recencyRank ?? (isMostRecent ? 0 : 1);
     const jdEligible = options?.jdEligible !== false;
-    const assignedJdSkills = jdEligible ? options?.assignedJdSkills ?? [] : [];
+    const assignedJdSkills = jdEligible
+      ? (options?.assignedJdSkills ?? [])
+      : [];
     const keyModernSkills = options?.keyModernSkills ?? [];
     const targetAchievements =
       options?.achievementsCount && options.achievementsCount > 0
@@ -450,7 +463,7 @@ export class AiService {
               context: company.context,
             },
           })
-        : `Job Description:\n${cleanText(jobDescription).slice(0, JD_MOST_RECENT_EXCERPT_CHARS)}`,
+        : `Job Description:\n${untrusted('job_description', cleanText(jobDescription).slice(0, JD_MOST_RECENT_EXCERPT_CHARS))}`,
       `Company Context:\n${JSON.stringify({
         company: company.company,
         title: company.title,
@@ -486,13 +499,14 @@ export class AiService {
         .filter(Boolean)
         .join('\n\n');
 
-      const { data } = await this.openRouterService.createJsonCompletion<unknown>(
-        systemInstructions,
-        userPrompt,
-        model,
-        EXPERIENCE_MAX_TOKENS,
-        apiKeys,
-      );
+      const { data } =
+        await this.openRouterService.createJsonCompletion<unknown>(
+          systemInstructions,
+          userPrompt,
+          model,
+          EXPERIENCE_MAX_TOKENS,
+          apiKeys,
+        );
 
       return parseExperienceResult(data);
     };

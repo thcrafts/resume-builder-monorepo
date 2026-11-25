@@ -21,7 +21,10 @@ describe('buildQuestionsSystemInstructions', () => {
 
     expect(prompt.startsWith(cleanText(DEFAULT_QUESTIONS_PROMPT))).toBe(true);
     expect(prompt).toContain(QUESTIONS_VOICE_OVERLAY);
-    expect(prompt).toContain('Job description:\nBuild APIs in TypeScript at Acme.');
+    expect(prompt).toContain(
+      'Job description:\n<job_description>\nBuild APIs in TypeScript at Acme.\n</job_description>',
+    );
+    expect(prompt).toContain('<resume_json>');
     expect(prompt).toContain('"name":"Alex Rivera"');
     expect(prompt).not.toContain('cover_letter');
     expect(prompt).not.toContain('First, ... Second, ... Third');

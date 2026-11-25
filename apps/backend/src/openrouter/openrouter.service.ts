@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { untrusted, withUntrustedInputRule } from '@resume-builder/shared';
 import { cleanText } from '../ai/clean-text';
 import { extractJsonText } from '../ai/extract-json-text';
 import { parseQuestionsResponse } from '../ai/parse-questions-response';
@@ -55,19 +56,12 @@ export class OpenRouterService {
     return key;
   }
 
-  private buildApiError(
-    status: number,
-    body: OpenRouterErrorBody,
-  ): Error {
+  private buildApiError(status: number, body: OpenRouterErrorBody): Error {
     const message = body.error?.message ?? 'OpenRouter request failed';
     const provider = body.error?.metadata?.provider_name;
     const raw = body.error?.metadata?.raw;
     const rawText =
-      typeof raw === 'string'
-        ? raw
-        : raw
-          ? JSON.stringify(raw)
-          : '';
+      typeof raw === 'string' ? raw : raw ? JSON.stringify(raw) : '';
 
     const details = [
       `${status} ${message}`,
@@ -117,16 +111,19 @@ export class OpenRouterService {
 
     for (let attempt = 1; attempt <= OPENROUTER_MAX_ATTEMPTS; attempt += 1) {
       try {
-        const response = await fetch(`${OPENROUTER_BASE_URL}/chat/completions`, {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${this.resolveApiKey(apiKeys)}`,
-            'Content-Type': 'application/json',
-            'HTTP-Referer': 'http://localhost:5173',
-            'X-OpenRouter-Title': OPENROUTER_APP_TITLE,
+        const response = await fetch(
+          `${OPENROUTER_BASE_URL}/chat/completions`,
+          {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${this.resolveApiKey(apiKeys)}`,
+              'Content-Type': 'application/json',
+              'HTTP-Referer': 'http://localhost:5173',
+              'X-OpenRouter-Title': OPENROUTER_APP_TITLE,
+            },
+            body: JSON.stringify(body),
           },
-          body: JSON.stringify(body),
-        });
+        );
 
         const payload = (await response.json()) as
           | ChatCompletion
@@ -220,6 +217,7 @@ export class OpenRouterService {
     strictRetry = true,
   ): Promise<{ data: T; responseId: string }> {
     const keys = apiKeys ?? {};
+    systemPrompt = withUntrustedInputRule(systemPrompt);
     const baseRequest = {
       model,
       max_completion_tokens: maxTokens,
@@ -305,10 +303,13 @@ export class OpenRouterService {
       model,
       max_completion_tokens: 1800,
       messages: [
-        { role: 'system', content: cleanText(instructions) },
+        {
+          role: 'system',
+          content: cleanText(withUntrustedInputRule(instructions)),
+        },
         {
           role: 'user',
-          content: `Job Description: ${cleanText(jobDescription)}\n\nResume JSON: ${resumeJson}\n\nGenerate the cover letter now.`,
+          content: `${untrusted('job_description', cleanText(jobDescription))}\n\n${untrusted('resume_json', resumeJson)}\n\nGenerate the cover letter now.`,
         },
       ],
     });
@@ -328,8 +329,10 @@ Return valid JSON only. No markdown, no emails, no subject lines, no cover lette
 Shape: {"questions_and_answers":[{"question":"...","answer":"..."}]}
 Extract every application question from the user text (including questions inside emails or forms) and answer each one.
 Treat each numbered item or non-empty line as its own question even when it does not end with "?".`;
-    const userContent = `Extract and answer the application questions in the text below. Do not write an email or cover letter.\nQuestions may be one per line and may not end with "?". Answer each separately.\n\n${questionsText}`;
-    const systemContent = `${instructions}\n\n${jsonOnlyRule}`;
+    const userContent = `Extract and answer the application questions in the text below. Do not write an email or cover letter.\nQuestions may be one per line and may not end with "?". Answer each separately.\n\n${untrusted('questions', questionsText)}`;
+    const systemContent = withUntrustedInputRule(
+      `${instructions}\n\n${jsonOnlyRule}`,
+    );
     const questionsSchema = {
       type: 'object',
       properties: {

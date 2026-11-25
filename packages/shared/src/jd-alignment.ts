@@ -1,3 +1,4 @@
+import { untrusted } from './untrusted-input';
 export interface JdAlignmentRequirements {
   languages: string[];
   requiredSkills: string[];
@@ -327,7 +328,9 @@ export function buildExperienceAlignmentUserBlock(options: {
     experienceLine,
     ...companyLines,
     alignmentText,
-    excerpt && isMostRecent ? `Job description excerpt:\n${excerpt}` : '',
+    excerpt && isMostRecent
+      ? `Job description excerpt:\n${untrusted('job_description', excerpt)}`
+      : '',
   ]
     .filter(Boolean)
     .join('\n');
@@ -348,6 +351,6 @@ export function buildCompactJdContextForPrompt(
   return [
     'Job requirements (extracted):',
     alignmentText,
-    `Job description excerpt:\n${excerpt}`,
+    `Job description excerpt:\n${untrusted('job_description', excerpt)}`,
   ].join('\n\n');
 }

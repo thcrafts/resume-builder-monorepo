@@ -199,6 +199,16 @@ class AdapterFixtureTests(TestCase):
         self.assertIn("unexpected RuntimeError", err)
 
 
+class CompanyNameTests(TestCase):
+    def test_slug_names_are_prettified(self):
+        self.assertEqual(adapters.display_company("activate-group-limited", "activate-group-limited"), "Activate Group Limited")
+        self.assertEqual(adapters.display_company("acme_inc", "acme_inc"), "Acme INC")
+        self.assertEqual(adapters.display_company("Stripe", "stripe"), "Stripe")
+        self.assertEqual(adapters.display_company("", "3y-health"), "3y Health")
+        url = "https://acme.wd5.myworkdayjobs.com/External"
+        self.assertEqual(adapters.display_company(url, url), url)
+
+
 class StoreHelperTests(TestCase):
     def row(self, **kw):
         base = dict(platform="Breezy HR", board_slug="Acme", job_id="7", url="https://X.com/a/", company="Acme, Inc.",

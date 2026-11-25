@@ -17,6 +17,8 @@ export interface UserResponse {
   email: string;
   name: string;
   role: "user" | "admin";
+  /** Set only via backend CLI; unlocks the All users overview. */
+  isSuperAdmin?: boolean;
   template?:
     | "template1"
     | "template2"

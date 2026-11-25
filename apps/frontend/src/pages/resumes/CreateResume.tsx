@@ -30,6 +30,10 @@ import { Textarea } from "../../components/ui/textarea";
 import { Label } from "../../components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/card";
 import { Alert, Checkbox, GeneratingSpinner } from "../../components/ui/misc";
+import { Dialog } from "../../components/ui/dialog";
+import { getJob, type JobDetail } from "../../services/jobService";
+import { useJobBoard } from "../../components/jobs/JobBoardContext";
+import { JobPrefillCard } from "./JobPrefillCard";
 
 const aiGenerateSchema = yup
   .object({
@@ -61,12 +65,27 @@ const fromJsonSchema = yup
 
 type AiGenerateFormData = yup.InferType<typeof aiGenerateSchema>;
 type FromJsonFormData = yup.InferType<typeof fromJsonSchema>;
+type JobFields = Pick<AiGenerateFormData, "companyName" | "roleType" | "jobDescription">;
+
+const sameFields = (a: JobFields, b: JobFields) =>
+  a.companyName.trim() === b.companyName.trim() &&
+  a.roleType.trim() === b.roleType.trim() &&
+  a.jobDescription.trim() === b.jobDescription.trim();
+const EMPTY_FIELDS: JobFields = { companyName: "", roleType: "", jobDescription: "" };
 
 const CreateResume: React.FC = () => {
   const { catalog } = useAiModels();
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const fromJsonParam = searchParams.get("fromJson");
+  const jobId = searchParams.get("jobId");
+  const { refresh: refreshJobBoard } = useJobBoard();
+  const [job, setJob] = React.useState<JobDetail | null>(null);
+  const [jobLoading, setJobLoading] = React.useState(false);
+  const [jobError, setJobError] = React.useState<string | null>(null);
+  const [pendingJob, setPendingJob] = React.useState<JobDetail | null>(null);
+  /** Field values last written by a job prefill; edits are anything that differs. */
+  const lastPrefillRef = React.useRef<JobFields>(EMPTY_FIELDS);
   const [generateFromJson, setGenerateFromJson] = React.useState(
     () => fromJsonParam === "1" || !!loadDuplicateResumeDraft(),
   );
@@ -117,6 +136,61 @@ const CreateResume: React.FC = () => {
       jsonContent: "",
     },
   });
+
+  const generateFromJsonRef = React.useRef(generateFromJson);
+  generateFromJsonRef.current = generateFromJson;
+
+  const applyJob = React.useCallback(
+    (detail: JobDetail) => {
+      const fields: JobFields = {
+        companyName: detail.company,
+        roleType: detail.title,
+        jobDescription: detail.description,
+      };
+      // Fill both forms so switching modes keeps the job.
+      aiForm.reset({ ...aiForm.getValues(), ...fields });
+      jsonForm.reset({ ...jsonForm.getValues(), ...fields });
+      lastPrefillRef.current = fields;
+      setJob(detail);
+      setSubmitError(null);
+    },
+    [aiForm, jsonForm],
+  );
+
+  // Load the job selected in the sidebar (?jobId=) and prefill the form.
+  React.useEffect(() => {
+    if (!jobId) {
+      setJob(null);
+      setJobError(null);
+      return;
+    }
+    const controller = new AbortController();
+    setJobLoading(true);
+    setJobError(null);
+    getJob(jobId, controller.signal)
+      .then((detail) => {
+        const current = (generateFromJsonRef.current ? jsonForm : aiForm).getValues();
+        const edited =
+          !sameFields(current, lastPrefillRef.current) && !sameFields(current, EMPTY_FIELDS);
+        if (edited) setPendingJob(detail);
+        else applyJob(detail);
+      })
+      .catch((error: unknown) => {
+        if ((error as { name?: string }).name === "CanceledError") return;
+        const status = (error as { response?: { status?: number } }).response?.status;
+        setJobError(status === 404 ? "That job no longer exists." : "Could not load the job details.");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setJobLoading(false);
+      });
+    return () => controller.abort();
+  }, [jobId, aiForm, jsonForm, applyJob]);
+
+  const clearJob = () => {
+    const next = new URLSearchParams(searchParams);
+    next.delete("jobId");
+    setSearchParams(next, { replace: true });
+  };
 
   const duplicateDraftAppliedRef = React.useRef(false);
 
@@ -226,6 +300,7 @@ const CreateResume: React.FC = () => {
         roleType: data.roleType,
         jobDescription: data.jobDescription,
         industry: "default",
+        ...(jobId ? { jobId } : {}),
       };
 
       const response = await generateResumeStream(payload);
@@ -235,6 +310,7 @@ const CreateResume: React.FC = () => {
         toast.success(
           "Resume generation started — track progress on the Resumes page",
         );
+        if (jobId) refreshJobBoard();
         aiForm.reset({
           companyName: "",
           roleType: "",
@@ -273,6 +349,7 @@ const CreateResume: React.FC = () => {
         jsonContent: data.jsonContent,
         aiModel,
         aiVersion,
+        ...(jobId ? { jobId } : {}),
       });
       const pdfBlob = response.data;
 
@@ -297,6 +374,7 @@ const CreateResume: React.FC = () => {
       window.URL.revokeObjectURL(url);
 
       toast.success("Resume saved and PDF downloaded successfully!");
+      if (jobId) refreshJobBoard();
       navigate("/resumes");
     } catch (error: unknown) {
       const err = error as { response?: { data?: Blob }; message?: string };
@@ -326,7 +404,7 @@ const CreateResume: React.FC = () => {
   };
 
   return (
-    <Card className="mx-auto max-w-3xl">
+    <Card className="mx-auto max-w-4xl">
       <CardHeader className="flex flex-row items-center justify-between">
         <CardTitle>Generate Resume</CardTitle>
         <Link
@@ -338,6 +416,10 @@ const CreateResume: React.FC = () => {
         </Link>
       </CardHeader>
       <CardContent className="space-y-4">
+        {jobId ? (
+          <JobPrefillCard job={job} loading={jobLoading} error={jobError} onClear={clearJob} />
+        ) : null}
+
         <label className="flex items-center gap-2 text-sm">
           <Checkbox
             checked={generateFromJson}
@@ -438,6 +520,40 @@ const CreateResume: React.FC = () => {
           </form>
         )}
       </CardContent>
+
+      <Dialog
+        open={pendingJob !== null}
+        onOpenChange={(open) => !open && setPendingJob(null)}
+        title="Replace your edits?"
+        description={pendingJob ? `${pendingJob.title} · ${pendingJob.company}` : undefined}
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                if (pendingJob) setJob(pendingJob);
+                setPendingJob(null);
+              }}
+            >
+              Keep my edits
+            </Button>
+            <Button
+              type="button"
+              onClick={() => {
+                if (pendingJob) applyJob(pendingJob);
+                setPendingJob(null);
+              }}
+            >
+              Use this job
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm">
+          You changed the company, role or job description. Replace them with the selected job&apos;s details?
+        </p>
+      </Dialog>
     </Card>
   );
 };

@@ -11,6 +11,8 @@ export interface GenerateResumeDto {
   industry?: string;
   aiModel?: string;
   aiVersion?: string;
+  /** Collected job this resume is for (marks it applied). */
+  jobId?: string;
 }
 
 export interface ResumeResponse {
@@ -280,6 +282,7 @@ export interface FromJsonDto {
   jsonContent: string;
   aiModel: string;
   aiVersion: string;
+  jobId?: string;
 }
 
 export const generatePdfFromJson = async (data: FromJsonDto) => {

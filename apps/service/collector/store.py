@@ -18,6 +18,8 @@ BOARDS = "collector_boards"
 DEAD_BOARD_SKIP_DAYS = 7
 TYPESENSE_COLLECTION = "jobs"
 INDEX_BATCH = 500
+# Bump when the shape of indexed documents changes: every recent job is re-pushed.
+INDEX_VERSION = 2
 
 TYPESENSE_SCHEMA = {
     "name": TYPESENSE_COLLECTION,
@@ -123,6 +125,11 @@ class Store:
                 since = datetime.now(UTC) - timedelta(days=45)
                 self.jobs.update_many({"postedAt": {"$gte": since}, "duplicateOf": None}, {"$set": {"indexed": False}})
                 print("[store] created Typesense collection 'jobs'", flush=True)
+            if self.get_state("typesense_index_version") != INDEX_VERSION:
+                since = datetime.now(UTC) - timedelta(days=45)
+                self.jobs.update_many({"postedAt": {"$gte": since}, "duplicateOf": None}, {"$set": {"indexed": False}})
+                self.set_state("typesense_index_version", INDEX_VERSION)
+                print(f"[store] search index format v{INDEX_VERSION}: re-indexing recent jobs", flush=True)
             self._typesense_ready = True
         except Exception as exc:  # noqa: BLE001
             if self._typesense_ready or self.typesense is None:
@@ -232,6 +239,7 @@ class Store:
                     "id": d["_id"],
                     "title": d["title"],
                     "company": d["company"],
+                    "url": d.get("url") or "",  # stored, not indexed
                     "location": d.get("location") or "",
                     "regions": d.get("regions") or ["Unspecified"],
                     "platform": d["platform"],

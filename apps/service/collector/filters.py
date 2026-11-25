@@ -56,6 +56,11 @@ def role_ok(title: str, settings: Settings) -> bool:
 
 REMOTE_RE = re.compile(r"\b(remote|work from home|fully distributed|work anywhere)\b", re.I)
 NON_REMOTE_RE = re.compile(r"\b(hybrid|on[- ]?site|in[- ]?office)\b", re.I)
+LOCATION_LINE_NON_REMOTE_RE = re.compile(
+    r"\b(?:location|work(?:place)? (?:type|model|arrangement)|working pattern)\s*[:\-]\s*[^.\n]{0,60}?"
+    r"\b(?:hybrid|on[- ]?site|in[- ]?office)\b",
+    re.I,
+)
 REMOTE_INTRO_RE = re.compile(
     r"\b(?:fully remote|100% remote|entirely remote|remote-only|"
     r"remote position|remote role|work from home|work from anywhere|"
@@ -70,6 +75,9 @@ def remote_ok(title, location, description="", structured=None, settings: Settin
     if str(structured or "").lower() in ("hybrid", "onsite", "on-site", "on_site"):
         return False
     if NON_REMOTE_RE.search(f"{title} {location}"):
+        return False
+    # A "Location: London / hybrid" line in the posting overrides a remote flag.
+    if LOCATION_LINE_NON_REMOTE_RE.search((description or "")[:1500]):
         return False
     if structured is True or str(structured or "").strip().lower() in ("remote", "fully remote", "100% remote"):
         return True

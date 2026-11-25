@@ -28,11 +28,19 @@ import {
 export const MIN_DESCRIPTION_CHARS = 200;
 const ENRICH_RETRY_MS = 24 * 3600 * 1000;
 const MAX_FILTER_IDS = 1500;
+/** Same rule as the collector: a "Location: X / hybrid" line beats an ATS remote flag. */
+const NON_REMOTE_LOCATION_LINE =
+  /\b(?:location|work(?:place)? (?:type|model|arrangement)|working pattern)\s*[:-]\s*[^.\n]{0,60}?\b(?:hybrid|on[- ]?site|in[- ]?office)\b/i;
+
+export function mentionsNonRemote(description: string): boolean {
+  return NON_REMOTE_LOCATION_LINE.test(description.slice(0, 1500));
+}
 
 export interface JobListItem {
   id: string;
   title: string;
   company: string;
+  url: string;
   location: string;
   regions: string[];
   platform: string;
@@ -118,6 +126,7 @@ export class JobsService {
       id: doc.id,
       title: doc.title,
       company: doc.company,
+      url: doc.url ?? '',
       location: doc.location ?? '',
       regions: doc.regions ?? [],
       platform: doc.platform,
@@ -243,6 +252,7 @@ export class JobsService {
       description,
       descriptionSource: job.descriptionSource ?? null,
       descriptionMissing: description.trim().length < 40,
+      nonRemoteHint: mentionsNonRemote(description),
       application,
     };
   }

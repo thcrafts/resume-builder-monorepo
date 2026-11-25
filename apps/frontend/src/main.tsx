@@ -21,6 +21,9 @@ import CreateResume from "./pages/resumes/CreateResume";
 import LayoutWithoutHeader from "./components/common/LayoutWithoutHeader";
 import { AiModelsProvider } from "./components/common/AiModelsContext";
 import Profile from "./pages/profile";
+import AppShell from "./components/layout/AppShell";
+import Overview from "./pages/overview";
+import AdminOverview from "./pages/admin/overview";
 
 const router = createBrowserRouter([
   {
@@ -42,11 +45,14 @@ const router = createBrowserRouter([
     element: <ProtectedLayout requiredRole="user" />,
     children: [
       {
-        element: <LayoutWithoutHeader />,
+        // Job board on the left, resume app on the right.
+        element: <AppShell />,
         children: [
           { path: "resumes", element: <Resumes /> },
           { path: "resumes/new", element: <CreateResume /> },
           { path: "fromjson", element: <Navigate to="/resumes/new?fromJson=1" replace /> },
+          { path: "overview", element: <Overview /> },
+          { path: "admin/overview", element: <AdminOverview /> },
           { path: "settings", element: <Profile /> },
         ],
       },

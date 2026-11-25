@@ -12,6 +12,7 @@ every source applies identical rules.
 
 from __future__ import annotations
 
+import re
 import xml.etree.ElementTree as ET
 from contextlib import closing
 from datetime import UTC, datetime
@@ -59,6 +60,19 @@ def text_location(location) -> str:
     return ""
 
 
+_SLUG_LIKE = re.compile(r"^[a-z0-9]+(?:[-_.][a-z0-9]+)*$")
+_LEGAL_SUFFIX = {"inc", "llc", "ltd", "gmbh", "bv", "sa", "ag", "plc", "co", "corp"}
+
+
+def display_company(company, slug) -> str:
+    """Board directories often only know the slug: 'activate-group-limited' -> 'Activate Group Limited'."""
+    name = str(company or slug or "").strip()
+    if name and (_SLUG_LIKE.match(name) or name == slug) and not name.startswith("http"):
+        words = re.split(r"[-_.]+", name)
+        return " ".join(w.upper() if w in _LEGAL_SUFFIX and len(w) <= 3 else w.capitalize() for w in words if w)
+    return name
+
+
 def make_record(settings: Settings, platform: str, company: str, slug: str, job: dict) -> dict | None:
     """Apply shared filters; return a normalized record or None.
 
@@ -91,7 +105,7 @@ def make_record(settings: Settings, platform: str, company: str, slug: str, job:
     url = str(job.get("url") or "")
     return {
         "platform": platform,
-        "company": str(company or slug).strip(),
+        "company": display_company(company, slug),
         "title": title,
         "regions": regions([location, str(job.get("other_locations") or "")], flat),
         "location": location,

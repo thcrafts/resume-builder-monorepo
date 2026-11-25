@@ -51,6 +51,9 @@ class RoleRemoteTests(TestCase):
         self.assertTrue(remote_ok("Engineer", "Berlin", "This role is remote and async"))
         self.assertFalse(remote_ok("Engineer", "Berlin", "Benefits: remote Fridays" + " x" * 2000))
         self.assertTrue(remote_ok("Engineer", "Berlin", settings=Settings(workplace="any")))
+        # Regression: Breezy flagged remote, but the posting says hybrid.
+        self.assertFalse(remote_ok("Engineer", "Halifax", "Senior Platform Engineer Location: Halifax / hybrid", structured=True))
+        self.assertTrue(remote_ok("Engineer", "Remote", "We are not a hybrid company; fully remote."))
 
 
 class DateTests(TestCase):

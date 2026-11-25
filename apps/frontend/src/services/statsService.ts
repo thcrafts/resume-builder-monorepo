@@ -1,0 +1,109 @@
+import ApiClient from "./apiClient";
+
+const api = ApiClient.getInstance();
+
+export interface DayCounts {
+  date: string;
+  total: number;
+  completed: number;
+  failed: number;
+  inProgress: number;
+  ai: number;
+  manual: number;
+  applied: number;
+  rejected: number;
+}
+
+export interface StatsSummary {
+  total: number;
+  completed: number;
+  failed: number;
+  manual: number;
+  ai: number;
+  applied: number;
+  rejected: number;
+  activeDays: number;
+  avgPerActiveDay: number;
+  bestDay: { date: string; total: number } | null;
+  failureRate: number;
+}
+
+export interface StatsKpis {
+  today: number;
+  last7Days: number;
+  last30Days: number;
+  allTime: number;
+  streak: number;
+  appliedToday: number;
+}
+
+export interface UserStats {
+  range: { from: string; to: string; tz: string };
+  daily: DayCounts[];
+  summary: StatsSummary;
+  kpis: StatsKpis;
+}
+
+export interface AdminUserRow {
+  _id: string;
+  name: string;
+  email: string;
+  role: string;
+  isSuperAdmin: boolean;
+  today: number;
+  lastBuildAt: string | null;
+  allTime: number;
+  summary: StatsSummary;
+  daily: number[];
+}
+
+export interface CollectorHealth {
+  lastRun: {
+    startedAt?: string;
+    finishedAt?: string | null;
+    status?: string;
+    boards?: number;
+    boardsChecked?: number;
+    jobsUpserted?: number;
+    errors?: number;
+    durationSec?: number;
+  } | null;
+  lastCompleted: { startedAt?: string; finishedAt?: string | null; durationSec?: number } | null;
+  jobsToday: number;
+  totalJobs: number;
+  typesenseUp: boolean;
+  stale: boolean;
+}
+
+export interface AdminOverview {
+  range: { from: string; to: string; tz: string; days: string[] };
+  daily: DayCounts[];
+  summary: StatsSummary & { users: number; activeUsers: number };
+  users: AdminUserRow[];
+  collector: CollectorHealth;
+}
+
+export const browserTimeZone = () =>
+  Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+
+export async function getMyStats(from: string, to: string) {
+  const { data } = await api.get<UserStats>("/api/stats/me", {
+    params: { from, to, tz: browserTimeZone() },
+  });
+  return data;
+}
+
+export async function getAdminOverview(from: string, to: string) {
+  const { data } = await api.get<AdminOverview>("/api/admin/stats", {
+    params: { from, to, tz: browserTimeZone() },
+  });
+  return data;
+}
+
+export async function getAdminUserStats(userId: string, from: string, to: string) {
+  const { data } = await api.get<UserStats & { user: { _id: string; name: string; email: string } }>(
+    `/api/admin/stats/users/${userId}`,
+    { params: { from, to, tz: browserTimeZone() } },
+  );
+  return data;
+}

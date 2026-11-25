@@ -29,7 +29,7 @@ interface ResumeDayRow {
   last: Date;
 }
 
-interface CollectorRunDoc {
+export interface CollectorRunDoc {
   startedAt?: Date;
   finishedAt?: Date | null;
   status?: string;

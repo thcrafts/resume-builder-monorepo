@@ -13,6 +13,7 @@ export interface TypesenseJobDoc {
   id: string;
   title: string;
   company: string;
+  url?: string;
   location?: string;
   regions: string[];
   platform: string;

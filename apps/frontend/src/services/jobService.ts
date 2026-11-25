@@ -1,0 +1,155 @@
+import ApiClient from "./apiClient";
+
+const api = ApiClient.getInstance();
+
+export interface JobApplicationState {
+  appliedAt: string;
+  failedAt: string | null;
+  source: "auto" | "manual";
+  resumeId: string | null;
+}
+
+export interface JobListItem {
+  id: string;
+  title: string;
+  company: string;
+  /** Original posting URL (opened with Ctrl/middle click). */
+  url: string;
+  location: string;
+  regions: string[];
+  platform: string;
+  postedAt: string;
+  hasSalary: boolean;
+  closed: boolean;
+  employmentType: string | null;
+  application: JobApplicationState | null;
+}
+
+export interface JobSection {
+  items: JobListItem[];
+  total: number;
+  page: number;
+  hasMore: boolean;
+}
+
+export interface FacetCount {
+  value: string;
+  count: number;
+}
+
+export interface JobListResponse {
+  notApplied: JobSection;
+  applied: JobSection;
+  facets: { regions: FacetCount[]; platforms: FacetCount[] };
+  totalInWindow: number;
+}
+
+export type JobOutcome = "all" | "pending" | "failed";
+
+export interface JobListQuery {
+  from: Date;
+  to: Date;
+  q?: string;
+  regions?: string[];
+  platforms?: string[];
+  outcome?: JobOutcome;
+  hideClosed?: boolean;
+  notAppliedPage?: number;
+  appliedPage?: number;
+  perPage?: number;
+}
+
+export interface JobDetail {
+  id: string;
+  title: string;
+  company: string;
+  location: string;
+  regions: string[];
+  platform: string;
+  url: string;
+  postedAt: string;
+  dateOnly: boolean;
+  salary: string | null;
+  employmentType: string | null;
+  closed: boolean;
+  description: string;
+  descriptionSource: "ats" | "jsonld" | "ai" | "page" | null;
+  descriptionMissing: boolean;
+  /** The posting text mentions hybrid / on-site in a location line. */
+  nonRemoteHint: boolean;
+  application: JobApplicationState | null;
+}
+
+export interface CollectorStatus {
+  typesenseUp: boolean;
+  stale: boolean;
+  lastRun: {
+    startedAt?: string;
+    finishedAt?: string | null;
+    status?: string;
+    boards?: number;
+    boardsChecked?: number;
+  } | null;
+}
+
+export async function listJobs(query: JobListQuery, signal?: AbortSignal) {
+  const params: Record<string, string> = {
+    from: query.from.toISOString(),
+    to: query.to.toISOString(),
+  };
+  if (query.q?.trim()) params.q = query.q.trim();
+  if (query.regions?.length) params.regions = query.regions.join(",");
+  if (query.platforms?.length) params.platforms = query.platforms.join(",");
+  if (query.outcome && query.outcome !== "all") params.outcome = query.outcome;
+  if (query.hideClosed) params.hideClosed = "true";
+  if (query.notAppliedPage) params.notAppliedPage = String(query.notAppliedPage);
+  if (query.appliedPage) params.appliedPage = String(query.appliedPage);
+  if (query.perPage) params.perPage = String(query.perPage);
+  const { data } = await api.get<JobListResponse>("/api/jobs", { params, signal });
+  return data;
+}
+
+export async function getJob(id: string, signal?: AbortSignal) {
+  // Enrichment may fetch the posting page (and run a cheap model) server-side.
+  const { data } = await api.get<JobDetail>(`/api/jobs/${id}`, { signal, timeout: 60_000 });
+  return data;
+}
+
+export async function setJobApplied(id: string, applied: boolean) {
+  const { data } = await api.put<{ application: JobApplicationState | null }>(
+    `/api/jobs/${id}/application`,
+    { applied },
+  );
+  return data.application;
+}
+
+export async function setJobFailed(id: string, failed: boolean) {
+  const { data } = await api.put<{ application: JobApplicationState | null }>(
+    `/api/jobs/${id}/application/failed`,
+    { failed },
+  );
+  return data.application;
+}
+
+export async function getCollectorStatus() {
+  const { data } = await api.get<CollectorStatus>("/api/jobs-status");
+  return data;
+}
+
+/** Local-midnight bounds for a YYYY-MM-DD calendar day in the browser's timezone. */
+export function dayBounds(day: string): { from: Date; to: Date } {
+  const [y, m, d] = day.split("-").map(Number);
+  return { from: new Date(y, m - 1, d), to: new Date(y, m - 1, d + 1) };
+}
+
+export function localDayString(date = new Date()): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+export function shiftDay(day: string, delta: number): string {
+  const [y, m, d] = day.split("-").map(Number);
+  return localDayString(new Date(y, m - 1, d + delta));
+}

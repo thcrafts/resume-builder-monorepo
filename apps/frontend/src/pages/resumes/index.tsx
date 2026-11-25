@@ -11,13 +11,9 @@ import {
   Eye,
   Copy,
   Pencil,
-  Settings,
-  LogOut,
-  Sun,
-  Moon,
   RefreshCw,
 } from "lucide-react";
-import { Link, useNavigate, useOutletContext } from "react-router";
+import { Link, useNavigate } from "react-router";
 import {
   getResumes,
   getResume,
@@ -36,8 +32,6 @@ import { toast } from "react-toastify";
 import moment from "moment";
 import QuestionsDialog from "../../components/resumes/QuestionsDialog";
 import AiVersionBadge from "../../components/resumes/AiVersionBadge";
-import { useAuth } from "../../components/common/AuthContext";
-import { useThemeMode } from "../../components/common/ThemeContext";
 import { useAiModels } from "../../components/common/AiModelsContext";
 import ModelProviderIcon from "../../components/common/ModelProviderIcon";
 import {
@@ -50,7 +44,6 @@ import {
   loadDownloadedResumePdfIds,
   markResumePdfDownloaded,
 } from "../../constants/downloadedResumePdfs";
-import type { ProtectedLayoutContext } from "../../components/common/ProtectedLayout";
 import { ResumeFiltersBar } from "./ResumeFiltersBar";
 import { getAxiosErrorStatus } from "../../utils/authSession";
 import { downloadPdfWithOverwrite } from "../../utils/downloadPdfWithOverwrite";
@@ -203,47 +196,11 @@ const Resumes: React.FC = () => {
     React.useState(false);
   const [selectedJobDescription, setSelectedJobDescription] =
     React.useState<string>("");
-  const [logoutDialogOpen, setLogoutDialogOpen] = React.useState(false);
-  const [avatarMenuOpen, setAvatarMenuOpen] = React.useState(false);
-  const avatarMenuRef = React.useRef<HTMLDivElement>(null);
   const [generateProgressById, setGenerateProgressById] = React.useState<
     Record<string, GenerateProgress>
   >({});
 
   const navigate = useNavigate();
-  const { logout } = useAuth();
-  const { mode, setMode } = useThemeMode();
-  const { user } = useOutletContext<ProtectedLayoutContext>();
-
-  const userEmail = user.email;
-  const userName = user.name || "";
-
-  const avatarInitial = userEmail.charAt(0).toUpperCase();
-
-  const displayName = userName.trim()
-    ? userName.trim().split(" ")[0]
-    : userEmail.split("@")[0] || "";
-
-  React.useEffect(() => {
-    if (!avatarMenuOpen) return;
-    const onPointerDown = (event: MouseEvent) => {
-      if (
-        avatarMenuRef.current &&
-        !avatarMenuRef.current.contains(event.target as Node)
-      ) {
-        setAvatarMenuOpen(false);
-      }
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setAvatarMenuOpen(false);
-    };
-    window.addEventListener("mousedown", onPointerDown);
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.removeEventListener("mousedown", onPointerDown);
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [avatarMenuOpen]);
 
   React.useEffect(() => {
     if (!coverLetterMenu) return;
@@ -265,21 +222,6 @@ const Resumes: React.FC = () => {
       window.removeEventListener("keydown", onKeyDown);
     };
   }, [coverLetterMenu]);
-
-  const handleSettingsClick = () => {
-    setAvatarMenuOpen(false);
-    navigate("/settings");
-  };
-
-  const handleLogoutClick = () => {
-    setAvatarMenuOpen(false);
-    setLogoutDialogOpen(true);
-  };
-
-  const handleThemeChange = (nextMode: "light" | "dark") => {
-    setMode(nextMode);
-    setAvatarMenuOpen(false);
-  };
 
   const clearProgress = React.useCallback((id: string) => {
     setGenerateProgressById((prev) => {
@@ -996,61 +938,6 @@ const Resumes: React.FC = () => {
               Generate
             </Button>
           </Link>
-          <div className="relative" ref={avatarMenuRef}>
-            <button
-              type="button"
-              className="flex items-center gap-2 rounded-md px-1.5 py-1 hover:bg-accent"
-              onClick={() => setAvatarMenuOpen((open) => !open)}
-            >
-              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground">
-                {avatarInitial}
-              </span>
-              {displayName ? (
-                <span className="text-sm font-medium">{displayName}</span>
-              ) : null}
-            </button>
-            {avatarMenuOpen ? (
-              <div className="absolute right-0 z-50 mt-2 w-48 rounded-md border border-border bg-card py-1 shadow-lg">
-                <button
-                  type="button"
-                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-accent"
-                  onClick={handleSettingsClick}
-                >
-                  <Settings className="h-4 w-4" />
-                  Settings
-                </button>
-                <div className="my-1 border-t border-border" />
-                {mode === "dark" ? (
-                  <button
-                    type="button"
-                    className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-accent"
-                    onClick={() => handleThemeChange("light")}
-                  >
-                    <Sun className="h-4 w-4" />
-                    Light
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-accent"
-                    onClick={() => handleThemeChange("dark")}
-                  >
-                    <Moon className="h-4 w-4" />
-                    Dark
-                  </button>
-                )}
-                <div className="my-1 border-t border-border" />
-                <button
-                  type="button"
-                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-accent"
-                  onClick={handleLogoutClick}
-                >
-                  <LogOut className="h-4 w-4" />
-                  Log out
-                </button>
-              </div>
-            ) : null}
-          </div>
         </div>
       </div>
 
@@ -1641,34 +1528,6 @@ const Resumes: React.FC = () => {
         <p className="whitespace-pre-wrap break-words text-sm">
           {selectedJobDescription}
         </p>
-      </Dialog>
-
-      <Dialog
-        open={logoutDialogOpen}
-        onOpenChange={setLogoutDialogOpen}
-        title="Confirm Logout"
-        footer={
-          <>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setLogoutDialogOpen(false)}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              onClick={() => {
-                logout();
-                setLogoutDialogOpen(false);
-              }}
-            >
-              Logout
-            </Button>
-          </>
-        }
-      >
-        <p className="text-sm">Are you sure you want to log out?</p>
       </Dialog>
 
       {coverLetterMenu ? (

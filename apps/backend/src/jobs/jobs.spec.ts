@@ -5,6 +5,7 @@ import { listJobsSchema } from './dto/jobs.dto';
 import {
   buildBaseFilter,
   buildChipFilter,
+  mentionsNonRemote,
   selectAppliedIds,
 } from './jobs.service';
 import {
@@ -84,6 +85,20 @@ describe('jobs list helpers', () => {
       all: ['a', 'b'],
       shown: ['b'],
     });
+  });
+});
+
+describe('mentionsNonRemote', () => {
+  it('detects hybrid/on-site location lines only', () => {
+    expect(
+      mentionsNonRemote(
+        ['Senior Engineer', 'Location: Halifax / hybrid', 'About'].join('\n'),
+      ),
+    ).toBe(true);
+    expect(mentionsNonRemote('Workplace type: On-site')).toBe(true);
+    expect(
+      mentionsNonRemote('We are not a hybrid company. Fully remote.'),
+    ).toBe(false);
   });
 });
 

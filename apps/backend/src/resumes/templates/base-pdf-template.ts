@@ -30,9 +30,7 @@ export interface PdfFontState {
   fontBoldItalicPath: string | null;
 }
 
-export function createInitialFontState(
-  config: PdfFontConfig,
-): PdfFontState {
+export function createInitialFontState(config: PdfFontConfig): PdfFontState {
   const fallback = config.fallbackFamily ?? {
     regular: config.familyName,
     bold: `${config.familyName}-Bold`,
@@ -118,10 +116,7 @@ export function normalizeResumeData(data: ResumeData): ResumeData {
   };
 }
 
-function findFontVariant(
-  fontsDir: string,
-  variants: string[],
-): string | null {
+function findFontVariant(fontsDir: string, variants: string[]): string | null {
   if (!existsSync(fontsDir)) {
     return null;
   }
@@ -161,10 +156,7 @@ export function findPdfFonts(
     next.fontItalic = `${config.familyName}-Italic`;
   }
 
-  const boldItalicPath = findFontVariant(
-    fontsDir,
-    config.boldItalicVariants,
-  );
+  const boldItalicPath = findFontVariant(fontsDir, config.boldItalicVariants);
   if (boldItalicPath) {
     next.fontBoldItalicPath = boldItalicPath;
     next.fontBoldItalic = `${config.familyName}-BoldItalic`;
@@ -244,8 +236,9 @@ export function renderBulletItems(
   doc.font(fontName).fontSize(fontSize);
 
   for (const item of items) {
-    const itemText = (typeof item === 'string' ? item : String(item ?? ''))
-      .trim();
+    const itemText = (
+      typeof item === 'string' ? item : String(item ?? '')
+    ).trim();
     if (!itemText || itemText === '[object Object]') {
       continue;
     }

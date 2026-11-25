@@ -82,10 +82,11 @@ const QuestionsDialog: React.FC<QuestionsDialogProps> = ({
       setAnswers((prevAnswers) => [...prevAnswers, ...newQaPairs]);
       setQuestions("");
       toast.success("Answers generated successfully!");
-    } catch (error: any) {
+    } catch (error: unknown) {
+      const err = error as { response?: { data?: { message?: string } }; message?: string };
       const errorMessage =
-        error.response?.data?.message ||
-        error.message ||
+        err.response?.data?.message ||
+        err.message ||
         "Failed to generate answers";
       toast.error(errorMessage);
     } finally {

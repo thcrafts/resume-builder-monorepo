@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import * as PDFKit from 'pdfkit';
+import { createPdfDocument } from './templates/pdf-doc-internals';
 
 @Injectable()
 export class CoverLetterPdfService {
@@ -53,8 +53,7 @@ export class CoverLetterPdfService {
   ): Promise<Buffer> {
     return new Promise((resolve, reject) => {
       try {
-        const PDFDoc = (PDFKit as any).default || PDFKit;
-        const doc = new PDFDoc({
+        const doc = createPdfDocument({
           size: 'LETTER',
           margins: {
             top: 0.75 * 72,
@@ -76,9 +75,7 @@ export class CoverLetterPdfService {
         const dearIndex = dearMatch?.index ?? -1;
 
         let headerText =
-          dearIndex >= 0
-            ? coverLetterText.slice(0, dearIndex).trim()
-            : '';
+          dearIndex >= 0 ? coverLetterText.slice(0, dearIndex).trim() : '';
         const contentText =
           dearIndex >= 0
             ? coverLetterText.slice(dearIndex).trim()

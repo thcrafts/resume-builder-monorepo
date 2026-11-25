@@ -16,7 +16,7 @@ const sampleCompany = {
   product: 'Payments',
   mission: 'Move money',
   context: '',
-  order: 0,
+  sortOrder: 0,
 };
 
 const sampleAchievements = [

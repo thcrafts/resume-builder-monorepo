@@ -6,6 +6,7 @@ export type AlertPosition = Extract<
   "top-left" | "top-right" | "bottom-left" | "bottom-right"
 >;
 
+// eslint-disable-next-line react-refresh/only-export-components
 export const ALERT_POSITIONS: Array<{
   value: AlertPosition;
   label: string;
@@ -65,6 +66,7 @@ const ToastPositionProvider: React.FC<React.PropsWithChildren> = ({
   );
 };
 
+// eslint-disable-next-line react-refresh/only-export-components
 export const useToastPosition = () => {
   const context = React.useContext(ToastPositionContext);
   if (!context) {

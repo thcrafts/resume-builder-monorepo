@@ -1,11 +1,12 @@
 import { Module } from '@nestjs/common';
 import { PassportModule } from '@nestjs/passport';
 import { JwtModule } from '@nestjs/jwt';
+import { ConfigService } from '@nestjs/config';
 
 import { UsersModule } from '../users/users.module';
 import { AuthService } from './auth.service';
 import { AdminGuard } from './admin.guard';
-import { jwtConstants } from './constants';
+import { resolveJwtSecret } from './constants';
 import { JwtStrategy } from './jwt.strategy';
 import { LocalStrategy } from './local.strategy';
 import { AuthController } from './auth.controller';
@@ -14,9 +15,12 @@ import { AuthController } from './auth.controller';
   imports: [
     UsersModule,
     PassportModule,
-    JwtModule.register({
-      secret: jwtConstants.secret,
-      signOptions: { expiresIn: '30d' },
+    JwtModule.registerAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        secret: resolveJwtSecret(config.get<string>('jwt.secret')),
+        signOptions: { expiresIn: '30d' },
+      }),
     }),
   ],
   providers: [AuthService, LocalStrategy, JwtStrategy, AdminGuard],

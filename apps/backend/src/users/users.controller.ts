@@ -1,3 +1,4 @@
+import type { AuthedRequest } from 'src/auth/authed-request';
 import {
   Controller,
   Get,
@@ -22,25 +23,25 @@ export class UsersController {
 
   @UseGuards(JwtAuthGuard)
   @Get('profile')
-  async profile(@Request() req) {
+  async profile(@Request() req: AuthedRequest) {
     return this.usersService.findById(req.user._id);
   }
 
   @UseGuards(JwtAuthGuard)
   @Put('profile')
-  async updateProfile(@Request() req, @Body() updateUserDto: UpdateUserDto) {
+  async updateProfile(@Request() req: AuthedRequest, @Body() updateUserDto: UpdateUserDto) {
     return this.usersService.updateProfile(req.user._id, updateUserDto);
   }
 
   @UseGuards(JwtAuthGuard)
   @Post('profile/reveal-api-keys')
-  async revealApiKeys(@Request() req, @Body() body: RevealApiKeysDto) {
+  async revealApiKeys(@Request() req: AuthedRequest, @Body() body: RevealApiKeysDto) {
     return this.usersService.revealApiKeys(req.user._id, body.currentPassword);
   }
 
   @UseGuards(JwtAuthGuard)
   @Get('profile/openrouter-usage')
-  async getOpenrouterUsage(@Request() req) {
+  async getOpenrouterUsage(@Request() req: AuthedRequest) {
     return this.usersService.getOpenrouterUsage(req.user._id);
   }
 

@@ -29,7 +29,6 @@ import {
   type CoverLetterFormat,
 } from "../../services/resumeService";
 import { toast } from "react-toastify";
-import moment from "moment";
 import QuestionsDialog from "../../components/resumes/QuestionsDialog";
 import AiVersionBadge from "../../components/resumes/AiVersionBadge";
 import { useAiModels } from "../../components/common/AiModelsContext";
@@ -47,7 +46,14 @@ import {
 import { ResumeFiltersBar } from "./ResumeFiltersBar";
 import { getAxiosErrorStatus } from "../../utils/authSession";
 import { downloadPdfWithOverwrite } from "../../utils/downloadPdfWithOverwrite";
-import { socket } from "./socket";
+import { useGenerationEvents } from "./useGenerationEvents";
+import {
+  formatProgressLabel,
+  getLocalDateString,
+  matchesChipFilter,
+  normalizeResumeProvider,
+  type ChipFilter,
+} from "./resumeListHelpers";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Label } from "../../components/ui/label";
@@ -69,79 +75,6 @@ import {
 } from "../../components/ui/misc";
 import { cn } from "../../lib/utils";
 
-const getLocalDateString = (date = new Date()) => {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-};
-
-type GenerateProgressStep = "title" | "jd-requirements" | "summary" | "skills" | "experience";
-
-type GenerateProgress = {
-  step: GenerateProgressStep;
-  index?: number;
-  total?: number;
-};
-
-type StatusChipFilter = "completed" | "in_progress" | "failed";
-type ChipFilter = StatusChipFilter | "manual" | `provider:${string}`;
-
-function normalizeResumeProvider(aiModel?: string, aiVersion?: string): string {
-  if (!aiModel) {
-    if (aiVersion?.startsWith("anthropic/")) {
-      return "anthropic";
-    } else if (aiVersion?.startsWith("openai/")) {
-      return "openai";
-    }
-    return "other";
-  }
-  if (aiModel === "claude") {
-    return "anthropic";
-  }
-  if (aiModel === "openai") {
-    return "openai";
-  }
-
-  return aiModel.split("/")[0] || aiModel;
-}
-
-const matchesChipFilter = (resume: ResumeResponse, filter: ChipFilter) => {
-  switch (filter) {
-    case "completed":
-      return resume.status === "completed";
-    case "in_progress":
-      return resume.status === "in_progress";
-    case "failed":
-      return resume.status === "failed";
-    case "manual":
-      return resume.generationSource === "manual";
-    default:
-      if (filter.startsWith("provider:")) {
-        const providerId = filter.slice("provider:".length);
-        return (
-          resume.generationSource !== "manual" &&
-          normalizeResumeProvider(resume.aiModel, resume.aiVersion) ===
-            providerId
-        );
-      }
-      return true;
-  }
-};
-
-function formatProgressLabel(progress?: GenerateProgress): string | null {
-  if (!progress) return null;
-  const stepLabel =
-    progress.step === "jd-requirements"
-      ? "JD requirements"
-      : progress.step === "experience"
-        ? "Experience"
-        : progress.step.charAt(0).toUpperCase() + progress.step.slice(1);
-  if (progress.step === "experience" && progress.index != null && progress.total != null) {
-    return `${stepLabel} ${progress.index}/${progress.total}`;
-  }
-  return stepLabel;
-}
 
 const Resumes: React.FC = () => {
   const { catalog } = useAiModels();
@@ -196,9 +129,6 @@ const Resumes: React.FC = () => {
     React.useState(false);
   const [selectedJobDescription, setSelectedJobDescription] =
     React.useState<string>("");
-  const [generateProgressById, setGenerateProgressById] = React.useState<
-    Record<string, GenerateProgress>
-  >({});
 
   const navigate = useNavigate();
 
@@ -222,15 +152,6 @@ const Resumes: React.FC = () => {
       window.removeEventListener("keydown", onKeyDown);
     };
   }, [coverLetterMenu]);
-
-  const clearProgress = React.useCallback((id: string) => {
-    setGenerateProgressById((prev) => {
-      if (!(id in prev)) return prev;
-      const next = { ...prev };
-      delete next[id];
-      return next;
-    });
-  }, []);
 
   const loadResumes = React.useCallback(
     async (
@@ -301,110 +222,13 @@ const Resumes: React.FC = () => {
     return () => window.clearInterval(intervalId);
   }, [resumes]);
 
-  React.useEffect(() => {
-    type GenerateDonePayload = {
-      id: string;
-      message?: string;
-    };
-
-    type GenerateProgressPayload = {
-      id: string;
-      step: GenerateProgressStep;
-      index?: number;
-      total?: number;
-    };
-
-    function onGenerateDone({ id }: GenerateDonePayload) {
-      clearProgress(String(id));
-      let matchedCompany = "";
-      let matched = false;
-      setResumes((prev) => {
-        matched = prev.some((resume) => String(resume._id) === String(id));
-        if (!matched) {
-          return prev;
-        }
-
-        return prev.map((resume) => {
-          if (String(resume._id) !== String(id)) {
-            return resume;
-          }
-          matchedCompany = resume.companyName;
-          return { ...resume, status: "completed", failureMessage: undefined };
-        });
-      });
-
-      if (!matched) {
-        void loadResumesRef.current(filtersRef.current, { silent: true });
-      }
-
-      toast.success(
-        matchedCompany
-          ? `Resume ready: ${matchedCompany}`
-          : "Resume generated successfully",
-      );
-    }
-
-    function onGenerateFailed({ id, message }: GenerateDonePayload) {
-      clearProgress(String(id));
-      let matchedCompany = "";
-      let matched = false;
-      setResumes((prev) => {
-        matched = prev.some((resume) => String(resume._id) === String(id));
-        if (!matched) {
-          return prev;
-        }
-
-        return prev.map((resume) => {
-          if (String(resume._id) !== String(id)) {
-            return resume;
-          }
-          matchedCompany = resume.companyName;
-          return { ...resume, status: "failed", failureMessage: message };
-        });
-      });
-
-      if (!matched) {
-        void loadResumesRef.current(filtersRef.current, { silent: true });
-      }
-
-      toast.error(
-        message
-          ? matchedCompany
-            ? `${matchedCompany}: ${message}`
-            : message
-          : matchedCompany
-            ? `Resume failed: ${matchedCompany}`
-            : "Resume generation failed",
-      );
-    }
-
-    function onGenerateProgress({
-      id,
-      step,
-      index,
-      total,
-    }: GenerateProgressPayload) {
-      setGenerateProgressById((prev) => ({
-        ...prev,
-        [String(id)]: { step, index, total },
-      }));
-    }
-
-    socket.on("generate:done", onGenerateDone);
-    socket.on("generate:failed", onGenerateFailed);
-    socket.on("generate:progress", onGenerateProgress);
-
-    socket.on("connect_error", (e) => {
-      toast.error(e?.message ?? "Socket connection error");
-    });
-
-    return () => {
-      socket.off("generate:done", onGenerateDone);
-      socket.off("generate:failed", onGenerateFailed);
-      socket.off("generate:progress", onGenerateProgress);
-      socket.off("connect_error");
-    };
-  }, [clearProgress]);
+  const { generateProgressById, clearProgress } = useGenerationEvents(
+    setResumes,
+    React.useCallback(
+      () => void loadResumesRef.current(filtersRef.current, { silent: true }),
+      [],
+    ),
+  );
 
   React.useEffect(() => {
     const today = getLocalDateString();
@@ -1218,7 +1042,7 @@ const Resumes: React.FC = () => {
                     </TableCell>
                     <TableCell className="text-center">
                       {resume.createdAt
-                        ? moment(resume.createdAt).format("MMM DD, YYYY")
+                        ? new Date(resume.createdAt).toLocaleDateString("en-US", { month: "short", day: "2-digit", year: "numeric" })
                         : "-"}
                     </TableCell>
                     <TableCell className="text-center">

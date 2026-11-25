@@ -244,14 +244,6 @@ export const downloadResume = async (id: string) => {
   return fetchBlobDownload(`/api/resumes/${id}/download`);
 };
 
-export const downloadResumeJSON = async (id: string) => {
-  return fetchBlobDownload(`/api/resumes/${id}/download-json`);
-};
-
-export const generateCoverLetter = async (id: string) => {
-  return fetchBlobPost(`/api/resumes/${id}/generate-cover-letter`);
-};
-
 export type CoverLetterFormat = "pdf" | "txt";
 
 export const downloadCoverLetter = async (

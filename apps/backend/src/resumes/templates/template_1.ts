@@ -1,12 +1,21 @@
+import {
+  createPdfDocument,
+  currentFontName,
+  currentFontSize,
+} from './pdf-doc-internals';
 import * as PDFKit from 'pdfkit';
 import { existsSync } from 'fs';
 import { join } from 'path';
-import { ResumeData, DEFAULT_RESUME_PDF_SETTINGS, filterSkillsForPdf, getCertificationText, type ResumePdfSettings } from '.';
+import {
+  ResumeData,
+  DEFAULT_RESUME_PDF_SETTINGS,
+  filterSkillsForPdf,
+  getCertificationText,
+  type ResumePdfSettings,
+} from '.';
 import { normalizeResumeData } from './base-pdf-template';
 
-const titleColor = "#4A4A4A"
-const contentColor = "#2C3E50"
-const defaultColor = "#000000"
+const defaultColor = '#000000';
 
 export class ResumePDFTemplate1 {
   private data: ResumeData;
@@ -45,7 +54,9 @@ export class ResumePDFTemplate1 {
       skills: data.skills,
       experience: data.experience || [],
       education: data.education || [],
-      certifications: Array.isArray(data.certifications) ? data.certifications : [],
+      certifications: Array.isArray(data.certifications)
+        ? data.certifications
+        : [],
     };
   }
 
@@ -53,18 +64,10 @@ export class ResumePDFTemplate1 {
     // const fontsDir = join(process.cwd(), 'assets', 'fonts', 'cambria');
     const fontsDir = join(process.cwd(), 'assets', 'fonts', 'calibri');
 
-    const regularVariants = [
-      'calibri-regular.ttf',
-    ];
-    const boldVariants = [
-      'calibri-bold.ttf',
-    ];
-    const italicVariants = [
-      'calibri-italic.ttf',
-    ];
-    const boldItalicVariants = [
-      'calibri-bold-italic.ttf',
-    ];
+    const regularVariants = ['calibri-regular.ttf'];
+    const boldVariants = ['calibri-bold.ttf'];
+    const italicVariants = ['calibri-italic.ttf'];
+    const boldItalicVariants = ['calibri-bold-italic.ttf'];
 
     if (existsSync(fontsDir)) {
       for (const variant of regularVariants) {
@@ -115,10 +118,9 @@ export class ResumePDFTemplate1 {
     }
   }
 
-  private _registerFonts(doc: any) {
+  private _registerFonts(doc: PDFKit.PDFDocument) {
     if (this.fontPath && existsSync(this.fontPath)) {
       try {
-
         doc.registerFont(this.fontName, this.fontPath);
         if (this.fontBoldPath) {
           doc.registerFont(this.fontBold, this.fontBoldPath);
@@ -140,7 +142,7 @@ export class ResumePDFTemplate1 {
     }
   }
 
-  private _addName(doc: any) {
+  private _addName(doc: PDFKit.PDFDocument) {
     const name = this.data.name || '';
 
     doc
@@ -156,7 +158,7 @@ export class ResumePDFTemplate1 {
     doc.moveDown(0.3);
   }
 
-  private _addTitle(doc: any) {
+  private _addTitle(doc: PDFKit.PDFDocument) {
     const title = this.data.title || '';
 
     if (title) {
@@ -170,7 +172,7 @@ export class ResumePDFTemplate1 {
     doc.moveDown(0.5);
   }
 
-  private _addContact(doc: any) {
+  private _addContact(doc: PDFKit.PDFDocument) {
     const contact = this.data.contact || {};
     const address = contact.address || '';
     const email = contact.email || '';
@@ -185,12 +187,12 @@ export class ResumePDFTemplate1 {
     doc.font(this.fontName).fillColor(defaultColor);
     const addressAndPhone = `${address} | ${phone} | ${email}`;
     doc.text(addressAndPhone, this.marginX, startY, {
-      align: 'center'
+      align: 'center',
     });
     doc.moveDown(1);
   }
 
-  private _addSectionHeader(doc: any, title: string) {
+  private _addSectionHeader(doc: PDFKit.PDFDocument, title: string) {
     // Check if there's enough space for the section header
     // Section header needs: title line with background + spacing
     const headerFontSize = 14;
@@ -256,7 +258,7 @@ export class ResumePDFTemplate1 {
   }
 
   private _estimateTextHeight(
-    doc: any,
+    doc: PDFKit.PDFDocument,
     text: string,
     width: number,
     fontSize: number,
@@ -265,8 +267,8 @@ export class ResumePDFTemplate1 {
     const effectiveLineHeight = lineHeight || fontSize * 1.2;
 
     // Save current font and font size
-    const savedFont = doc._font ? doc._font.name : null;
-    const savedFontSize = doc._fontSize || 12;
+    const savedFont = currentFontName(doc);
+    const savedFontSize = currentFontSize(doc);
 
     // Temporarily set font size for measurement
     doc.fontSize(fontSize);
@@ -283,7 +285,7 @@ export class ResumePDFTemplate1 {
 
         try {
           lineWidth = doc.widthOfString(testLine);
-        } catch (e) {
+        } catch {
           // Fallback: estimate based on average character width
           // Average character width is approximately 0.6 * fontSize for most fonts
           const avgCharWidth = fontSize * 0.6;
@@ -299,7 +301,7 @@ export class ResumePDFTemplate1 {
             let wordWidth: number;
             try {
               wordWidth = doc.widthOfString(word);
-            } catch (e) {
+            } catch {
               const avgCharWidth = fontSize * 0.6;
               wordWidth = word.length * avgCharWidth;
             }
@@ -319,7 +321,7 @@ export class ResumePDFTemplate1 {
       }
 
       return lines * effectiveLineHeight;
-    } catch (e) {
+    } catch {
       // If all else fails, use a simple character-based estimation
       // Restore font state
       if (savedFont) {
@@ -338,7 +340,7 @@ export class ResumePDFTemplate1 {
     }
   }
 
-  private _addSummary(doc: any) {
+  private _addSummary(doc: PDFKit.PDFDocument) {
     this._addSectionHeader(doc, 'PROFESSIONAL SUMMARY');
     const summary = (this.data.summary || '').replace(/\n/g, ' ');
 
@@ -347,13 +349,13 @@ export class ResumePDFTemplate1 {
       width: this.contentWidth,
       align: 'left',
       paragraphGap: 3,
-      lineGap: 3
+      lineGap: 3,
     });
 
     doc.moveDown(1);
   }
 
-  private _addSkills(doc: any) {
+  private _addSkills(doc: PDFKit.PDFDocument) {
     const skills = filterSkillsForPdf(
       this.data.skills || [],
       this.pdfSettings.skillCategories,
@@ -396,7 +398,7 @@ export class ResumePDFTemplate1 {
         width: this.contentWidth,
         align: 'left',
         continued: true,
-        lineGap: 3
+        lineGap: 3,
       });
       doc.font(this.fontName).text(itemsText);
       doc.moveDown(0.3);
@@ -406,7 +408,7 @@ export class ResumePDFTemplate1 {
   }
 
   private _ensureSpaceForSubtitleSection(
-    doc: any,
+    doc: PDFKit.PDFDocument,
     items: string[],
     options: {
       heightEstimateWidth?: number;
@@ -460,7 +462,7 @@ export class ResumePDFTemplate1 {
     }
   }
 
-  private _addSubTitle(doc: any, subtitle: string) {
+  private _addSubTitle(doc: PDFKit.PDFDocument, subtitle: string) {
     doc
       .font(this.fontBold)
       .fontSize(11)
@@ -473,7 +475,7 @@ export class ResumePDFTemplate1 {
   }
 
   private _addBulletItems(
-    doc: any,
+    doc: PDFKit.PDFDocument,
     items: string[],
     options: {
       bulletX?: number;
@@ -514,7 +516,7 @@ export class ResumePDFTemplate1 {
   }
 
   private _addCompanySkills(
-    doc: any,
+    doc: PDFKit.PDFDocument,
     skillsInCompany: string | string[] | undefined,
   ) {
     if (!skillsInCompany) {
@@ -535,7 +537,7 @@ export class ResumePDFTemplate1 {
     doc.moveDown(0.3);
   }
 
-  private _addExperience(doc: any) {
+  private _addExperience(doc: PDFKit.PDFDocument) {
     this._addSectionHeader(doc, 'PROFESSIONAL EXPERIENCE');
     const experiences = this.data.experience || [];
 
@@ -572,7 +574,7 @@ export class ResumePDFTemplate1 {
           width: this.contentWidth,
           align: 'left',
           continued: true,
-          lineGap: 3
+          lineGap: 3,
         });
 
       const company = exp.company || '';
@@ -609,13 +611,11 @@ export class ResumePDFTemplate1 {
         .fillColor(defaultColor)
         .text(` | ${company}`);
 
-      doc
-        .fontSize(companyFontSize)
-        .text(dateLocation, this.marginX, doc.y, {
-          align: 'left',
-          paragraphGap: 3,
-          lineGap: 3
-        });
+      doc.fontSize(companyFontSize).text(dateLocation, this.marginX, doc.y, {
+        align: 'left',
+        paragraphGap: 3,
+        lineGap: 3,
+      });
 
       doc.y = lineY + lineHeight * 1.5;
       doc.moveDown(1);
@@ -662,7 +662,7 @@ export class ResumePDFTemplate1 {
     doc.moveDown(1);
   }
 
-  private _addEducation(doc: any) {
+  private _addEducation(doc: PDFKit.PDFDocument) {
     this._addSectionHeader(doc, 'EDUCATION');
     const educationList = this.data.education || [];
 
@@ -699,7 +699,7 @@ export class ResumePDFTemplate1 {
         .text(edu.degree || '', this.marginX, doc.y, {
           width: this.contentWidth,
           align: 'left',
-          continued: true
+          continued: true,
         });
 
       const institution = edu.institution || '';
@@ -710,37 +710,37 @@ export class ResumePDFTemplate1 {
         ? `${dateRange} | ${location}`.trim()
         : dateRange.trim();
 
-      let graduated = "";
-      if (dateRange.includes(" - ")) {
-        graduated = dateRange.split(" - ")[1];
-      } else if (dateRange.includes(" – ")) {
-        graduated = dateRange.split(" – ")[1];
+      let graduated = '';
+      if (dateRange.includes(' - ')) {
+        graduated = dateRange.split(' - ')[1];
+      } else if (dateRange.includes(' – ')) {
+        graduated = dateRange.split(' – ')[1];
       }
-      let graduatedYear = "";
-      if (graduated.includes("/")) {
-        graduatedYear = graduated.split("/")[1];
-      } else if (graduated.includes(" ")) {
-        graduatedYear = graduated.split(" ")[1];
+      let graduatedYear = '';
+      if (graduated.includes('/')) {
+        graduatedYear = graduated.split('/')[1];
+      } else if (graduated.includes(' ')) {
+        graduatedYear = graduated.split(' ')[1];
       }
-      let months = {
-        "01": "Jan",
-        "02": "Feb",
-        "03": "Mar",
-        "04": "Apr",
-        "05": "May",
-        "06": "Jun",
-        "07": "Jul",
-        "08": "Aug",
-        "09": "Sep",
-        "10": "Oct",
-        "11": "Nov",
-        "12": "Dec",
+      const months = {
+        '01': 'Jan',
+        '02': 'Feb',
+        '03': 'Mar',
+        '04': 'Apr',
+        '05': 'May',
+        '06': 'Jun',
+        '07': 'Jul',
+        '08': 'Aug',
+        '09': 'Sep',
+        '10': 'Oct',
+        '11': 'Nov',
+        '12': 'Dec',
       };
-      let graduatedMonth = ""
-      if (graduated.split("/")[0].length < 3) {
-        graduatedMonth = months[graduated.split("/")[0]];
+      let graduatedMonth = '';
+      if (graduated.split('/')[0].length < 3) {
+        graduatedMonth = months[graduated.split('/')[0]];
       } else {
-        graduatedMonth = graduated.split("/")[0].substring(0, 3);
+        graduatedMonth = graduated.split('/')[0].substring(0, 3);
       }
 
       // Render degree title
@@ -750,10 +750,15 @@ export class ResumePDFTemplate1 {
           .fontSize(11.5)
           // .fillColor('#2C3E50')
           .fillColor(defaultColor)
-          .text(` | ${institution} | Graduated ${graduatedMonth} ${graduatedYear}`, this.marginX, doc.y, {
-            width: this.contentWidth,
-            align: 'left',
-          });
+          .text(
+            ` | ${institution} | Graduated ${graduatedMonth} ${graduatedYear}`,
+            this.marginX,
+            doc.y,
+            {
+              width: this.contentWidth,
+              align: 'left',
+            },
+          );
       } else {
         doc
           .font(this.fontName)
@@ -769,7 +774,7 @@ export class ResumePDFTemplate1 {
     }
   }
 
-  private _addCertifications(doc: any) {
+  private _addCertifications(doc: PDFKit.PDFDocument) {
     const certifications = this.data.certifications || [];
     if (certifications.length === 0) {
       return;
@@ -793,11 +798,10 @@ export class ResumePDFTemplate1 {
     doc.moveDown(1);
   }
 
-  async generate(): Promise<Buffer> {
-    return new Promise(async (resolve, reject) => {
+  generate(): Promise<Buffer> {
+    return new Promise((resolve, reject) => {
       try {
-        const PDFDoc = (PDFKit as any).default || PDFKit;
-        const doc = new PDFDoc({
+        const doc = createPdfDocument({
           size: 'LETTER',
           margins: {
             top: this.marginT,
@@ -830,7 +834,7 @@ export class ResumePDFTemplate1 {
 
         doc.end();
       } catch (error) {
-        reject(error);
+        reject(error instanceof Error ? error : new Error(String(error)));
       }
     });
   }

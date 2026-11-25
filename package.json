@@ -8,6 +8,7 @@
     "packages/*"
   ],
   "scripts": {
+    "predev": "npm run build -w @resume-builder/shared",
     "dev": "concurrently -k -n infra,backend,frontend,service -c yellow,blue,magenta,green \"node scripts/compose.mjs up --watch\" \"npm run start:dev -w resume-builder-backend\" \"npm run dev -w resume-builder-frontend\" \"npm run dev -w resume-builder-service\"",
     "dev:backend": "npm run start:dev -w resume-builder-backend",
     "dev:frontend": "npm run dev -w resume-builder-frontend",

@@ -50,10 +50,6 @@ export function isTokenExpired(token: string | null | undefined): boolean {
   return payload.exp <= nowSeconds + EXPIRY_SKEW_SECONDS;
 }
 
-export function isUnauthorizedStatus(status: number | undefined): boolean {
-  return status === 401;
-}
-
 export function getAxiosErrorStatus(error: unknown): number | undefined {
   if (
     typeof error === 'object' &&

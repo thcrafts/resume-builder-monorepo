@@ -6,6 +6,9 @@ export default () => ({
   encryption: {
     key: process.env.ENCRYPTION_KEY,
   },
+  jwt: {
+    secret: process.env.JWT_SECRET,
+  },
   typesense: {
     host: process.env.TYPESENSE_HOST || 'localhost',
     port: parseInt(process.env.TYPESENSE_PORT || '8118', 10),

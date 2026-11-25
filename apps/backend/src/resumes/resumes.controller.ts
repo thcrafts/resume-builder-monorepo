@@ -1,3 +1,4 @@
+import type { AuthedRequest } from 'src/auth/authed-request';
 import { Controller, Post, Get, Delete, Put, UseGuards, Body, Request, UsePipes, Param, Res, Query, NotFoundException, BadRequestException } from '@nestjs/common';
 import { type Response } from 'express';
 
@@ -46,14 +47,14 @@ export class ResumesController {
   @UseGuards(JwtAuthGuard)
   @Get()
   @UsePipes(new ZodValidationPipe(filterResumeSchema))
-  async findAll(@Request() req, @Query() filters: FilterResumeDto) {
+  async findAll(@Request() req: AuthedRequest, @Query() filters: FilterResumeDto) {
     return this.resumesService.findAllByUserId(req.user._id, filters);
   }
 
   @UseGuards(JwtAuthGuard)
   @Get('templates/:template/preview')
   async downloadTemplatePreview(
-    @Request() req,
+    @Request() req: AuthedRequest,
     @Param('template') template: string,
     @Res() res: Response,
   ) {
@@ -70,7 +71,7 @@ export class ResumesController {
   @Post('generate')
   @UsePipes(new ZodValidationPipe(generateResumeSchema))
   async generate(
-    @Request() req,
+    @Request() req: AuthedRequest,
     @Body() generateResumeDto: GenerateResumeDto,
     @Res() res: Response,
   ) {
@@ -155,7 +156,7 @@ export class ResumesController {
   @Post('extract-job-posting')
   @UsePipes(new ZodValidationPipe(extractJobPostingSchema))
   async extractJobPosting(
-    @Request() req,
+    @Request() req: AuthedRequest,
     @Body() extractJobPostingDto: ExtractJobPostingDto,
   ) {
     await this.resumesService.validateApiKeyForGeneration(req.user._id);
@@ -169,7 +170,7 @@ export class ResumesController {
   @Post('from-json')
   @UsePipes(new ZodValidationPipe(fromJsonSchema))
   async generateFromJson(
-    @Request() req,
+    @Request() req: AuthedRequest,
     @Body() fromJsonDto: FromJsonDto,
     @Res() res: Response,
   ) {
@@ -206,7 +207,7 @@ export class ResumesController {
   @Post('answer-questions')
   @UsePipes(new ZodValidationPipe(answerQuestionsSchema))
   async answerQuestions(
-    @Request() req,
+    @Request() req: AuthedRequest,
     @Body() answerQuestionsDto: AnswerQuestionsDto,
   ) {
     // Get resume with job description
@@ -273,7 +274,7 @@ export class ResumesController {
   @UseGuards(JwtAuthGuard)
   @Get(':id/download')
   async downloadResume(
-    @Request() req,
+    @Request() req: AuthedRequest,
     @Param('id') id: string,
     @Res() res: Response,
   ) {
@@ -291,7 +292,7 @@ export class ResumesController {
   @UseGuards(JwtAuthGuard)
   @Get(':id/download-json')
   async downloadResumeJSON(
-    @Request() req,
+    @Request() req: AuthedRequest,
     @Param('id') id: string,
     @Res() res: Response,
   ) {
@@ -308,7 +309,7 @@ export class ResumesController {
 
   @UseGuards(JwtAuthGuard)
   @Post(':id/retry')
-  async retry(@Request() req, @Param('id') id: string) {
+  async retry(@Request() req: AuthedRequest, @Param('id') id: string) {
     await this.resumesService.retryResume(
       id,
       req.user._id,
@@ -321,7 +322,7 @@ export class ResumesController {
 
   @UseGuards(JwtAuthGuard)
   @Post(':id/regenerate')
-  async regenerate(@Request() req, @Param('id') id: string) {
+  async regenerate(@Request() req: AuthedRequest, @Param('id') id: string) {
     await this.resumesService.retryResume(
       id,
       req.user._id,
@@ -336,7 +337,7 @@ export class ResumesController {
   @UseGuards(JwtAuthGuard)
   @Post(':id/generate-cover-letter')
   async generateCoverLetter(
-    @Request() req,
+    @Request() req: AuthedRequest,
     @Param('id') id: string,
     @Res() res: Response,
   ) {
@@ -351,7 +352,7 @@ export class ResumesController {
   @UseGuards(JwtAuthGuard)
   @Get(':id/download-cover-letter')
   async downloadCoverLetter(
-    @Request() req,
+    @Request() req: AuthedRequest,
     @Param('id') id: string,
     @Query('format') format: string | undefined,
     @Res() res: Response,
@@ -395,7 +396,7 @@ export class ResumesController {
 
   @UseGuards(JwtAuthGuard)
   @Get(':id')
-  async findOne(@Request() req, @Param('id') id: string) {
+  async findOne(@Request() req: AuthedRequest, @Param('id') id: string) {
     return this.resumesService.findOne(id, req.user._id);
   }
 
@@ -403,7 +404,7 @@ export class ResumesController {
   @Put(':id')
   @UsePipes(new ZodValidationPipe(updateResumeSchema))
   async update(
-    @Request() req,
+    @Request() req: AuthedRequest,
     @Param('id') id: string,
     @Body() updateResumeDto: UpdateResumeDto,
   ) {
@@ -417,7 +418,7 @@ export class ResumesController {
   @UseGuards(JwtAuthGuard)
   @Delete('bulk/delete')
   @UsePipes(new ZodValidationPipe(bulkDeleteResumeSchema))
-  async bulkDelete(@Request() req, @Body() bulkDeleteDto: BulkDeleteResumeDto) {
+  async bulkDelete(@Request() req: AuthedRequest, @Body() bulkDeleteDto: BulkDeleteResumeDto) {
     const result = await this.resumesService.bulkDelete(
       bulkDeleteDto.ids,
       req.user._id,
@@ -427,7 +428,7 @@ export class ResumesController {
 
   @UseGuards(JwtAuthGuard)
   @Delete(':id')
-  async delete(@Request() req, @Param('id') id: string) {
+  async delete(@Request() req: AuthedRequest, @Param('id') id: string) {
     await this.resumesService.delete(id, req.user._id);
     return { message: 'Resume deleted successfully' };
   }

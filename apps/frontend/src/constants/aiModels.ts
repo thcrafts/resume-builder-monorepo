@@ -304,23 +304,4 @@ export function resolveUserDefaultFromJsonAi(
   };
 }
 
-export function getAiVersionDisplay(
-  catalog: AiModelCatalog | null | undefined,
-  aiModel: string | undefined,
-  aiVersion: string | undefined,
-): string {
-  const normalized = normalizeModelSelection(
-    aiModel,
-    aiVersion,
-    catalog,
-  );
-  const label = getModelVersionLabel(
-    catalog,
-    normalized.aiModel,
-    normalized.aiVersion,
-  );
-
-  return label;
-}
-
 export type { AiProviderOption };

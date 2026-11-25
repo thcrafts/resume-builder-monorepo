@@ -58,6 +58,7 @@ const ThemeModeProvider: React.FC<React.PropsWithChildren> = ({ children }) => {
   );
 };
 
+// eslint-disable-next-line react-refresh/only-export-components
 export const useThemeMode = () => {
   const context = React.useContext(ThemeModeContext);
   if (!context) {

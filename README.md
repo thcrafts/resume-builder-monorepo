@@ -1,6 +1,9 @@
 # Resume Builder
 
-Monorepo for the AI resume tailor application.
+Monorepo for the AI resume tailor application: a remote job board on the left
+(collected worldwide from public company job boards), the resume builder on the
+right. Click a job → the builder opens prefilled → generate → the job moves to
+**Applied**; one click marks it **Failed** later.
 
 ## Documentation
 
@@ -11,10 +14,14 @@ Full system docs live under **[docs/](./docs/README.md)** (workflows, API refere
 ```
 resume-builder/
 ├── apps/
-│   ├── backend/    # NestJS API (MongoDB, OpenRouter)
-│   └── frontend/   # React + Vite UI
+│   ├── backend/    # NestJS API (MongoDB, OpenRouter, Typesense search)
+│   ├── frontend/   # React + Vite UI (job board sidebar + resume app)
+│   ├── service/    # Python job collector (runs continuously)
+│   └── extension/  # Browser extension
 ├── packages/
 │   └── shared/     # @resume-builder/shared (templates, AI defaults, settings)
+├── scripts/        # Cross-platform helpers (Docker Compose launcher)
+├── docker-compose.yml  # Typesense (+ optional MongoDB)
 ├── docs/           # Workflow and API documentation
 ├── package.json    # Workspace root
 └── README.md
@@ -23,7 +30,9 @@ resume-builder/
 ## Prerequisites
 
 - Node.js 18+
-- MongoDB
+- MongoDB (local install, or `npm run infra:up -- --mongo` to run it in Docker)
+- Docker — Docker Desktop, Docker Engine on Ubuntu, **or Docker inside WSL** (used automatically on Windows when `docker` is not on PATH). On Ubuntu add your user to the `docker` group: `sudo usermod -aG docker $USER`.
+- Python 3.11+ for the job collector (`sudo apt install python3 python3-venv` on Ubuntu)
 - OpenRouter API key (per user in Profile)
 
 ## Setup
@@ -36,13 +45,12 @@ npm install
 
 2. Configure the backend environment in `apps/backend/.env`:
 
-```env
-DATABASE_URL=mongodb://localhost:27017/ResumeBuilder
-ENCRYPTION_KEY=your_encryption_secret
-PORT=3001
+```bash
+cp apps/backend/.env.example apps/backend/.env   # then set ENCRYPTION_KEY and JWT_SECRET
 ```
 
-Each user adds their own OpenRouter API key in **Profile** settings. Keys are encrypted at rest in the database.
+The backend `.env` is shared with the job collector (MongoDB + Typesense
+settings). Each user adds their own OpenRouter API key in **Profile** settings. Keys are encrypted at rest in the database.
 
 3. (Optional) Configure the frontend in `apps/frontend/.env`:
 
@@ -54,13 +62,22 @@ VITE_BACKEND_PORT=3001
 
 Leave `VITE_API_BASE_URL` empty during local dev to use the Vite proxy to the Nest backend on port **3001**. Set `VITE_SOCKET_URL` only when the socket server is on a different host (e.g. a LAN IP). See [docs/README.md](./docs/README.md) for proxy details.
 
+3. Create the collector's Python virtualenv (once):
+
+```bash
+npm run service:setup
+```
+
 ## Development
 
-Run both apps:
+Run everything — Typesense (Docker), backend, frontend and the job collector:
 
 ```bash
 npm run dev
 ```
+
+`predev` builds `@resume-builder/shared` first (the backend imports its built
+output). Ctrl+C stops all four, including the Typesense container.
 
 Or run individually:
 
@@ -77,6 +94,10 @@ npm run dev -w resume-builder-frontend
 
 - Backend API: http://localhost:3001/api
 - Frontend: http://localhost:5173 (network-accessible via `--host`)
+- Typesense: http://localhost:8118 (`npm run infra:up` / `npm run infra:down`)
+
+Job collector helpers: `npm run service:once` (one cycle, then exit) and
+`npm run dev:service`. See [docs/jobs/workflow.md](./docs/jobs/workflow.md).
 
 ## Build
 
@@ -110,6 +131,8 @@ No manual enum or hardcoded model list updates are required when OpenRouter adds
 | `resume-builder-backend` | `apps/backend` | NestJS API |
 | `resume-builder-frontend` | `apps/frontend` | React frontend |
 | `@resume-builder/shared` | `packages/shared` | Shared constants and helpers |
+| `resume-builder-service` | `apps/service` | Python remote-job collector |
+| `resume-builder-extension` | `apps/extension` | Browser extension |
 
 Run a script in one workspace:
 

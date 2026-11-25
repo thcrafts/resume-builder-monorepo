@@ -1,8 +1,19 @@
+import {
+  createPdfDocument,
+  currentFontName,
+  currentFontSize,
+} from './pdf-doc-internals';
 import * as PDFKit from 'pdfkit';
 import sharp from 'sharp';
 import { existsSync } from 'fs';
 import { join } from 'path';
-import { ResumeData, DEFAULT_RESUME_PDF_SETTINGS, filterSkillsForPdf, getCertificationText, type ResumePdfSettings } from '.';
+import {
+  ResumeData,
+  DEFAULT_RESUME_PDF_SETTINGS,
+  filterSkillsForPdf,
+  getCertificationText,
+  type ResumePdfSettings,
+} from '.';
 import { normalizeResumeData } from './base-pdf-template';
 
 export class ResumePDFTemplate4 {
@@ -56,7 +67,9 @@ export class ResumePDFTemplate4 {
       skills: data.skills,
       experience: data.experience || [],
       education: data.education || [],
-      certifications: Array.isArray(data.certifications) ? data.certifications : [],
+      certifications: Array.isArray(data.certifications)
+        ? data.certifications
+        : [],
     };
   }
 
@@ -64,18 +77,10 @@ export class ResumePDFTemplate4 {
     // const fontsDir = join(process.cwd(), 'assets', 'fonts', 'cambria');
     const fontsDir = join(process.cwd(), 'assets', 'fonts', 'calibri');
 
-    const regularVariants = [
-      'calibri-regular.ttf',
-    ];
-    const boldVariants = [
-      'calibri-bold.ttf',
-    ];
-    const italicVariants = [
-      'calibri-italic.ttf',
-    ];
-    const boldItalicVariants = [
-      'calibri-bold-italic.ttf',
-    ];
+    const regularVariants = ['calibri-regular.ttf'];
+    const boldVariants = ['calibri-bold.ttf'];
+    const italicVariants = ['calibri-italic.ttf'];
+    const boldItalicVariants = ['calibri-bold-italic.ttf'];
 
     if (existsSync(fontsDir)) {
       for (const variant of regularVariants) {
@@ -126,10 +131,9 @@ export class ResumePDFTemplate4 {
     }
   }
 
-  private _registerFonts(doc: any) {
+  private _registerFonts(doc: PDFKit.PDFDocument) {
     if (this.fontPath && existsSync(this.fontPath)) {
       try {
-
         doc.registerFont(this.fontName, this.fontPath);
         if (this.fontBoldPath) {
           doc.registerFont(this.fontBold, this.fontBoldPath);
@@ -151,7 +155,7 @@ export class ResumePDFTemplate4 {
     }
   }
 
-  private _addName(doc: any) {
+  private _addName(doc: PDFKit.PDFDocument) {
     const name = this.data.name || '';
 
     doc
@@ -166,7 +170,7 @@ export class ResumePDFTemplate4 {
     doc.moveDown(0.3);
   }
 
-  private _addTitle(doc: any) {
+  private _addTitle(doc: PDFKit.PDFDocument) {
     const title = this.data.title || '';
 
     if (title) {
@@ -179,7 +183,7 @@ export class ResumePDFTemplate4 {
     doc.moveDown(0.5);
   }
 
-  private _addContact(doc: any) {
+  private _addContact(doc: PDFKit.PDFDocument) {
     const contact = this.data.contact || {};
     const address = contact.address || '';
     const email = contact.email || '';
@@ -213,7 +217,7 @@ export class ResumePDFTemplate4 {
     doc.moveDown(1);
   }
 
-  private _addSectionHeader(doc: any, title: string) {
+  private _addSectionHeader(doc: PDFKit.PDFDocument, title: string) {
     // Check if there's enough space for the section header
     // Section header needs: title line with background + spacing
     const headerFontSize = 12;
@@ -282,7 +286,7 @@ export class ResumePDFTemplate4 {
   }
 
   private _estimateTextHeight(
-    doc: any,
+    doc: PDFKit.PDFDocument,
     text: string,
     width: number,
     fontSize: number,
@@ -291,8 +295,8 @@ export class ResumePDFTemplate4 {
     const effectiveLineHeight = lineHeight || fontSize * 1.2;
 
     // Save current font and font size
-    const savedFont = doc._font ? doc._font.name : null;
-    const savedFontSize = doc._fontSize || 12;
+    const savedFont = currentFontName(doc);
+    const savedFontSize = currentFontSize(doc);
 
     // Temporarily set font size for measurement
     doc.fontSize(fontSize);
@@ -309,7 +313,7 @@ export class ResumePDFTemplate4 {
 
         try {
           lineWidth = doc.widthOfString(testLine);
-        } catch (e) {
+        } catch {
           // Fallback: estimate based on average character width
           // Average character width is approximately 0.6 * fontSize for most fonts
           const avgCharWidth = fontSize * 0.6;
@@ -325,7 +329,7 @@ export class ResumePDFTemplate4 {
             let wordWidth: number;
             try {
               wordWidth = doc.widthOfString(word);
-            } catch (e) {
+            } catch {
               const avgCharWidth = fontSize * 0.6;
               wordWidth = word.length * avgCharWidth;
             }
@@ -345,7 +349,7 @@ export class ResumePDFTemplate4 {
       }
 
       return lines * effectiveLineHeight;
-    } catch (e) {
+    } catch {
       // If all else fails, use a simple character-based estimation
       // Restore font state
       if (savedFont) {
@@ -364,7 +368,7 @@ export class ResumePDFTemplate4 {
     }
   }
 
-  private _addSummary(doc: any) {
+  private _addSummary(doc: PDFKit.PDFDocument) {
     this._addSectionHeader(doc, 'PROFESSIONAL SUMMARY');
     const summary = (this.data.summary || '').replace(/\n/g, ' ');
 
@@ -377,7 +381,7 @@ export class ResumePDFTemplate4 {
     doc.moveDown(1);
   }
 
-  private _addSkills(doc: any) {
+  private _addSkills(doc: PDFKit.PDFDocument) {
     const skills = filterSkillsForPdf(
       this.data.skills || [],
       this.pdfSettings.skillCategories,
@@ -428,7 +432,7 @@ export class ResumePDFTemplate4 {
   }
 
   private _addSubTitle(
-    doc: any,
+    doc: PDFKit.PDFDocument,
     subtitle: string,
     items: string[],
     options: {
@@ -440,7 +444,7 @@ export class ResumePDFTemplate4 {
       contentColor?: string;
       lineGap?: number;
       renderItems?: (
-        doc: any,
+        doc: PDFKit.PDFDocument,
         renderBullet: (item: string) => void,
       ) => void;
     } = {},
@@ -458,8 +462,7 @@ export class ResumePDFTemplate4 {
     const paragraphGap = 2;
     const bulletX = options.bulletX ?? this.marginX + 18;
     const textWidth = options.textWidth ?? this.contentWidth - 18;
-    const heightEstimateWidth =
-      options.heightEstimateWidth ?? textWidth;
+    const heightEstimateWidth = options.heightEstimateWidth ?? textWidth;
     const contentColor = options.contentColor ?? '#333333';
 
     let totalContentHeight = 0;
@@ -551,7 +554,7 @@ export class ResumePDFTemplate4 {
   }
 
   private _addCompanySkills(
-    doc: any,
+    doc: PDFKit.PDFDocument,
     skillsInCompany: string | string[] | undefined,
   ) {
     if (!skillsInCompany) {
@@ -572,7 +575,7 @@ export class ResumePDFTemplate4 {
     doc.moveDown(0.3);
   }
 
-  private _addExperience(doc: any) {
+  private _addExperience(doc: PDFKit.PDFDocument) {
     this._addSectionHeader(doc, 'PROFESSIONAL EXPERIENCE');
     const experiences = this.data.experience || [];
 
@@ -676,7 +679,7 @@ export class ResumePDFTemplate4 {
     doc.moveDown(0.7);
   }
 
-  private _addEducation(doc: any) {
+  private _addEducation(doc: PDFKit.PDFDocument) {
     this._addSectionHeader(doc, 'EDUCATION');
     const educationList = this.data.education || [];
 
@@ -760,7 +763,7 @@ export class ResumePDFTemplate4 {
     }
   }
 
-  private _addCertifications(doc: any) {
+  private _addCertifications(doc: PDFKit.PDFDocument) {
     const certifications = this.data.certifications || [];
     if (certifications.length === 0) {
       return;
@@ -785,12 +788,8 @@ export class ResumePDFTemplate4 {
     for (const item of items) {
       const bulletText = `• ${String(item).replace(/\n/g, ' ')}`;
       const estimatedHeight =
-        this._estimateTextHeight(
-          doc,
-          bulletText,
-          textWidth,
-          contentFontSize,
-        ) + 2;
+        this._estimateTextHeight(doc, bulletText, textWidth, contentFontSize) +
+        2;
 
       if (this.pageHeight - this.marginB - doc.y < estimatedHeight) {
         doc.addPage();
@@ -807,7 +806,7 @@ export class ResumePDFTemplate4 {
     doc.moveDown(1);
   }
 
-  private async _drawHeaderImage(doc: any) {
+  private _drawHeaderImage(doc: PDFKit.PDFDocument) {
     if (
       this.headerImagePath &&
       existsSync(this.headerImagePath) &&
@@ -846,26 +845,29 @@ export class ResumePDFTemplate4 {
     }
   }
 
-  async generate(): Promise<Buffer> {
-    return new Promise(async (resolve, reject) => {
+  /** Read the header image ratio before drawing (sharp is async; PDFKit drawing is not). */
+  private async _loadHeaderImageRatio(): Promise<void> {
+    if (this.headerImagePath && existsSync(this.headerImagePath)) {
       try {
-        if (this.headerImagePath && existsSync(this.headerImagePath)) {
-          try {
-            const metadata = await sharp(this.headerImagePath).metadata();
-            if (metadata.height && metadata.width) {
-              this.headerImageAspectRatio = metadata.height / metadata.width;
-            }
-          } catch (e) {
-            const errorMessage = e instanceof Error ? e.message : String(e);
-            console.log(
-              `Warning: Could not read header image dimensions: ${errorMessage}`,
-            );
-            this.headerImageAspectRatio = null;
-          }
+        const metadata = await sharp(this.headerImagePath).metadata();
+        if (metadata.height && metadata.width) {
+          this.headerImageAspectRatio = metadata.height / metadata.width;
         }
+      } catch (e) {
+        const errorMessage = e instanceof Error ? e.message : String(e);
+        console.log(
+          `Warning: Could not read header image dimensions: ${errorMessage}`,
+        );
+        this.headerImageAspectRatio = null;
+      }
+    }
+  }
 
-        const PDFDoc = (PDFKit as any).default || PDFKit;
-        const doc = new PDFDoc({
+  async generate(): Promise<Buffer> {
+    await this._loadHeaderImageRatio();
+    return new Promise((resolve, reject) => {
+      try {
+        const doc = createPdfDocument({
           size: 'LETTER',
           margins: {
             top: this.marginT,
@@ -891,7 +893,7 @@ export class ResumePDFTemplate4 {
         //   await self._drawHeaderImage(doc);
         // });
 
-        // await this._drawHeaderImage(doc);
+        // this._drawHeaderImage(doc);
         this._addName(doc);
         if (this.pdfSettings.showTitle) {
           this._addTitle(doc);
@@ -905,7 +907,7 @@ export class ResumePDFTemplate4 {
 
         doc.end();
       } catch (error) {
-        reject(error);
+        reject(error instanceof Error ? error : new Error(String(error)));
       }
     });
   }

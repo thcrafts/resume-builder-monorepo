@@ -7,6 +7,7 @@ import type { ProtectedLayoutContext } from "../common/ProtectedLayout";
 import { JobBoardProvider } from "../jobs/JobBoardContext";
 import { JobSidebar } from "../jobs/JobSidebar";
 import { UserMenu } from "./UserMenu";
+import { socket } from "../../pages/resumes/socket";
 
 const COLLAPSED_KEY = "appShell.sidebarCollapsed";
 
@@ -40,6 +41,12 @@ const AppShell: React.FC = () => {
   const [drawerOpen, setDrawerOpen] = React.useState(false);
 
   React.useEffect(() => writeStored(COLLAPSED_KEY, collapsed), [collapsed]);
+  React.useEffect(() => {
+    socket.connect();
+    return () => {
+      socket.disconnect();
+    };
+  }, []);
   React.useEffect(() => setDrawerOpen(false), [location.pathname]);
 
   const toggleBoard = () => {

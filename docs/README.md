@@ -9,12 +9,16 @@ AI-powered resume tailor: NestJS backend + React (Vite) frontend, MongoDB storag
 | Backend | `apps/backend` (`resume-builder-backend`) | REST API under `/api`, Socket.IO progress events, PDFKit PDFs, OpenRouter calls |
 | Frontend | `apps/frontend` (`resume-builder-frontend`) | Auth UI, resume list/generate, profile settings, admin users |
 | Shared | `packages/shared` (`@resume-builder/shared`) | Templates, AI defaults, resume settings, messages, filename sanitize |
+| Service | `apps/service` (`resume-builder-service`) | Python loop collecting remote jobs into MongoDB + Typesense — see [jobs/workflow.md](./jobs/workflow.md) |
 
 ```mermaid
 flowchart LR
   Browser["Browser :5173"] -->|Vite proxy /api /socket.io| Nest["NestJS :3001"]
   Nest --> Mongo[(MongoDB)]
   Nest --> OR[OpenRouter API]
+  Nest --> TS[(Typesense)]
+  Service["apps/service"] --> Mongo
+  Service --> TS
 ```
 
 ## How the apps connect
@@ -22,7 +26,7 @@ flowchart LR
 1. Frontend axios client uses `VITE_API_BASE_URL` when set; otherwise same-origin `/api` (Vite proxy → Nest).
 2. Socket.IO client uses `VITE_SOCKET_URL` when set; otherwise `window.location.origin` so `/socket.io` is also proxied.
 3. JWT Bearer token from login/register is stored in `localStorage` as `access_token` and sent on API requests.
-4. Resume generation: `POST /api/resumes/generate` returns an SSE `started` event with `resumeId`, then work continues in the background; completion/failure is pushed via Socket.IO (`generate:done` / `generate:failed`).
+4. Resume generation: `POST /api/resumes/generate` returns an SSE `started` event with `resumeId`, then work continues in the background; completion/failure is pushed via Socket.IO (`generate:done` / `generate:failed`). Sockets authenticate with the same JWT (`auth.token`) and receive only their own user's events.
 
 ## Local development
 

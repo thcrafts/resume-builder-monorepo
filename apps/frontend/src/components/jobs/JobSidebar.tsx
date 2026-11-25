@@ -197,7 +197,8 @@ export function JobSidebar({ onNavigate, onClose }: { onNavigate?: () => void; o
   );
 
   React.useEffect(() => {
-    const { q: _q, ...persist } = filters;
+    const persist: Partial<JobFilters> = { ...filters };
+    delete persist.q; // search text is per-visit, not a saved filter
     writeStored(FILTERS_KEY, persist);
   }, [filters]);
   React.useEffect(() => writeStored(APPLIED_OPEN_KEY, appliedOpen), [appliedOpen]);

@@ -27,10 +27,6 @@ export function loadDownloadedResumePdfIds(): Set<string> {
   return readIds();
 }
 
-export function hasDownloadedResumePdf(id: string): boolean {
-  return readIds().has(id);
-}
-
 export function markResumePdfDownloaded(id: string): void {
   const ids = readIds();
   ids.add(id);

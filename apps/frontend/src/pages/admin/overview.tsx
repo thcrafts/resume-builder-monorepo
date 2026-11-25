@@ -14,7 +14,8 @@ import {
 import { DailyStackedBars, Sparkline } from "../../components/charts/DailyStackedBars";
 import { RangePicker, StatTile } from "../../components/charts/StatTile";
 import { Alert, Spinner } from "../../components/ui/misc";
-import { BUILD_SERIES, buildSeries, StatsBody, useStatsRange } from "../overview";
+import { StatsBody } from "../overview/StatsBody";
+import { BUILD_SERIES, buildSeries, useStatsRange } from "../overview/statsHelpers";
 
 type SortKey = "today" | "total" | "lastBuildAt" | "failureRate" | "applied";
 

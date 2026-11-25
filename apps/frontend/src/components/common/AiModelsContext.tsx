@@ -60,6 +60,7 @@ export const AiModelsProvider: React.FC<{ children: React.ReactNode }> = ({
   );
 };
 
+// eslint-disable-next-line react-refresh/only-export-components
 export const useAiModels = (): AiModelsContextValue => {
   const context = React.useContext(AiModelsContext);
   if (!context) {

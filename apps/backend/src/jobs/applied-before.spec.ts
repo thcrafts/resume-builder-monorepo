@@ -87,6 +87,14 @@ describe('JobApplicationsService.appliedBefore', () => {
             companyName: 'stripe, inc.',
             roleType: 'backend engineer',
             createdAt: new Date('2026-10-01'),
+            status: 'completed',
+          },
+          {
+            // A failed generation is not an application: never listed.
+            _id: new Types.ObjectId(),
+            companyName: 'Stripe',
+            roleType: 'Backend Engineer',
+            createdAt: new Date('2026-11-24'),
             status: 'failed',
           },
           {
@@ -122,8 +130,9 @@ describe('JobApplicationsService.appliedBefore', () => {
     });
     expect(result[1]).toMatchObject({
       resumeId: String(resumeManual),
-      status: 'failed',
+      status: 'completed',
     });
+    expect(result).toHaveLength(2); // the failed generation is skipped
   });
 
   it('does not list the resume a marked application already represents', async () => {
@@ -206,5 +215,23 @@ describe('JobApplicationsService.markFromResume (Generate button)', () => {
       ),
     ).resolves.toBeUndefined();
     expect(applicationModel.updateOne).not.toHaveBeenCalled();
+  });
+
+  it('unlinks only the automatic, not-failed application of a failed resume', async () => {
+    const deleteOne = jest.fn(() => ({ exec: () => Promise.resolve({}) }));
+    const svc = new JobApplicationsService(
+      { deleteOne } as never,
+      {} as never,
+      {} as never,
+    );
+    const userId = new Types.ObjectId().toString();
+    const resumeId = new Types.ObjectId().toString();
+    await svc.removeAutoForResume(userId, resumeId);
+    const [filter] = deleteOne.mock.calls[0] as unknown as [
+      Record<string, unknown>,
+    ];
+    expect(String(filter.userId)).toBe(userId);
+    expect(String(filter.resumeId)).toBe(resumeId);
+    expect(filter).toMatchObject({ source: 'auto', failedAt: null });
   });
 });

@@ -103,11 +103,7 @@ export class ResumesController {
         generateResumeDto.aiVersion,
         generateResumeDto.jobId,
       );
-      await this.jobApplications.markFromResume(
-        req.user._id,
-        generateResumeDto.jobId,
-        resumeRecord._id.toString(),
-      );
+      // The job is marked applied when generation completes (ResumeGenerationService).
 
       // Send resume ID immediately so frontend can redirect
       res.write(

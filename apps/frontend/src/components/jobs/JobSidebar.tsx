@@ -26,6 +26,7 @@ import {
   type JobListItem,
   type JobSection,
 } from "../../services/jobService";
+import { socket } from "../../pages/resumes/socket";
 import { useJobBoard } from "./JobBoardContext";
 import { JobFiltersPanel } from "./JobFiltersPanel";
 import { JobRow } from "./JobRow";
@@ -171,6 +172,18 @@ export function JobSidebar({ onNavigate, onClose }: { onNavigate?: () => void; o
   const navigate = useNavigate();
   const location = useLocation();
   const { refreshKey, refresh } = useJobBoard();
+
+  // A job counts as applied once its resume finishes generating (or is undone
+  // when generation fails): refresh the board when the server says so.
+  React.useEffect(() => {
+    const onFinished = () => refresh();
+    socket.on("generate:done", onFinished);
+    socket.on("generate:failed", onFinished);
+    return () => {
+      socket.off("generate:done", onFinished);
+      socket.off("generate:failed", onFinished);
+    };
+  }, [refresh]);
   const today = useToday();
   const [pickedDay, setPickedDay] = React.useState<string | null>(null);
   const day = pickedDay ?? today;

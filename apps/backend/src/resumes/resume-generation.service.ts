@@ -15,6 +15,7 @@ import { ResumesService } from './resumes.service';
 import { formatAiProviderError } from '../ai/format-ai-error';
 import { DEFAULT_SUMMARY_MODEL } from '@resume-builder/shared';
 import { ChunkedResumeBuilder } from './chunked-resume.builder';
+import { JobApplicationsService } from '../jobs/job-applications.service';
 
 @Injectable()
 export class ResumeGenerationService {
@@ -26,6 +27,7 @@ export class ResumeGenerationService {
     private readonly chunkedBuilder: ChunkedResumeBuilder,
     @Inject(forwardRef(() => ResumesService))
     private readonly resumesService: ResumesService,
+    private readonly jobApplications: JobApplicationsService,
   ) {}
 
   async generateResume(
@@ -95,6 +97,11 @@ export class ResumeGenerationService {
       console.log(
         `\n=====================================================================================\nGenerated successfully at ${new Date()}: \nName: ${userName}, Company: ${resume.companyName}, Title: ${resumeJson.title}`,
       );
+
+      // Only a finished resume counts as applying to the job it was built for
+      // (covers Generate, Retry and Regenerate). Before emitDone so the job
+      // board, which refreshes on that event, already sees it.
+      await this.jobApplications.markFromResume(userId, resume.jobId, resumeId);
 
       this.gateway.emitDone(resumeId);
 

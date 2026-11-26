@@ -308,9 +308,12 @@ const CreateResume: React.FC = () => {
       if (response.resumeId) {
         // Fire-and-forget: return to the list so another job can be started.
         toast.success(
-          "Resume generation started — track progress on the Resumes page",
+          jobId
+            ? "Resume generation started — the job moves to Applied once the resume is ready"
+            : "Resume generation started — track progress on the Resumes page",
         );
-        if (jobId) refreshJobBoard();
+        // No board refresh here: the job is marked applied when generation
+        // completes, and the sidebar refreshes on that socket event.
         aiForm.reset({
           companyName: "",
           roleType: "",

@@ -13,6 +13,7 @@ import { Types, Model } from 'mongoose';
 
 import { Resume } from './schemas/resume.schema';
 import { ResumeSearchService } from '../jobs/resume-search.service';
+import { JobApplicationsService } from '../jobs/job-applications.service';
 
 /** Resume list row: heavy fields are loaded on demand. */
 export type ResumeListItem = Omit<
@@ -72,6 +73,7 @@ export class ResumesService {
     @Inject(forwardRef(() => ResumeGenerationService))
     private readonly resumeGenerationService: ResumeGenerationService,
     private readonly resumeSearch: ResumeSearchService,
+    private readonly jobApplications: JobApplicationsService,
   ) {}
 
   private getStoredResumeJson(resume: Resume): ResumeData {
@@ -129,6 +131,8 @@ export class ResumesService {
         },
       )
       .exec();
+    // A failed resume is not an application: undo the automatic "applied".
+    await this.jobApplications.removeAutoForResume(userId, resumeId);
     this.gateway.emitFailed(resumeId, message);
   }
 

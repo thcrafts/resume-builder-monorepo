@@ -163,6 +163,8 @@ export class JobApplicationsService {
         normalizeTitle(r.roleType) !== t
       )
         continue;
+      // A failed generation is not an application.
+      if (r.status === 'failed') continue;
       // The application row already represents a resume built from a job.
       if (resumeIdsFromApps.has(String(r._id))) continue;
       matches.push({
@@ -203,6 +205,27 @@ export class JobApplicationsService {
       .exec();
     if (!job) throw new NotFoundException('Job not found');
     return job;
+  }
+
+  /**
+   * A generation failed: drop the automatic "applied" created for that resume.
+   * Manual applications and ones the user marked failed are kept.
+   */
+  async removeAutoForResume(userId: string, resumeId: string): Promise<void> {
+    try {
+      await this.applicationModel
+        .deleteOne({
+          userId: new Types.ObjectId(userId),
+          resumeId: new Types.ObjectId(resumeId),
+          source: 'auto',
+          failedAt: null,
+        })
+        .exec();
+    } catch (error) {
+      this.logger.warn(
+        `Could not unlink failed resume ${resumeId}: ${(error as Error).message}`,
+      );
+    }
   }
 
   /** Applications for jobs posted inside [from, to) — used to split the sidebar. */

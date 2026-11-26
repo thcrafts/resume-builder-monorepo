@@ -1,7 +1,8 @@
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from unittest import TestCase
 
 from collector.adapters import ScanContext
+from collector.compat import UTC
 from collector.config import Settings
 from collector.runner import checkpoint_fields
 from collector.schedule import Intervals, board_window, due_boards, earliest_due, next_due

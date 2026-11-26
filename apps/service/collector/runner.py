@@ -25,11 +25,12 @@ import threading
 import time
 from collections import Counter, deque
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 
 from . import discover, net
 from .adapters import SUPPORTED, ScanContext, jobs_workable_global, process_board
 from .company_names import CompanyNames
+from .compat import UTC
 from .config import RunnerConfig, Settings
 from .schedule import Intervals, board_window, due_boards, earliest_due, next_due
 from .store import Store, board_key, platform_key

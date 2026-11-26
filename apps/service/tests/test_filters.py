@@ -1,6 +1,7 @@
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from unittest import TestCase
 
+from collector.compat import UTC
 from collector.config import Settings
 from collector.filters import html_to_text, in_window, parse_posting_date, regions, remote_ok, role_ok
 
@@ -92,3 +93,10 @@ class TextTests(TestCase):
     def test_scripts_removed_and_capped(self):
         self.assertEqual(html_to_text("<script>alert(1)</script><p>ok</p>"), "ok")
         self.assertEqual(len(html_to_text("a" * 50_000)), 40_000)
+
+
+class Py310IsoTests(TestCase):
+    def test_odd_fractions_and_offsets_parse(self):
+        for value in ("2026-11-20T08:00:00.9Z", "2026-11-20T08:00:00.1234567+00:00", "2026-11-20T08:00:00+0000"):
+            with self.subTest(value=value):
+                self.assertEqual(parse_posting_date(value)[0].hour, 8)

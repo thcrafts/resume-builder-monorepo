@@ -1,136 +1,81 @@
 #!/usr/bin/env node
 /**
- * Cross-platform Docker Compose launcher.
+ * Infrastructure (Typesense + optional MongoDB) via Docker Compose.
  *
- *   node scripts/compose.mjs up [--mongo]   start infra, wait for Typesense, stay alive
- *   node scripts/compose.mjs down           stop infra containers
+ *   node scripts/compose.mjs up [--mongo|--no-mongo]   start + wait until healthy
+ *   node scripts/compose.mjs status                    show what is running
+ *   node scripts/compose.mjs down                      stop the containers
+ *   node scripts/compose.mjs watch                     used by `npm run dev`:
+ *        stays alive, warns if Typesense goes away, stops containers on Ctrl+C.
+ *        Never exits with an error, so one infra hiccup does not kill the app.
  *
- * Picks, in order: `docker compose` (v2), `docker-compose` (v1), and on Windows
- * without a native Docker CLI, Docker inside the default WSL distro.
- * Never calls sudo.
+ * MongoDB is started automatically when DATABASE_URL points at this machine
+ * and nothing is listening there. Works with Docker Desktop, Docker Engine on
+ * Ubuntu, or Docker inside WSL.
  */
-import { spawnSync } from 'node:child_process';
-import { relative } from 'node:path';
-import { ROOT, sharedEnv } from './lib/env.mjs';
+import { readFileSync, existsSync } from 'node:fs';
+import {
+  INFRA_ENV_FILE,
+  ensureInfra,
+  infraSettings,
+  portOpen,
+  resolveCompose,
+  stopInfra,
+  typesenseHealthy,
+} from './lib/infra.mjs';
 
-const isWin = process.platform === 'win32';
-const env = sharedEnv();
-const port = env.TYPESENSE_PORT || '8118';
-const apiKey = env.TYPESENSE_API_KEY || 'dev-typesense-key';
-const composeEnv = {
-  ...process.env,
-  TYPESENSE_PORT: port,
-  TYPESENSE_API_KEY: apiKey,
-  // Forward these into WSL when Docker lives there.
-  WSLENV: ['TYPESENSE_PORT', 'TYPESENSE_API_KEY', process.env.WSLENV]
-    .filter(Boolean)
-    .join(':'),
-};
-
-function works(cmd, args) {
-  const r = spawnSync(cmd, args, { stdio: 'ignore', env: composeEnv, shell: false });
-  return r.status === 0;
-}
-
-function resolveCompose() {
-  if (works('docker', ['compose', 'version'])) return { cmd: 'docker', pre: ['compose'] };
-  if (works('docker-compose', ['version'])) return { cmd: 'docker-compose', pre: [] };
-  if (isWin && works('wsl', ['docker', 'compose', 'version'])) {
-    return { cmd: 'wsl', pre: ['--cd', ROOT, 'docker', 'compose'], viaWsl: true };
-  }
-  return null;
-}
-
-function fail(message) {
-  console.error(`\n[infra] ${message}\n`);
-  process.exit(1);
-}
-
-const compose = resolveCompose();
-if (!compose) {
-  fail(
-    [
-      'Docker Compose was not found.',
-      isWin
-        ? 'Install Docker Desktop, or install Docker Engine inside WSL (Ubuntu) — this script uses it automatically.'
-        : 'Install Docker Engine + the compose plugin: https://docs.docker.com/engine/install/ubuntu/',
-    ].join('\n'),
-  );
-}
-
-function run(args, { allowFail = false } = {}) {
-  const r = spawnSync(compose.cmd, [...compose.pre, ...args], {
-    cwd: ROOT,
-    stdio: 'inherit',
-    env: composeEnv,
-  });
-  if (r.status !== 0 && !allowFail) {
-    const hint = isWin
-      ? 'Is the Docker daemon running?'
-      : 'Is the Docker daemon running? If you see "permission denied", add your user to the docker group:\n  sudo usermod -aG docker $USER   (then log out and back in)';
-    fail(`docker compose ${args.join(' ')} failed. ${hint}`);
-  }
-  return r.status === 0;
-}
-
-async function typesenseHealthy() {
-  try {
-    const res = await fetch(`http://localhost:${port}/health`, { signal: AbortSignal.timeout(2000) });
-    return res.ok;
-  } catch {
-    return false;
-  }
-}
-
-async function up(withMongo) {
-  const services = ['typesense', ...(withMongo ? ['mongo'] : [])];
-  const profile = withMongo ? ['--profile', 'mongo'] : [];
-  run([...profile, 'up', '-d', ...services]);
-
-  const deadline = Date.now() + 90_000;
-  while (!(await typesenseHealthy())) {
-    if (Date.now() > deadline) {
-      fail(`Typesense did not become healthy on http://localhost:${port} within 90s.`);
-    }
-    await new Promise((r) => setTimeout(r, 1000));
-  }
-  const where = compose.viaWsl ? ' (Docker in WSL)' : '';
-  console.log(`[infra] Typesense ready on http://localhost:${port}${where}`);
-  if (withMongo) console.log('[infra] MongoDB container started on localhost:27017');
-}
-
-function down() {
-  run(['--profile', 'mongo', 'stop'], { allowFail: true });
-  console.log('[infra] containers stopped');
-}
-
+const log = (msg) => console.log(`[infra] ${msg}`);
 const [command = 'up', ...rest] = process.argv.slice(2);
-const withMongo = rest.includes('--mongo');
-const keepAlive = rest.includes('--watch');
+
+function typesenseHost() {
+  if (!existsSync(INFRA_ENV_FILE)) return 'localhost';
+  const m = readFileSync(INFRA_ENV_FILE, 'utf8').match(/^TYPESENSE_HOST=(.+)$/m);
+  return m ? m[1].trim() : 'localhost';
+}
+
+async function status() {
+  const s = infraSettings();
+  const host = typesenseHost();
+  const c = resolveCompose();
+  log(`docker: ${c ? (c.viaWsl ? 'Docker inside WSL' : c.cmd) : 'not found'}`);
+  log(`typesense: ${(await typesenseHealthy(host, s.typesensePort)) ? 'healthy' : 'NOT reachable'} on http://${host}:${s.typesensePort}`);
+  log(`mongodb:   ${(await portOpen(s.mongoHost, s.mongoPort)) ? 'reachable' : 'NOT reachable'} on ${s.mongoHost}:${s.mongoPort}`);
+}
 
 if (command === 'down') {
-  down();
+  stopInfra();
+  log('containers stopped');
+} else if (command === 'status') {
+  await status();
 } else if (command === 'up') {
-  await up(withMongo);
-  if (keepAlive) {
-    // Used by `npm run dev`: stay alive so concurrently keeps the process group,
-    // warn if Typesense goes away, and stop the containers on Ctrl+C.
-    // (If the process is hard-killed the container simply keeps running and is
-    // reused on the next `npm run dev`.)
-    let warned = false;
-    setInterval(async () => {
-      const ok = await typesenseHealthy();
-      if (!ok && !warned) console.warn('[infra] Typesense health check failing');
-      warned = !ok;
-    }, 30_000);
-    const stop = () => {
-      down();
-      process.exit(0);
-    };
-    process.on('SIGINT', stop);
-    process.on('SIGTERM', stop);
+  const mongo = rest.includes('--mongo') ? true : rest.includes('--no-mongo') ? false : 'auto';
+  const result = await ensureInfra({ log, mongo });
+  if (!result.ok) {
+    console.error(`\n[infra] ${result.problem}\n`);
+    process.exit(1);
   }
+  log(`Typesense ready on http://${result.host}:${result.port}${result.viaWsl ? ' (Docker in WSL)' : ''}`);
+  if (result.mongoStarted) log('MongoDB container is running');
+} else if (command === 'watch') {
+  // Infra is started by `predev` (scripts/setup.mjs --quick) before the app starts.
+  const s = infraSettings();
+  let healthy = true;
+  const check = async () => {
+    const ok = await typesenseHealthy(typesenseHost(), s.typesensePort);
+    if (!ok && healthy) log('Typesense is not answering — search is offline until it is back (npm run infra:up)');
+    if (ok && !healthy) log('Typesense is back');
+    healthy = ok;
+  };
+  await check();
+  if (healthy) log(`watching Typesense on http://${typesenseHost()}:${s.typesensePort}`);
+  setInterval(check, 30_000);
+  const stop = () => {
+    stopInfra();
+    process.exit(0);
+  };
+  process.on('SIGINT', stop);
+  process.on('SIGTERM', stop);
 } else {
-  console.error(`Usage: node ${relative(process.cwd(), process.argv[1])} up [--mongo] [--watch] | down`);
+  console.error('Usage: node scripts/compose.mjs up [--mongo|--no-mongo] | status | down | watch');
   process.exit(2);
 }

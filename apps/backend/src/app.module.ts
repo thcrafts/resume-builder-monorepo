@@ -16,6 +16,9 @@ import { StatsModule } from './stats/stats.module';
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
+      // .env wins; .dev/infra.env holds addresses discovered at startup
+      // (e.g. Typesense via the WSL IP) — written by scripts/setup.mjs.
+      envFilePath: ['.env', '../../.dev/infra.env'],
       load: [configuration],
     }),
     MongooseModule.forRootAsync({

@@ -6,12 +6,13 @@ import hashlib
 import os
 import re
 import socket
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 
 from pymongo import ASCENDING, DESCENDING, MongoClient, ReturnDocument, UpdateOne
 from pymongo.errors import DuplicateKeyError, PyMongoError
 
 from .company_names import is_slug_like, prettify_slug
+from .compat import UTC
 from .config import RunnerConfig
 
 JOBS = "jobs"

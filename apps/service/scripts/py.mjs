@@ -27,8 +27,8 @@ function bootstrapPython() {
     ? [['py', ['-3']], ['python', []], ['python3', []]]
     : [['python3', []], ['python', []]];
   for (const [cmd, pre] of candidates) {
-    // Require 3.11+ (zoneinfo, modern typing).
-    if (ok(cmd, [...pre, '-c', 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)'])) {
+    // Require 3.10+ (zoneinfo, modern typing).
+    if (ok(cmd, [...pre, '-c', 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)'])) {
       return [cmd, pre];
     }
   }
@@ -45,7 +45,7 @@ function setup({ dev = false } = {}) {
     const py = bootstrapPython();
     if (!py) {
       console.error(
-        '[service] Python 3.11+ not found. ' +
+        '[service] Python 3.10+ not found. ' +
           (isWin
             ? 'Install it from https://www.python.org/downloads/ (tick "Add to PATH").'
             : 'Install it: sudo apt install python3 python3-venv'),

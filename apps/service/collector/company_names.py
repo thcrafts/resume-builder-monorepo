@@ -18,7 +18,9 @@ import html
 import json
 import re
 import threading
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
+
+from .compat import UTC
 
 FINAL_SOURCES = {"ats", "jsonld", "directory"}
 HEURISTIC_RETRY = timedelta(days=30)

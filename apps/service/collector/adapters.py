@@ -15,13 +15,14 @@ from __future__ import annotations
 import xml.etree.ElementTree as ET
 from contextlib import closing
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import datetime
 from email.utils import parsedate_to_datetime
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlparse
 from urllib.request import Request, urlopen
 
 from . import net
+from .compat import UTC
 from .config import Settings
 from .filters import (
     REMOTE_RE,

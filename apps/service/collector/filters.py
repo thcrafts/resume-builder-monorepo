@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import html
 import re
-from datetime import UTC, datetime, time
+from datetime import datetime, time
 from email.utils import parsedate_to_datetime
 
+from .compat import UTC
 from .config import Settings
 
 # --- Roles -----------------------------------------------------------------
@@ -186,6 +187,19 @@ def regions(job_locations, description: str = "") -> list[str]:
 # --- Dates -----------------------------------------------------------------
 
 
+_FRACTION = re.compile(r"\.(\d+)(?=[+-]\d{2}:?\d{2}$|$)")
+_TZ_NO_COLON = re.compile(r"([+-]\d{2})(\d{2})$")
+
+
+def _iso_for_py310(txt: str) -> str:
+    """Python 3.10's fromisoformat only accepts 3- or 6-digit fractions and
+    +HH:MM offsets; normalize what ATS feeds send ('.9', '.1234567', '+0000')."""
+    txt = _FRACTION.sub(lambda m: "." + (m.group(1) + "000000")[:6], txt)
+    if "T" in txt:
+        txt = _TZ_NO_COLON.sub(lambda m: f"{m.group(1)}:{m.group(2)}", txt)
+    return txt
+
+
 def parse_posting_date(value):
     """Return (UTC-aware datetime, precision) or None; never guess missing dates."""
     if not value:
@@ -199,7 +213,7 @@ def parse_posting_date(value):
         d = datetime.fromisoformat(txt).date()
         return datetime.combine(d, time(12, 0), tzinfo=UTC), "date"
     try:
-        dt = datetime.fromisoformat(txt.replace("Z", "+00:00"))
+        dt = datetime.fromisoformat(_iso_for_py310(txt.replace("Z", "+00:00")))
         if dt.tzinfo is None:
             return None  # naive datetimes are ambiguous; leave unknown
         return dt.astimezone(UTC), "timestamp"

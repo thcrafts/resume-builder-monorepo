@@ -1,7 +1,8 @@
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from unittest import TestCase
 
 from collector.company_names import CompanyNames, hiring_org_from_html, is_slug_like, prettify_slug
+from collector.compat import UTC
 
 
 class PrettifyTests(TestCase):

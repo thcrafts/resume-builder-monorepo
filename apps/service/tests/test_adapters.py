@@ -1,10 +1,11 @@
 import io
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from unittest import TestCase
 from unittest.mock import patch
 from urllib.error import HTTPError
 
 from collector import adapters
+from collector.compat import UTC
 from collector.config import Settings
 from collector.store import canonical_url, fingerprint, job_id_for, platform_key
 

@@ -5,10 +5,11 @@ Skipped when MongoDB is not reachable. Never touches the app database.
 
 import os
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from unittest import SkipTest, TestCase
 
 from collector.company_names import CompanyNames
+from collector.compat import UTC
 from collector.config import RunnerConfig
 from collector.store import COMPANY_MIGRATION, Store, job_id_for
 

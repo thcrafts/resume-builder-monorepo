@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
+
+from .compat import UTC
 
 SERVICE_DIR = Path(__file__).resolve().parent.parent
 REPO_ROOT = SERVICE_DIR.parent.parent
@@ -83,4 +85,6 @@ def load_env_files() -> None:
     except ImportError:  # pragma: no cover - dependency is in requirements.txt
         return
     load_dotenv(REPO_ROOT / "apps" / "backend" / ".env", override=False)
+    # Addresses discovered at startup (e.g. Typesense via the WSL IP); .env wins.
+    load_dotenv(REPO_ROOT / ".dev" / "infra.env", override=False)
     load_dotenv(SERVICE_DIR / ".env", override=True)

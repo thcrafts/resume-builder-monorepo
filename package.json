@@ -8,16 +8,20 @@
     "packages/*"
   ],
   "scripts": {
-    "predev": "npm run build -w @resume-builder/shared",
-    "dev": "concurrently -k -n infra,backend,frontend,service -c yellow,blue,magenta,green \"node scripts/compose.mjs up --watch\" \"npm run start:dev -w resume-builder-backend\" \"npm run dev -w resume-builder-frontend\" \"npm run dev -w resume-builder-service\"",
+    "setup": "node scripts/setup.mjs",
+    "doctor": "node scripts/setup.mjs --check",
+    "predev": "node scripts/setup.mjs --quick",
+    "dev": "concurrently -k -n infra,backend,frontend,service -c yellow,blue,magenta,green \"node scripts/compose.mjs watch\" \"npm run start:dev -w resume-builder-backend\" \"npm run dev -w resume-builder-frontend\" \"npm run dev -w resume-builder-service\"",
+    "start": "npm run dev",
     "dev:backend": "npm run start:dev -w resume-builder-backend",
     "dev:frontend": "npm run dev -w resume-builder-frontend",
-    "dev:extension": "npm run dev -w resume-builder-extension",
     "dev:service": "npm run dev -w resume-builder-service",
-    "service:setup": "npm run setup -w resume-builder-service",
-    "service:once": "npm run once -w resume-builder-service",
+    "dev:extension": "npm run dev -w resume-builder-extension",
     "infra:up": "node scripts/compose.mjs up",
     "infra:down": "node scripts/compose.mjs down",
+    "infra:status": "node scripts/compose.mjs status",
+    "service:setup": "npm run setup -w resume-builder-service",
+    "service:once": "npm run once -w resume-builder-service",
     "build": "npm run build -w @resume-builder/shared && npm run build -w resume-builder-backend && npm run build -w resume-builder-frontend && npm run build -w resume-builder-extension",
     "build:backend": "npm run build -w resume-builder-backend",
     "build:frontend": "npm run build -w resume-builder-frontend",
@@ -29,6 +33,6 @@
     "concurrently": "^9.2.1"
   },
   "engines": {
-    "node": ">=18"
+    "node": "^20.19.0 || >=22.12.0"
   }
 }

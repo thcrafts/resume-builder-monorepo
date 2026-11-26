@@ -237,7 +237,6 @@ export class ResumePDFTemplate5 {
     doc
       .moveTo(this.marginX, lineY)
       .lineTo(this.marginX + this.contentWidth, lineY)
-      // .strokeColor('#2C3E50')
       .strokeColor('defaultColor')
       .lineWidth(0.5)
       .stroke();
@@ -354,7 +353,6 @@ export class ResumePDFTemplate5 {
 
     this._addSectionHeader(doc, 'TECHNICAL SKILLS');
 
-    // doc.font(this.fontName).fontSize(11).fillColor('#333333');
     doc.font(this.fontName).fontSize(11).fillColor(defaultColor);
 
     for (const skill of skills) {
@@ -672,7 +670,6 @@ export class ResumePDFTemplate5 {
       // Calculate space needed for this education entry
       const degreeFontSize = 12.5;
       const institutionFontSize = 12.5;
-      const dateFontSize = 11.5;
       const degreeHeight = degreeFontSize * 1.2;
       const spacingAfterInstitution = degreeFontSize * 1.2; // moveDown(1)
       const minContentSpace = institutionFontSize * 1; // At least 1 line of spacing
@@ -691,33 +688,23 @@ export class ResumePDFTemplate5 {
 
       const institution = edu.institution || '';
       const dateRange = edu.date_range || '';
-      const location = edu.location || '';
       const institutionText = institution.trim();
 
       // Bachelor of Science in Computer Science
       // University of Kansas — Lawrence, KS
       // 08/2012 - 05/2016
       // doc
-      //   .font(this.fontBold)
-      //   .fontSize(degreeFontSize)
-      //   .fillColor(defaultColor)
       //   .text(edu.degree || '', this.marginX, doc.y, {
       //     width: this.contentWidth,
       //     align: 'left'
       //   });
       // doc
-      //   .font(this.fontName)
-      //   .fontSize(institutionFontSize)
-      //   .fillColor(defaultColor)
       //   .text(`${institutionText} — ${location}`, this.marginX, doc.y, {
       //     width: this.contentWidth,
       //     align: 'left',
       //     lineGap: 2
       //   });
       // doc
-      //   .font(this.fontName)
-      //   .fontSize(dateFontSize)
-      //   .fillColor(defaultColor)
       //   .text(`${dateRange}`, this.marginX, doc.y, {
       //     width: this.contentWidth,
       //     align: 'left',
@@ -779,7 +766,7 @@ export class ResumePDFTemplate5 {
 
         const buffers: Buffer[] = [];
 
-        doc.on('data', buffers.push.bind(buffers));
+        doc.on('data', (chunk: Buffer) => buffers.push(chunk));
         doc.on('end', () => {
           const pdfBuffer = Buffer.concat(buffers);
           resolve(pdfBuffer);

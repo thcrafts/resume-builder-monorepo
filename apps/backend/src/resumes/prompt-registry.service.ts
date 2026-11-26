@@ -35,7 +35,9 @@ function sliceBetween(text: string, start: string, end: string): string {
     return '';
   }
   const endIdx = text.indexOf(end, startIdx + start.length);
-  return (endIdx < 0 ? text.slice(startIdx) : text.slice(startIdx, endIdx)).trim();
+  return (
+    endIdx < 0 ? text.slice(startIdx) : text.slice(startIdx, endIdx)
+  ).trim();
 }
 
 /** Domain-wording hints only — no metric mandate, title rewrite, or JSON-schema instructions. */
@@ -119,7 +121,9 @@ export class PromptRegistryService {
 
     const filePath = join(INDUSTRY_PROMPTS_DIR, `${industry}.md`);
     if (!existsSync(filePath)) {
-      throw new NotFoundException(`Industry prompt file not found: ${industry}`);
+      throw new NotFoundException(
+        `Industry prompt file not found: ${industry}`,
+      );
     }
 
     const content = readFileSync(filePath, 'utf-8').trim();

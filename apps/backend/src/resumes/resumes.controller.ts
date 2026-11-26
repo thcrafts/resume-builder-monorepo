@@ -1,5 +1,20 @@
 import type { AuthedRequest } from 'src/auth/authed-request';
-import { Controller, Post, Get, Delete, Put, UseGuards, Body, Request, UsePipes, Param, Res, Query, NotFoundException, BadRequestException } from '@nestjs/common';
+import {
+  Controller,
+  Post,
+  Get,
+  Delete,
+  Put,
+  UseGuards,
+  Body,
+  Request,
+  UsePipes,
+  Param,
+  Res,
+  Query,
+  NotFoundException,
+  BadRequestException,
+} from '@nestjs/common';
 import { type Response } from 'express';
 
 import { JwtAuthGuard } from 'src/auth/jwt-auth.guard';
@@ -47,8 +62,14 @@ export class ResumesController {
   @UseGuards(JwtAuthGuard)
   @Get()
   @UsePipes(new ZodValidationPipe(filterResumeSchema))
-  async findAll(@Request() req: AuthedRequest, @Query() filters: FilterResumeDto) {
-    const resumes = await this.resumesService.findAllByUserId(req.user._id, filters);
+  async findAll(
+    @Request() req: AuthedRequest,
+    @Query() filters: FilterResumeDto,
+  ) {
+    const resumes = await this.resumesService.findAllByUserId(
+      req.user._id,
+      filters,
+    );
     // Resumes built from a collected job carry its posting link and applied/failed state.
     const jobs = await this.jobApplications.linksFor(
       req.user._id,
@@ -135,14 +156,19 @@ export class ResumesController {
           );
         });
     } catch (error) {
+      // HttpExceptions carry a response body; anything else just a message.
+      const err = error as
+        | { getResponse?: () => unknown; message?: string }
+        | null
+        | undefined;
       const response =
-        typeof error?.getResponse === 'function'
-          ? error.getResponse()
-          : undefined;
+        typeof err?.getResponse === 'function' ? err.getResponse() : undefined;
       const rawMessage =
-        (typeof response === 'object' && response !== null && 'message' in response
+        (typeof response === 'object' &&
+        response !== null &&
+        'message' in response
           ? (response as { message?: string | string[] }).message
-          : undefined) || error?.message;
+          : undefined) || err?.message;
       const message = Array.isArray(rawMessage)
         ? rawMessage.join(', ')
         : rawMessage || 'Failed to generate resume';
@@ -183,9 +209,11 @@ export class ResumesController {
     if (json.cover_letter) {
       delete json.cover_letter;
     }
-    
+
     if (json.contact?.email?.includes('](mailto:')) {
-      json.contact.email = json.contact.email.match(/\[([^\]]+)\]\(mailto:[^)]+\)/)?.[1] ?? json.contact.email;
+      json.contact.email =
+        json.contact.email.match(/\[([^\]]+)\]\(mailto:[^)]+\)/)?.[1] ??
+        json.contact.email;
     }
 
     const { pdfBuffer, userName, resumeId } = await this.resumesService.create(
@@ -203,7 +231,11 @@ export class ResumesController {
       'manual',
       fromJsonDto.jobId,
     );
-    await this.jobApplications.markFromResume(req.user._id, fromJsonDto.jobId, resumeId);
+    await this.jobApplications.markFromResume(
+      req.user._id,
+      fromJsonDto.jobId,
+      resumeId,
+    );
     const filename = `${sanitizeFilename(userName)}.pdf`;
     sendAttachment(res, 'application/pdf', filename, pdfBuffer);
   }
@@ -245,7 +277,9 @@ export class ResumesController {
     );
 
     if (qaPairs.length === 0) {
-      throw new NotFoundException('No valid questions and answers could be generated from the provided text');
+      throw new NotFoundException(
+        'No valid questions and answers could be generated from the provided text',
+      );
     }
 
     // Ensure all answers are plain strings
@@ -256,7 +290,7 @@ export class ResumesController {
 
     // Get existing answers and append new ones
     const existingAnswers = resume.answers || [];
-    const cleanedExistingAnswers = existingAnswers.map((qa: any) => ({
+    const cleanedExistingAnswers = existingAnswers.map((qa) => ({
       question: String(qa.question),
       answer: String(qa.answer),
     }));
@@ -337,7 +371,6 @@ export class ResumesController {
 
     return { message: 'Resume regeneration started' };
   }
-
 
   @UseGuards(JwtAuthGuard)
   @Post(':id/generate-cover-letter')
@@ -423,7 +456,10 @@ export class ResumesController {
   @UseGuards(JwtAuthGuard)
   @Delete('bulk/delete')
   @UsePipes(new ZodValidationPipe(bulkDeleteResumeSchema))
-  async bulkDelete(@Request() req: AuthedRequest, @Body() bulkDeleteDto: BulkDeleteResumeDto) {
+  async bulkDelete(
+    @Request() req: AuthedRequest,
+    @Body() bulkDeleteDto: BulkDeleteResumeDto,
+  ) {
     const result = await this.resumesService.bulkDelete(
       bulkDeleteDto.ids,
       req.user._id,

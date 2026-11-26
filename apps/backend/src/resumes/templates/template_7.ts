@@ -207,7 +207,6 @@ export class ResumePDFTemplate7 {
   }
 
   private _findFonts() {
-    // const fontsDir = join(process.cwd(), 'assets', 'fonts', 'cambria');
     const fontsDir = join(process.cwd(), 'assets', 'fonts', 'arial');
 
     const regularVariants = ['ARIAL.ttf'];
@@ -938,7 +937,7 @@ export class ResumePDFTemplate7 {
 
         const buffers: Buffer[] = [];
 
-        doc.on('data', buffers.push.bind(buffers));
+        doc.on('data', (chunk: Buffer) => buffers.push(chunk));
         doc.on('end', () => {
           const pdfBuffer = Buffer.concat(buffers);
           resolve(pdfBuffer);

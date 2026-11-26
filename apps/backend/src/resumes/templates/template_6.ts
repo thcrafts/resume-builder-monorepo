@@ -182,7 +182,6 @@ export class ResumePDFTemplate6 {
   }
 
   private _findFonts() {
-    // const fontsDir = join(process.cwd(), 'assets', 'fonts', 'cambria');
     const fontsDir = join(process.cwd(), 'assets', 'fonts', 'arial');
 
     const regularVariants = ['ARIAL.ttf'];
@@ -269,7 +268,6 @@ export class ResumePDFTemplate6 {
     doc
       .font(this.fontBold)
       .fontSize(22)
-      // .fillColor('#2C3E50')
       .fillColor(defaultColor)
       .text(name, this.marginX, this.marginT, {
         width: this.contentWidth,
@@ -283,7 +281,6 @@ export class ResumePDFTemplate6 {
     const title = this.data.title || '';
 
     if (title) {
-      // doc.font(this.fontName).fontSize(16).fillColor('#4A4A4A').text(title, {
       doc.font(this.fontName).fontSize(16).fillColor(defaultColor).text(title, {
         width: this.contentWidth,
         align: 'left',
@@ -298,29 +295,23 @@ export class ResumePDFTemplate6 {
     const address = contact.address || '';
     const email = contact.email || '';
     const phone = contact.phone || '';
-    const linkedin = contact.linkedin || '';
 
-    // doc.fontSize(12).fillColor('#4A4A4A');
     doc.fontSize(11).fillColor(defaultColor);
 
     const startY = doc.y;
-    // doc.font(this.fontName).fillColor('#4A4A4A');
     doc.font(this.fontName).fillColor(defaultColor);
     const addressAndPhone = `${address} | ${phone} | `;
     doc.text(addressAndPhone, this.marginX, startY);
 
     // Draw email with link
     doc
-      // .fillColor('#0066CC')
       .fillColor(defaultColor)
       .text(email, this.marginX + doc.widthOfString(addressAndPhone), startY, {
         link: `mailto:${email}`,
         underline: false,
       });
 
-    // doc.fillColor('#4A4A4A');
     doc.fillColor(defaultColor);
-    // doc.text(` | ${linkedin}`, this.marginX + doc.widthOfString(addressAndPhone) + doc.widthOfString(email), startY);
 
     doc.moveDown(1);
   }
@@ -366,23 +357,15 @@ export class ResumePDFTemplate6 {
     doc
       .font(this.fontBold)
       .fontSize(fontSize)
-      // .fillColor('#2C3E50')
       .fillColor(defaultColor)
-      .text(
-        titleText,
-        // this.marginX + paddingVertical,
-        this.marginX,
-        startY + paddingVertical,
-        {
-          width: this.contentWidth,
-          align: 'left',
-        },
-      );
+      .text(titleText, this.marginX, startY + paddingVertical, {
+        width: this.contentWidth,
+        align: 'left',
+      });
     const lineY = doc.y + 3;
     doc
       .moveTo(this.marginX, lineY)
       .lineTo(this.marginX + this.contentWidth, lineY)
-      // .strokeColor('#2C3E50')
       .strokeColor('defaultColor')
       .lineWidth(0.5)
       .stroke();
@@ -477,7 +460,6 @@ export class ResumePDFTemplate6 {
     this._addSectionHeader(doc, 'PROFESSIONAL SUMMARY');
     const summary = (this.data.summary || '').replace(/\n/g, ' ');
 
-    // doc.font(this.fontName).fontSize(11).fillColor('#333333').text(summary, {
     doc.font(this.fontName).fontSize(11).fillColor(defaultColor).text(summary, {
       width: this.contentWidth,
       align: 'left',
@@ -500,7 +482,6 @@ export class ResumePDFTemplate6 {
 
     this._addSectionHeader(doc, 'CORE TECHNOLOGIES');
 
-    // doc.font(this.fontName).fontSize(11).fillColor('#333333');
     doc.font(this.fontName).fontSize(11).fillColor(defaultColor);
 
     for (const skill of skills) {
@@ -660,14 +641,12 @@ export class ResumePDFTemplate6 {
       ? skillsInCompany.join(', ')
       : String(skillsInCompany);
     const bulletX = this.marginX + 18;
-    // doc.font(this.fontBoldItalic).fontSize(11).fillColor('#2C3E50');
     doc.font(this.fontBoldItalic).fontSize(11).fillColor(defaultColor);
     doc.text('Skills: ', bulletX, doc.y, {
       width: this.contentWidth,
       align: 'left',
       continued: true,
     });
-    // doc.font(this.fontItalic).fillColor('#333333').text(skillsText);
     doc.font(this.fontItalic).fillColor(defaultColor).text(skillsText);
     doc.moveDown(0.3);
   }
@@ -701,18 +680,10 @@ export class ResumePDFTemplate6 {
 
       const company = exp.company || '';
       const dateRange = this._formatDateRange(exp.date_range || '');
-      // const location = exp.location || '';
-      const location = exp.job_type || '';
       const companyText = company.trim();
-      const dateLocation = location
-        ? `${dateRange} | ${location}`.trim()
-        : dateRange.trim();
 
-      const col1Width = this.contentWidth * 0.5;
-      const col2Width = this.contentWidth * 0.5;
       // Get current Y position
       let lineY = doc.y;
-      const lineHeight = doc.currentLineHeight(true) || 13;
 
       // Check if we need a page break - ensure company and date stay together with content
       // Calculate if there's enough space on current page
@@ -908,7 +879,7 @@ export class ResumePDFTemplate6 {
 
         const buffers: Buffer[] = [];
 
-        doc.on('data', buffers.push.bind(buffers));
+        doc.on('data', (chunk: Buffer) => buffers.push(chunk));
         doc.on('end', () => {
           const pdfBuffer = Buffer.concat(buffers);
           resolve(pdfBuffer);

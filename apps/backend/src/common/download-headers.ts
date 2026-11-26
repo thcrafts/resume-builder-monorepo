@@ -9,7 +9,10 @@ function applyNoCacheHeaders(res: Response): void {
   res.setHeader('Expires', '0');
   res.setHeader('Surrogate-Control', 'no-store');
   res.setHeader('Vary', 'Authorization');
-  res.setHeader('ETag', `"${Date.now()}-${Math.random().toString(36).slice(2)}"`);
+  res.setHeader(
+    'ETag',
+    `"${Date.now()}-${Math.random().toString(36).slice(2)}"`,
+  );
 }
 
 export function sendAttachment(

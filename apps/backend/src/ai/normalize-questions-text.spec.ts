@@ -26,8 +26,8 @@ describe('normalizeQuestionsText', () => {
   });
 
   it('drops blank lines between questions', () => {
-    expect(
-      normalizeQuestionsText('Question one\n\n\nQuestion two'),
-    ).toBe('1. Question one\n2. Question two');
+    expect(normalizeQuestionsText('Question one\n\n\nQuestion two')).toBe(
+      '1. Question one\n2. Question two',
+    );
   });
 });

@@ -17,7 +17,9 @@ describe('buildMetricHints', () => {
 
   it('varies across calls', () => {
     const runs = new Set(
-      Array.from({ length: 10 }, (_, i) => buildMetricHints(seeded(i + 1)).join('|')),
+      Array.from({ length: 10 }, (_, i) =>
+        buildMetricHints(seeded(i + 1)).join('|'),
+      ),
     );
     expect(runs.size).toBeGreaterThan(5);
   });

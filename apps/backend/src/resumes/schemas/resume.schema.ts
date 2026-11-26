@@ -9,7 +9,7 @@ const QuestionSchema = new MongooseSchema(
     question: { type: String, required: true },
     answer: { type: String, required: true },
   },
-  { _id: false }
+  { _id: false },
 );
 
 @Schema({ timestamps: true })
@@ -45,10 +45,10 @@ export class Resume {
   @Prop({ required: false })
   conversationId?: string;
 
-  @Prop({ 
+  @Prop({
     required: false,
     enum: ['in_progress', 'completed', 'failed'],
-    default: 'in_progress'
+    default: 'in_progress',
   })
   status?: string;
 

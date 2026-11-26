@@ -109,7 +109,7 @@ describe('enrichSkillsWithSources', () => {
         },
         {
           category: 'Data & Messaging',
-          items: expect.arrayContaining(['PostgreSQL', 'Kafka']),
+          items: expect.arrayContaining(['PostgreSQL', 'Kafka']) as string[],
         },
       ]),
     );

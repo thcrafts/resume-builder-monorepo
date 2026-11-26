@@ -90,7 +90,8 @@ export function coerceToPlainText(value: unknown): string {
   return '';
 }
 
-const INVALID_BULLET_TOKENS = /^(true|false|null|undefined|nan|\[object object\])\.?$/i;
+const INVALID_BULLET_TOKENS =
+  /^(true|false|null|undefined|nan|\[object object\])\.?$/i;
 
 /**
  * Reject boolean leftovers and empty junk.

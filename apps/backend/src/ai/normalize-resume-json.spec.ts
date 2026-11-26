@@ -19,9 +19,9 @@ describe('normalizeExperienceBullet', () => {
   });
 
   it('removes spaced hyphen separators and adds a period', () => {
-    expect(normalizeExperienceBullet('Built APIs - improved latency by 30%')).toBe(
-      'Built APIs, improved latency by 30%.',
-    );
+    expect(
+      normalizeExperienceBullet('Built APIs - improved latency by 30%'),
+    ).toBe('Built APIs, improved latency by 30%.');
   });
 
   it('does not cut a 18 word sentence mid phrase', () => {

@@ -5,7 +5,11 @@ describe('parseQuestionsResponse', () => {
     const result = parseQuestionsResponse(
       JSON.stringify({
         questions_and_answers: [
-          { question: 'Why this role?', answer: 'I have shipped platform work at this scale, and I want to keep doing that here.' },
+          {
+            question: 'Why this role?',
+            answer:
+              'I have shipped platform work at this scale, and I want to keep doing that here.',
+          },
         ],
       }),
     );
@@ -13,13 +17,15 @@ describe('parseQuestionsResponse', () => {
     expect(result).toEqual([
       {
         question: 'Why this role?',
-        answer: 'I have shipped platform work at this scale, and I want to keep doing that here.',
+        answer:
+          'I have shipped platform work at this scale, and I want to keep doing that here.',
       },
     ]);
   });
 
   it('extracts JSON from prose and markdown fences', () => {
-    const result = parseQuestionsResponse(`Here is a professional application reply email:
+    const result =
+      parseQuestionsResponse(`Here is a professional application reply email:
 
 \`\`\`json
 {"questions_and_answers":[{"question":"Are you authorized to work?","answer":"Yes, I am authorized to work in the United States."}]}

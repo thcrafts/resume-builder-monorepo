@@ -1,4 +1,7 @@
-import { categorizeJdSkill, resolveSkillCategory } from '@resume-builder/shared';
+import {
+  categorizeJdSkill,
+  resolveSkillCategory,
+} from '@resume-builder/shared';
 import { coerceToPlainText } from './experience.schema';
 
 export function buildSkillsJsonSchema(options: {
@@ -30,7 +33,9 @@ export function buildSkillsJsonSchema(options: {
             },
             items: {
               type: 'array',
-              ...(perCategoryMin ? { minItems: perCategoryMin } : { minItems: 1 }),
+              ...(perCategoryMin
+                ? { minItems: perCategoryMin }
+                : { minItems: 1 }),
               ...(perCategoryLimit ? { maxItems: perCategoryLimit } : {}),
               items: { type: 'string', minLength: 1 },
             },
@@ -44,10 +49,6 @@ export function buildSkillsJsonSchema(options: {
     additionalProperties: false,
   } as const;
 }
-
-export const skillsJsonSchema = buildSkillsJsonSchema({
-  skillCategories: ['Languages'],
-});
 
 export interface SkillsResult {
   skills: Array<{ category: string; items: string[] }>;
@@ -74,11 +75,7 @@ function normalizeSkillEntry(
     item.category ?? item.name ?? item.label ?? item.group,
   );
   const items = coerceSkillItems(
-    item.items ??
-      item.skills ??
-      item.technologies ??
-      item.tools ??
-      item.values,
+    item.items ?? item.skills ?? item.technologies ?? item.tools ?? item.values,
   );
 
   if (!category || items.length === 0) {
@@ -90,7 +87,7 @@ function normalizeSkillEntry(
 
 function extractSkillsArray(raw: unknown): unknown[] | null {
   if (Array.isArray(raw)) {
-    return raw;
+    return raw as unknown[];
   }
 
   if (!raw || typeof raw !== 'object') {
@@ -105,7 +102,7 @@ function extractSkillsArray(raw: unknown): unknown[] | null {
     data.categories;
 
   if (Array.isArray(direct)) {
-    return direct;
+    return direct as unknown[];
   }
 
   // Shape: { skills: { Backend: ["Node"], Frontend: ["React"] } }

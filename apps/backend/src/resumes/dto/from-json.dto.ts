@@ -1,12 +1,17 @@
 import { z } from 'zod';
 
+import type { ResumeData } from '../templates';
+
 export const fromJsonSchema = z.object({
   companyName: z.string().min(1, 'Company name is required'),
   roleType: z.string().min(1, 'Job title is required'),
   jobDescription: z.string().min(1, 'Job description is required'),
   aiModel: z.string().min(1, 'AI model provider is required'),
   aiVersion: z.string().min(1, 'AI model version is required'),
-  jobId: z.string().regex(/^[a-f0-9]{32}$/).optional(),
+  jobId: z
+    .string()
+    .regex(/^[a-f0-9]{32}$/)
+    .optional(),
   jsonContent: z
     .string()
     .min(1, 'JSON content is required')
@@ -18,7 +23,7 @@ export const fromJsonSchema = z.object({
         return false;
       }
     }, 'Invalid JSON format')
-    .transform((val) => JSON.parse(val)),
+    .transform((val) => JSON.parse(val) as ResumeData),
 });
 
 export type FromJsonDto = z.infer<typeof fromJsonSchema>;

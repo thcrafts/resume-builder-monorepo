@@ -162,7 +162,10 @@ export class ResumeSearchService implements OnModuleInit {
     });
     const ids = (r: { hits?: Array<{ document: unknown }> }) =>
       (r.hits ?? []).map((h) => (h.document as { id: string }).id);
-    const [first] = await this.typesense.multiSearch([page(1)], RESUMES_COLLECTION);
+    const [first] = await this.typesense.multiSearch(
+      [page(1)],
+      RESUMES_COLLECTION,
+    );
     const pages = Math.min(MAX_PAGES, Math.ceil(first.found / PAGE));
     if (pages <= 1) return ids(first);
     // Remaining pages in one round trip.

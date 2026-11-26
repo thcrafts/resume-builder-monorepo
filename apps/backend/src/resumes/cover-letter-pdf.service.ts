@@ -24,7 +24,7 @@ export class CoverLetterPdfService {
     try {
       const parsed =
         typeof coverLetterText === 'string'
-          ? JSON.parse(coverLetterText)
+          ? (JSON.parse(coverLetterText) as unknown)
           : coverLetterText;
       if (typeof parsed === 'object' && parsed !== null) {
         coverLetterText =
@@ -65,7 +65,7 @@ export class CoverLetterPdfService {
 
         const buffers: Buffer[] = [];
 
-        doc.on('data', buffers.push.bind(buffers));
+        doc.on('data', (chunk: Buffer) => buffers.push(chunk));
         doc.on('end', () => {
           resolve(Buffer.concat(buffers));
         });
@@ -137,7 +137,7 @@ export class CoverLetterPdfService {
 
         doc.end();
       } catch (error) {
-        reject(error);
+        reject(error instanceof Error ? error : new Error(String(error)));
       }
     });
   }

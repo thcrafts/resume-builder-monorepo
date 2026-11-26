@@ -898,16 +898,15 @@ export class ResumePDFTemplate2 {
 
         const buffers: Buffer[] = [];
 
-        doc.on('data', buffers.push.bind(buffers));
+        doc.on('data', (chunk: Buffer) => buffers.push(chunk));
         doc.on('end', () => {
           const pdfBuffer = Buffer.concat(buffers);
           resolve(pdfBuffer);
         });
         doc.on('error', reject);
 
-        const self = this;
         doc.on('pageAdded', () => {
-          self._drawHeaderImage(doc);
+          this._drawHeaderImage(doc);
         });
 
         this._drawHeaderImage(doc);

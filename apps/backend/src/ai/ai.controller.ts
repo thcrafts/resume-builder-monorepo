@@ -4,7 +4,9 @@ import { OpenRouterModelsService } from './openrouter-models.service';
 
 @Controller('ai')
 export class AiController {
-  constructor(private readonly openRouterModelsService: OpenRouterModelsService) {}
+  constructor(
+    private readonly openRouterModelsService: OpenRouterModelsService,
+  ) {}
 
   @UseGuards(JwtAuthGuard)
   @Get('models')

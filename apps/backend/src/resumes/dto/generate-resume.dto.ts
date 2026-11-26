@@ -8,7 +8,10 @@ export const generateResumeSchema = z.object({
   aiModel: z.string().optional(),
   aiVersion: z.string().optional(),
   /** Collected job this resume is for; marks the job applied. */
-  jobId: z.string().regex(/^[a-f0-9]{32}$/).optional(),
+  jobId: z
+    .string()
+    .regex(/^[a-f0-9]{32}$/)
+    .optional(),
 });
 
 export type GenerateResumeDto = z.infer<typeof generateResumeSchema>;

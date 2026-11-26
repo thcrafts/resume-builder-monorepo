@@ -55,9 +55,15 @@ export function buildExperienceSkillsUserPrompt(options: {
   keyModernSkills?: string[];
   assignedJdSkills?: string[];
 }): string {
-  const achievements = options.achievements.map((bullet) => bullet.trim()).filter(Boolean);
-  const keyModernSkills = normalizeTechStackSkills(options.keyModernSkills ?? []);
-  const assignedJdSkills = normalizeTechStackSkills(options.assignedJdSkills ?? []);
+  const achievements = options.achievements
+    .map((bullet) => bullet.trim())
+    .filter(Boolean);
+  const keyModernSkills = normalizeTechStackSkills(
+    options.keyModernSkills ?? [],
+  );
+  const assignedJdSkills = normalizeTechStackSkills(
+    options.assignedJdSkills ?? [],
+  );
 
   const parts = [
     `Company: ${options.company.company}`,
@@ -126,15 +132,19 @@ export function finalizeCompanyExperienceSkills(
     normalizeTechStackSkills(skills),
     achievements,
   );
-  const keyModern = normalizeTechStackSkills(extras?.keyModernSkills ?? []).filter(
-    (skill) => !isCoveredBy(skill, fromBullets),
-  );
+  const keyModern = normalizeTechStackSkills(
+    extras?.keyModernSkills ?? [],
+  ).filter((skill) => !isCoveredBy(skill, fromBullets));
   const mandatory = normalizeTechStackSkills(
     extras?.mandatoryJdSkills ?? [],
   ).filter((skill) => !isCoveredBy(skill, [...fromBullets, ...keyModern]));
 
   if (companySkillsCount <= 0) {
-    return normalizeTechStackSkills([...fromBullets, ...keyModern, ...mandatory]);
+    return normalizeTechStackSkills([
+      ...fromBullets,
+      ...keyModern,
+      ...mandatory,
+    ]);
   }
 
   let mandatorySlots = Math.min(

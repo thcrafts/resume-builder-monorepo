@@ -11,15 +11,26 @@ type AuthUser = {
   [key: string]: unknown;
 };
 
+/** What a successful password check returns (becomes `req.user`). */
+export interface ValidatedUser {
+  _id: unknown;
+  name: string;
+  email: string;
+  role: string;
+  template: string;
+}
+
 @Injectable()
 export class AuthService {
   constructor(
     private usersService: UsersService,
     private jwtService: JwtService,
-  ) { }
+  ) {}
 
-  async validateUser(email: string, pass: string): Promise<any> {
-    // console.log("email: ", email)
+  async validateUser(
+    email: string,
+    pass: string,
+  ): Promise<ValidatedUser | null> {
     const user = await this.usersService.find({ email });
 
     if (user && (await bcrypt.compare(pass, user.password))) {
@@ -34,7 +45,7 @@ export class AuthService {
     return null;
   }
 
-  async login(user: AuthUser) {
+  login(user: AuthUser) {
     const payload = { _id: user._id, email: user.email };
     return {
       user,

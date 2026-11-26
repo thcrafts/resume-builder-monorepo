@@ -1,3 +1,4 @@
+import { scalarText } from '../scalar-text';
 export const titleMatchJsonSchema = {
   type: 'object',
   properties: {
@@ -15,7 +16,7 @@ export interface TitleMatchResult {
 
 export function parseTitleMatchResult(raw: unknown): TitleMatchResult {
   const data = raw as Record<string, unknown>;
-  const rootTitle = String(data.rootTitle ?? '').trim();
+  const rootTitle = scalarText(data.rootTitle).trim();
   const similarity = Number(data.similarity);
 
   if (!rootTitle || !Number.isFinite(similarity)) {

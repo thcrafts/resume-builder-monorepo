@@ -1,6 +1,9 @@
 import type { ResumeData } from 'src/resumes/templates';
 import { MAX_EXPERIENCE_BULLETS_PER_ROLE } from './resume-settings';
-import { DEFAULT_RESUME_SETTINGS, normalizeTechStackSkills } from '@resume-builder/shared';
+import {
+  DEFAULT_RESUME_SETTINGS,
+  normalizeTechStackSkills,
+} from '@resume-builder/shared';
 import {
   coerceToPlainText,
   isUsableExperienceBullet,
@@ -75,7 +78,10 @@ export function normalizeExperienceBullet(text: unknown): string {
       words.slice(0, MAX_WORDS_PER_EXPERIENCE_BULLET),
     );
     // Prefer the truncated sentence; fall back to hard slice if trim wiped too much.
-    words = truncated.length >= 4 ? truncated : words.slice(0, MAX_WORDS_PER_EXPERIENCE_BULLET);
+    words =
+      truncated.length >= 4
+        ? truncated
+        : words.slice(0, MAX_WORDS_PER_EXPERIENCE_BULLET);
     normalized = words.join(' ');
   }
 

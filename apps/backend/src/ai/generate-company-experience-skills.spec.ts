@@ -26,18 +26,14 @@ const sampleAchievements = [
 
 describe('isSkillEvidentInText', () => {
   it('matches explicit technology names in bullets', () => {
-    expect(
-      isSkillEvidentInText('Kafka', sampleAchievements[0]),
-    ).toBe(true);
-    expect(
-      isSkillEvidentInText('Kubernetes', sampleAchievements[0]),
-    ).toBe(false);
+    expect(isSkillEvidentInText('Kafka', sampleAchievements[0])).toBe(true);
+    expect(isSkillEvidentInText('Kubernetes', sampleAchievements[0])).toBe(
+      false,
+    );
   });
 
   it('matches AWS family skills mentioned as services', () => {
-    expect(
-      isSkillEvidentInText('AWS', sampleAchievements[1]),
-    ).toBe(true);
+    expect(isSkillEvidentInText('AWS', sampleAchievements[1])).toBe(true);
   });
 });
 
@@ -74,7 +70,9 @@ describe('buildExperienceSkillsUserPrompt', () => {
     expect(prompt).toContain('Acme');
     expect(prompt).toContain('Kafka');
     expect(prompt).not.toContain('Mandatory JD skills');
-    expect(prompt).toContain('start from technologies in the achievement bullets');
+    expect(prompt).toContain(
+      'start from technologies in the achievement bullets',
+    );
     expect(prompt).toContain('Target skill count: about 8');
   });
 
@@ -138,7 +136,9 @@ describe('finalizeCompanyExperienceSkills', () => {
       },
     );
 
-    expect(skills).toEqual(expect.arrayContaining(['Next.js', 'Node.js', 'TypeScript']));
+    expect(skills).toEqual(
+      expect.arrayContaining(['Next.js', 'Node.js', 'TypeScript']),
+    );
   });
 });
 

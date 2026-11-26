@@ -1,4 +1,7 @@
-import { PromptRegistryService, extractIndustryDomainOverlay } from './prompt-registry.service';
+import {
+  PromptRegistryService,
+  extractIndustryDomainOverlay,
+} from './prompt-registry.service';
 
 describe('PromptRegistryService', () => {
   const service = new PromptRegistryService();

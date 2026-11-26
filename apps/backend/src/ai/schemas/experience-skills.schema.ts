@@ -17,7 +17,9 @@ export interface ExperienceSkillsResult {
   skills: string[];
 }
 
-export function parseExperienceSkillsResult(raw: unknown): ExperienceSkillsResult {
+export function parseExperienceSkillsResult(
+  raw: unknown,
+): ExperienceSkillsResult {
   const data = raw as Record<string, unknown>;
   const skillsRaw = data.skills;
 

@@ -73,7 +73,9 @@ export function enrichSkillsWithSources(
     mergeIntoCategory(skillsByCategory, canonicalCategory, skill.items ?? []);
   }
 
-  const roleSkills = (sources.roleSkills ?? []).map((s) => s.trim()).filter(Boolean);
+  const roleSkills = (sources.roleSkills ?? [])
+    .map((s) => s.trim())
+    .filter(Boolean);
   if (roleSkills.length > 0) {
     // Prefer an existing category with overlapping tokens; otherwise use the
     // skill's inferred category (or the first enabled one).
@@ -81,11 +83,11 @@ export function enrichSkillsWithSources(
       const inferred = categorizeJdSkill(roleSkill);
       const fallbackCategory: SkillCategory | null = enabled.has(inferred)
         ? inferred
-        : [...enabled][0] ?? null;
+        : ([...enabled][0] ?? null);
       let placed = false;
       const roleKey = roleSkill.toLowerCase();
 
-      for (const [category, items] of skillsByCategory) {
+      for (const items of skillsByCategory.values()) {
         if (items.some((item) => item.toLowerCase() === roleKey)) {
           placed = true;
           break;
@@ -169,7 +171,11 @@ export function normalizeGeneratedSkills(
     mergeIntoCategory(skillsByCategory, canonicalCategory, skill.items ?? []);
   }
 
-  return finalizeSkillsMap(skillsByCategory, enabled, settings.skillsPerCategoryCount);
+  return finalizeSkillsMap(
+    skillsByCategory,
+    enabled,
+    settings.skillsPerCategoryCount,
+  );
 }
 
 function collectSourcePool(sources: {
@@ -177,7 +183,9 @@ function collectSourcePool(sources: {
   roleSkills?: string[];
   jdSkills?: string[];
 }): string[] {
-  const baseline = (sources.baselineSkills ?? []).flatMap((entry) => entry.items ?? []);
+  const baseline = (sources.baselineSkills ?? []).flatMap(
+    (entry) => entry.items ?? [],
+  );
   const role = sources.roleSkills ?? [];
   const jd = sources.jdSkills ?? [];
   return dedupeItems([...baseline, ...role, ...jd]);
@@ -243,7 +251,10 @@ function applyPerCategoryBounds(
 ): Array<{ category: string; items: string[] }> {
   const minCount =
     skillsPerCategoryCount > 0
-      ? Math.min(options?.minPerCategory ?? MIN_SKILLS_PER_CATEGORY, skillsPerCategoryCount)
+      ? Math.min(
+          options?.minPerCategory ?? MIN_SKILLS_PER_CATEGORY,
+          skillsPerCategoryCount,
+        )
       : 0;
 
   return skills
@@ -292,7 +303,10 @@ function finalizeSkillsMap(
     skillsPerCategoryCount > 0 ? skillsPerCategoryCount : undefined;
   const minCount =
     perCategoryLimit && (options?.minPerCategory ?? MIN_SKILLS_PER_CATEGORY) > 0
-      ? Math.min(options?.minPerCategory ?? MIN_SKILLS_PER_CATEGORY, perCategoryLimit)
+      ? Math.min(
+          options?.minPerCategory ?? MIN_SKILLS_PER_CATEGORY,
+          perCategoryLimit,
+        )
       : 0;
 
   return SKILL_CATEGORIES.reduce<Array<{ category: string; items: string[] }>>(

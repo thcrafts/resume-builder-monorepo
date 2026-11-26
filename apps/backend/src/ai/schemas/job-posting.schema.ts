@@ -1,3 +1,5 @@
+import { scalarText } from '../scalar-text';
+
 export const jobPostingJsonSchema = {
   type: 'object',
   properties: {
@@ -31,17 +33,17 @@ export function parseJobPostingResult(
     raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
 
   const companyName = firstNonEmpty(
-    String(data.companyName ?? ''),
+    scalarText(data.companyName),
     fallback.companyName,
     'Unknown company',
   );
   const roleType = firstNonEmpty(
-    String(data.roleType ?? ''),
+    scalarText(data.roleType),
     fallback.roleType,
     'Software Engineer',
   );
   const jobDescription = firstNonEmpty(
-    String(data.jobDescription ?? ''),
+    scalarText(data.jobDescription),
     fallback.jobDescription,
   );
 

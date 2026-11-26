@@ -5,10 +5,12 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 
+import type { AuthUser } from './authed-request';
+
 @Injectable()
 export class AdminGuard implements CanActivate {
   canActivate(context: ExecutionContext): boolean {
-    const request = context.switchToHttp().getRequest();
+    const request = context.switchToHttp().getRequest<{ user?: AuthUser }>();
     const user = request.user;
 
     if (!user) {

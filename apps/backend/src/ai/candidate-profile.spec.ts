@@ -89,7 +89,6 @@ describe('validateCandidateProfile', () => {
     });
     expect(result.valid).toBe(false);
   });
-
 });
 
 describe('parseGraduationYearFromDateRange', () => {
@@ -181,7 +180,9 @@ describe('clampSummaryLength', () => {
 
   it('hard-cuts a single oversized sentence', () => {
     const clamped = clampSummaryLength(`${filler(160, 'word')}.`);
-    expect(clamped.split(/\s+/).filter(Boolean)).toHaveLength(SUMMARY_MAX_WORDS);
+    expect(clamped.split(/\s+/).filter(Boolean)).toHaveLength(
+      SUMMARY_MAX_WORDS,
+    );
     expect(clamped.endsWith('.')).toBe(true);
   });
 });

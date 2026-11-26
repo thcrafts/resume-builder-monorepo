@@ -1,4 +1,11 @@
-import { Controller, Post, UseGuards, Request, Body, UsePipes } from '@nestjs/common';
+import {
+  Controller,
+  Post,
+  UseGuards,
+  Request,
+  Body,
+  UsePipes,
+} from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { LocalAuthGuard } from './local-auth.guard';
 import { ZodValidationPipe } from 'src/validation.pipe';
@@ -6,9 +13,7 @@ import { registerSchema, type RegisterDto } from './dto/register.dto';
 
 @Controller('auth')
 export class AuthController {
-    constructor(
-    private authService: AuthService,
-  ) {}
+  constructor(private authService: AuthService) {}
 
   @Post('register')
   @UsePipes(new ZodValidationPipe(registerSchema))
@@ -18,9 +23,7 @@ export class AuthController {
 
   @UseGuards(LocalAuthGuard)
   @Post('login')
-  async login(
-    @Request() req: { user: Parameters<AuthService['login']>[0] },
-  ) {
+  login(@Request() req: { user: Parameters<AuthService['login']>[0] }) {
     return this.authService.login(req.user);
   }
 }

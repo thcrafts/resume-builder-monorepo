@@ -74,7 +74,6 @@ export class ResumePDFTemplate4 {
   }
 
   private _findFonts() {
-    // const fontsDir = join(process.cwd(), 'assets', 'fonts', 'cambria');
     const fontsDir = join(process.cwd(), 'assets', 'fonts', 'calibri');
 
     const regularVariants = ['calibri-regular.ttf'];
@@ -881,19 +880,13 @@ export class ResumePDFTemplate4 {
 
         const buffers: Buffer[] = [];
 
-        doc.on('data', buffers.push.bind(buffers));
+        doc.on('data', (chunk: Buffer) => buffers.push(chunk));
         doc.on('end', () => {
           const pdfBuffer = Buffer.concat(buffers);
           resolve(pdfBuffer);
         });
         doc.on('error', reject);
 
-        // const self = this;
-        // doc.on('pageAdded', async () => {
-        //   await self._drawHeaderImage(doc);
-        // });
-
-        // this._drawHeaderImage(doc);
         this._addName(doc);
         if (this.pdfSettings.showTitle) {
           this._addTitle(doc);

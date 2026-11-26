@@ -1,7 +1,4 @@
-import {
-  buildSkillsFallback,
-  parseSkillsResult,
-} from './skills.schema';
+import { buildSkillsFallback, parseSkillsResult } from './skills.schema';
 
 describe('parseSkillsResult', () => {
   it('accepts the standard skills array shape', () => {

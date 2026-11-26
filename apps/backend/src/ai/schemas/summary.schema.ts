@@ -1,3 +1,4 @@
+import { scalarText } from '../scalar-text';
 import { clampSummaryLength } from '@resume-builder/shared';
 
 export const summaryJsonSchema = {
@@ -15,7 +16,7 @@ export interface SummaryResult {
 
 export function parseSummaryResult(raw: unknown): SummaryResult {
   const data = raw as Record<string, unknown>;
-  const summary = String(data.summary ?? '').trim();
+  const summary = scalarText(data.summary).trim();
   if (!summary) {
     throw new Error('Invalid summary response');
   }

@@ -14,7 +14,10 @@ import {
 } from './index';
 
 const sample = JSON.parse(
-  readFileSync(join(__dirname, '..', '..', '..', 'assets', 'json', 'sample.json'), 'utf-8'),
+  readFileSync(
+    join(__dirname, '..', '..', '..', 'assets', 'json', 'sample.json'),
+    'utf-8',
+  ),
 ) as ResumeData;
 
 const templates = {
@@ -28,9 +31,16 @@ const templates = {
 };
 
 describe('PDF templates', () => {
-  it.each(Object.entries(templates))('%s renders the sample resume to a PDF', async (_name, Template) => {
-    const pdf = await new Template(sample, DEFAULT_RESUME_PDF_SETTINGS).generate();
-    expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
-    expect(pdf.length).toBeGreaterThan(5_000);
-  }, 30_000);
+  it.each(Object.entries(templates))(
+    '%s renders the sample resume to a PDF',
+    async (_name, Template) => {
+      const pdf = await new Template(
+        sample,
+        DEFAULT_RESUME_PDF_SETTINGS,
+      ).generate();
+      expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
+      expect(pdf.length).toBeGreaterThan(5_000);
+    },
+    30_000,
+  );
 });

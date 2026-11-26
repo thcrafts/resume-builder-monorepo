@@ -1,6 +1,4 @@
-import {
-  parseExperienceSkillsResult,
-} from './experience-skills.schema';
+import { parseExperienceSkillsResult } from './experience-skills.schema';
 
 describe('parseExperienceSkillsResult', () => {
   it('parses a skills array', () => {

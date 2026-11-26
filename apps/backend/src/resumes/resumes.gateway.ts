@@ -15,7 +15,12 @@ import { resolveJwtSecret } from '../auth/constants';
 import { getCorsOptions } from '../config/cors';
 import { Resume } from './schemas/resume.schema';
 
-type ProgressStep = 'title' | 'jd-requirements' | 'summary' | 'skills' | 'experience';
+type ProgressStep =
+  | 'title'
+  | 'jd-requirements'
+  | 'summary'
+  | 'skills'
+  | 'experience';
 const OWNER_CACHE_LIMIT = 500;
 
 export const userRoom = (userId: string) => `user:${userId}`;
@@ -41,7 +46,9 @@ export class ResumesGateway implements OnGatewayInit, OnGatewayConnection {
     @InjectModel(Resume.name) private resumeModel: Model<Resume>,
     config: ConfigService,
   ) {
-    this.jwt = new JwtService({ secret: resolveJwtSecret(config.get<string>('jwt.secret')) });
+    this.jwt = new JwtService({
+      secret: resolveJwtSecret(config.get<string>('jwt.secret')),
+    });
   }
 
   afterInit(server: Server) {
@@ -68,18 +75,29 @@ export class ResumesGateway implements OnGatewayInit, OnGatewayConnection {
     this.owners.delete(resumeId);
     this.owners.set(resumeId, String(userId));
     if (this.owners.size > OWNER_CACHE_LIMIT) {
-      this.owners.delete(this.owners.keys().next().value!);
+      // Evict the oldest entry (Map keeps insertion order).
+      for (const oldest of this.owners.keys()) {
+        this.owners.delete(oldest);
+        break;
+      }
     }
   }
 
-  private async emitToOwner(resumeId: string, event: string, payload: Record<string, unknown>) {
+  private async emitToOwner(
+    resumeId: string,
+    event: string,
+    payload: Record<string, unknown>,
+  ) {
     if (!this.server) {
       this.logger.warn(`WebSocket server not ready; skipping ${event}`);
       return;
     }
     let owner = this.owners.get(resumeId);
     if (!owner) {
-      const resume = await this.resumeModel.findById(resumeId, { userId: 1 }).lean().exec();
+      const resume = await this.resumeModel
+        .findById(resumeId, { userId: 1 })
+        .lean()
+        .exec();
       if (!resume) return;
       owner = String(resume.userId);
       this.rememberOwner(resumeId, owner);
@@ -88,14 +106,21 @@ export class ResumesGateway implements OnGatewayInit, OnGatewayConnection {
   }
 
   emitDone(id: string) {
-    void this.emitToOwner(id, 'generate:done', { id }).finally(() => this.owners.delete(id));
+    void this.emitToOwner(id, 'generate:done', { id }).finally(() =>
+      this.owners.delete(id),
+    );
   }
 
-  emitProgress(id: string, payload: { step: ProgressStep; index?: number; total?: number }) {
+  emitProgress(
+    id: string,
+    payload: { step: ProgressStep; index?: number; total?: number },
+  ) {
     void this.emitToOwner(id, 'generate:progress', { id, ...payload });
   }
 
   emitFailed(id: string, message?: string) {
-    void this.emitToOwner(id, 'generate:failed', { id, message }).finally(() => this.owners.delete(id));
+    void this.emitToOwner(id, 'generate:failed', { id, message }).finally(() =>
+      this.owners.delete(id),
+    );
   }
 }

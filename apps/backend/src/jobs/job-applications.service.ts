@@ -21,6 +21,8 @@ export interface AppliedBeforeEntry {
   at: Date;
   status?: string;
   failed?: boolean;
+  /** When the application was marked failed. */
+  failedAt?: Date | null;
   url?: string | null;
   resumeId?: string;
   jobId?: string;
@@ -151,6 +153,7 @@ export class JobApplicationsService {
         title: a.title,
         at: a.appliedAt,
         failed: a.failedAt != null,
+        failedAt: a.failedAt ?? null,
         jobId: a.jobId,
       });
     }

@@ -89,6 +89,7 @@ export interface AppliedBeforeEntry {
   at: string;
   status?: string;
   failed?: boolean;
+  failedAt?: string | null;
   url?: string | null;
   resumeId?: string;
   jobId?: string;

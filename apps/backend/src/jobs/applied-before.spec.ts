@@ -117,6 +117,7 @@ describe('JobApplicationsService.appliedBefore', () => {
     expect(result.map((r) => r.kind)).toEqual(['application', 'resume']);
     expect(result[0]).toMatchObject({
       failed: true,
+      failedAt: new Date('2026-11-22'),
       url: 'https://stripe.com/jobs/1',
     });
     expect(result[1]).toMatchObject({

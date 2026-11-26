@@ -96,8 +96,15 @@ export function JobPrefillCard({
             {job.appliedBefore.map((entry, i) => (
               <li key={`${entry.kind}-${entry.resumeId ?? entry.jobId ?? i}`} className="list-disc">
                 {entry.kind === "resume" ? "Resume built" : "Marked applied"} {shortDate(entry.at)}
-                {entry.kind === "resume" && entry.status ? ` · ${entry.status.replace("_", " ")}` : ""}
-                {entry.failed ? " · failed" : ""}
+                {entry.kind === "resume" && entry.status
+                  ? ` · ${entry.status === "failed" ? "resume generation failed" : entry.status.replace("_", " ")}`
+                  : ""}
+                {entry.failed ? (
+                  <span className="ml-1.5 inline-flex items-center gap-0.5 rounded bg-rose-600 px-1.5 py-px text-[11px] font-bold text-white">
+                    <X className="h-3 w-3" strokeWidth={3} />
+                    Application failed{entry.failedAt ? ` ${shortDate(entry.failedAt)}` : ""}
+                  </span>
+                ) : null}
                 {entry.jobId === job.id ? " · this posting" : ""}
                 {entry.url && entry.jobId !== job.id ? (
                   <>

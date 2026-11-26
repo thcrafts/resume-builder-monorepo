@@ -26,6 +26,7 @@ from .compat import UTC
 from .config import Settings
 from .filters import (
     REMOTE_RE,
+    clean_url,
     html_to_text,
     in_window,
     parse_posting_date,
@@ -149,7 +150,7 @@ def make_record(settings: Settings, platform: str, company: str, slug: str, job:
         now = datetime.now(UTC)
         if posted_at > now:  # some boards pre-date postings into the future
             posted_at = now
-    url = str(job.get("url") or "")
+    url = clean_url(str(job.get("url") or ""))
     if isinstance(settings, ScanContext) and url and not settings.sample_url:
         settings.sample_url = url
     return {

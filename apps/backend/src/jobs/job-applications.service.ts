@@ -2,8 +2,26 @@ import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 
+import { Resume } from '../resumes/schemas/resume.schema';
+import { normalizeCompany, normalizeTitle } from './match';
 import { Job } from './schemas/job.schema';
 import { JobApplication } from './schemas/job-application.schema';
+
+/** A previous application to the same company + job title. */
+export interface AppliedBeforeEntry {
+  kind: 'resume' | 'application';
+  company: string;
+  title: string;
+  at: Date;
+  status?: string;
+  failed?: boolean;
+  url?: string | null;
+  resumeId?: string;
+  jobId?: string;
+}
+
+const APPLIED_BEFORE_LIMIT = 5;
+const RESUME_SCAN_LIMIT = 2000;
 
 export interface ApplicationState {
   appliedAt: Date;
@@ -41,7 +59,101 @@ export class JobApplicationsService {
     @InjectModel(JobApplication.name)
     private applicationModel: Model<JobApplication>,
     @InjectModel(Job.name) private jobModel: Model<Job>,
+    @InjectModel(Resume.name) private resumeModel: Model<Resume>,
   ) {}
+
+  /**
+   * Everything this user already applied to with the same company + job title:
+   * resumes built (any status, including ones typed without a job) and jobs
+   * marked applied. Newest first.
+   */
+  async appliedBefore(
+    userId: string,
+    company: string,
+    title: string,
+  ): Promise<AppliedBeforeEntry[]> {
+    const c = normalizeCompany(company);
+    const t = normalizeTitle(title);
+    if (!c || !t) return [];
+    const uid = new Types.ObjectId(userId);
+    const [resumes, apps] = await Promise.all([
+      this.resumeModel
+        .find(
+          { userId: uid },
+          { companyName: 1, roleType: 1, createdAt: 1, status: 1, jobId: 1 },
+        )
+        .sort({ createdAt: -1 })
+        .limit(RESUME_SCAN_LIMIT)
+        .lean()
+        .exec(),
+      this.applicationModel
+        .find(
+          { userId: uid },
+          {
+            company: 1,
+            title: 1,
+            appliedAt: 1,
+            failedAt: 1,
+            jobId: 1,
+            resumeId: 1,
+          },
+        )
+        .lean()
+        .exec(),
+    ]);
+    const matches: AppliedBeforeEntry[] = [];
+    const resumeIdsFromApps = new Set<string>();
+    for (const a of apps) {
+      if (normalizeCompany(a.company) !== c || normalizeTitle(a.title) !== t)
+        continue;
+      if (a.resumeId) resumeIdsFromApps.add(String(a.resumeId));
+      matches.push({
+        kind: 'application',
+        company: a.company,
+        title: a.title,
+        at: a.appliedAt,
+        failed: a.failedAt != null,
+        jobId: a.jobId,
+      });
+    }
+    for (const r of resumes) {
+      if (
+        normalizeCompany(r.companyName) !== c ||
+        normalizeTitle(r.roleType) !== t
+      )
+        continue;
+      // The application row already represents a resume built from a job.
+      if (resumeIdsFromApps.has(String(r._id))) continue;
+      matches.push({
+        kind: 'resume',
+        company: r.companyName,
+        title: r.roleType,
+        at: r.createdAt,
+        status: r.status,
+        resumeId: String(r._id),
+        jobId: r.jobId,
+      });
+    }
+    const jobIds = [
+      ...new Set(
+        matches.map((m) => m.jobId).filter((id): id is string => !!id),
+      ),
+    ];
+    if (jobIds.length) {
+      const urls = new Map(
+        (
+          await this.jobModel
+            .find({ _id: { $in: jobIds } }, { url: 1 })
+            .lean()
+            .exec()
+        ).map((j) => [j._id, j.url]),
+      );
+      for (const m of matches) if (m.jobId) m.url = urls.get(m.jobId) ?? null;
+    }
+    return matches
+      .sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime())
+      .slice(0, APPLIED_BEFORE_LIMIT);
+  }
 
   private async getJob(jobId: string) {
     const job = await this.jobModel

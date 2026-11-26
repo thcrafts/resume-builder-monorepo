@@ -100,3 +100,29 @@ class Py310IsoTests(TestCase):
         for value in ("2026-11-20T08:00:00.9Z", "2026-11-20T08:00:00.1234567+00:00", "2026-11-20T08:00:00+0000"):
             with self.subTest(value=value):
                 self.assertEqual(parse_posting_date(value)[0].hour, 8)
+
+
+class CleanUrlTests(TestCase):
+    def test_drops_time_valued_params_only(self):
+        from collector.filters import clean_url
+        now = int(datetime.now(UTC).timestamp())
+        cases = {
+            f"https://x.com/jobs/1?t={now}": "https://x.com/jobs/1",
+            f"https://x.com/jobs/1?ts={now * 1000}&ref=abc": "https://x.com/jobs/1?ref=abc",
+            "https://x.com/jobs/1?_=17&gh_jid=99": "https://x.com/jobs/1?gh_jid=99",
+            "https://x.com/jobs/1?date=2026-11-26&page=2": "https://x.com/jobs/1?page=2",
+            f"https://x.com/jobs?gh_jid=8959715002&cachebuster={now}#apply": "https://x.com/jobs?gh_jid=8959715002#apply",
+            "https://x.com/jobs?at=2026-11-26T08:00:00Z": "https://x.com/jobs",
+        }
+        for raw, expected in cases.items():
+            with self.subTest(raw=raw):
+                self.assertEqual(clean_url(raw), expected)
+                self.assertEqual(clean_url(expected), expected)  # idempotent
+
+    def test_keeps_ids_even_when_they_look_like_epochs(self):
+        from collector.filters import clean_url
+        now = int(datetime.now(UTC).timestamp())
+        for url in (f"https://x.com/jobs?gh_jid={now}", f"https://x.com/job?id={now}&job={now}",
+                    "https://jobs.innovecs.com/vacancies?gh_jid=8959715002", "https://x.com/jobs/1"):
+            with self.subTest(url=url):
+                self.assertEqual(clean_url(url), url)

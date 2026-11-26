@@ -12,6 +12,7 @@ import {
   JobApplicationSchema,
 } from './schemas/job-application.schema';
 import { Job, JobSchema } from './schemas/job.schema';
+import { Resume, ResumeSchema } from '../resumes/schemas/resume.schema';
 import { TypesenseService } from './typesense.service';
 
 @Module({
@@ -20,6 +21,8 @@ import { TypesenseService } from './typesense.service';
     MongooseModule.forFeature([
       { name: Job.name, schema: JobSchema },
       { name: JobApplication.name, schema: JobApplicationSchema },
+      // Read-only: 'applied before' checks against resumes built earlier.
+      { name: Resume.name, schema: ResumeSchema },
     ]),
     UsersModule,
     AiModule,

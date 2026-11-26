@@ -157,8 +157,23 @@ export async function ensureInfra({ log = console.log, mongo = 'auto', timeoutMs
   }
   const services = ['typesense', ...(startMongo ? ['mongo'] : [])];
   const profile = startMongo ? ['--profile', 'mongo'] : [];
+  // Image downloads can drop on flaky networks ("connection reset by peer"):
+  // retry the pull; `up` then uses whatever is available locally.
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    if (compose([...profile, 'pull', '--quiet', ...services], { quiet: true })) break;
+    if (attempt < 3) {
+      log(`downloading Docker images failed (attempt ${attempt}/3); retrying in ${attempt * 5}s…`);
+      await new Promise((r) => setTimeout(r, attempt * 5000));
+    }
+  }
   if (!compose([...profile, 'up', '-d', ...services])) {
-    return { ok: false, problem: `docker compose up failed. ${dockerHelp('daemon')}` };
+    return {
+      ok: false,
+      fatal: startMongo,
+      problem:
+        'docker compose up failed (see the output above). If an image download failed, check the network and run again. ' +
+        dockerHelp('daemon'),
+    };
   }
 
   const deadline = Date.now() + timeoutMs;
@@ -188,6 +203,13 @@ export async function ensureInfra({ log = console.log, mongo = 'auto', timeoutMs
     const mongoDeadline = Date.now() + 30_000;
     while (Date.now() < mongoDeadline && !(await portOpen(s.mongoHost, s.mongoPort))) {
       await new Promise((r) => setTimeout(r, 1000));
+    }
+    if (!(await portOpen(s.mongoHost, s.mongoPort))) {
+      return {
+        ok: false,
+        fatal: true,
+        problem: `MongoDB did not start on ${s.mongoHost}:${s.mongoPort}. Check: npm run infra:status (or install MongoDB locally).`,
+      };
     }
   }
   writeInfraEnv({ TYPESENSE_HOST: host === 'localhost' ? null : host });

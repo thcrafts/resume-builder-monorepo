@@ -389,6 +389,9 @@ def main(argv=None) -> int:
         if args.refresh_boards:
             load_boards(cfg, force_refresh=True)
         service = Service(cfg, store, once=args.once)
+        cleaned = store.migrate_clean_urls()
+        if cleaned:
+            log(f"removed time parameters from {cleaned:,} stored job links")
         migrated = store.migrate_company_names(service.names)
         if migrated:
             log(f"renamed {migrated:,} stored jobs from slug-style company names")

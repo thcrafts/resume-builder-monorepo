@@ -146,7 +146,9 @@ async function checkInfra() {
   if (!QUICK) say('starting Typesense (and MongoDB if needed)…');
   const result = await ensureInfra({ log: (m) => say(m) });
   if (!result.ok) {
-    // Do not block the app: it runs without search; the sidebar shows a banner.
+    // No database = nothing works: stop with the fix. Search alone is optional:
+    // the app runs without it and the sidebar shows a banner.
+    if (result.fatal) return fail(result.problem);
     warn(`${result.problem}\n      The app will start anyway; job search is offline until Typesense answers.`);
     return;
   }

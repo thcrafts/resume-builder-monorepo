@@ -235,7 +235,10 @@ export class JobsService {
       await this.enrichOnce(userId, job);
       job = (await this.jobModel.findById(jobId).lean().exec()) ?? job;
     }
-    const application = await this.applications.forJob(userId, jobId);
+    const [application, appliedBefore] = await Promise.all([
+      this.applications.forJob(userId, jobId),
+      this.applications.appliedBefore(userId, job.company, job.title),
+    ]);
     const description = job.description ?? '';
     return {
       id: job._id,
@@ -255,6 +258,8 @@ export class JobsService {
       descriptionMissing: description.trim().length < 40,
       nonRemoteHint: mentionsNonRemote(description),
       application,
+      /** Same company + job title applied to before (resumes or marked jobs). */
+      appliedBefore,
     };
   }
 

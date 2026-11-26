@@ -10,6 +10,51 @@ from email.utils import parsedate_to_datetime
 from .compat import UTC
 from .config import Settings
 
+# --- URLs ------------------------------------------------------------------
+
+# Parameters that only carry a time / cache-buster: removing them keeps the
+# same posting from looking like a new URL. Identifying parameters such as
+# Greenhouse's ?gh_jid= (one career page, job chosen by id) are always kept.
+_TIME_KEYS = {"t", "ts", "_", "_t", "time", "timestamp", "date", "datetime", "cachebust",
+              "cb", "nocache", "rnd", "v"}
+_ID_LIKE_KEY = re.compile(r"(id|jid)$|^(job|req|posting|gh_|lever-)", re.I)
+_ISO_VALUE = re.compile(r"^\d{4}-\d{2}-\d{2}([t ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(z|[+-]\d{2}:?\d{2})?)?$", re.I)
+_EPOCH_WINDOW_SECONDS = 5 * 365 * 24 * 3600
+
+
+def _is_time_value(value: str) -> bool:
+    v = value.strip()
+    if _ISO_VALUE.match(v):
+        return True
+    if v.isdigit() and len(v) in (10, 13):
+        seconds = int(v) / (1000 if len(v) == 13 else 1)
+        return abs(seconds - datetime.now(UTC).timestamp()) <= _EPOCH_WINDOW_SECONDS
+    return False
+
+
+def clean_url(url: str) -> str:
+    """Drop time-valued query params (?t=1732612345, ?timestamp=..., ?_=...).
+
+    Everything else is preserved exactly (order, encoding, fragment)."""
+    raw = (url or "").strip()
+    if "?" not in raw:
+        return raw
+    base, _, rest = raw.partition("?")
+    query, hash_mark, fragment = rest.partition("#")
+    kept = []
+    for part in query.split("&"):
+        if not part:
+            continue
+        key, _, value = part.partition("=")
+        name = key.lower()
+        if name in _TIME_KEYS:
+            continue
+        if not _ID_LIKE_KEY.search(name) and _is_time_value(value):
+            continue
+        kept.append(part)
+    cleaned = base + ("?" + "&".join(kept) if kept else "")
+    return cleaned + (hash_mark + fragment if hash_mark else "")
+
 # --- Roles -----------------------------------------------------------------
 
 ROLE_RE = re.compile(

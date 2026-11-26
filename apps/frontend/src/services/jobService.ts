@@ -78,6 +78,20 @@ export interface JobDetail {
   /** The posting text mentions hybrid / on-site in a location line. */
   nonRemoteHint: boolean;
   application: JobApplicationState | null;
+  /** Earlier applications to the same company + job title (newest first, max 5). */
+  appliedBefore: AppliedBeforeEntry[];
+}
+
+export interface AppliedBeforeEntry {
+  kind: "resume" | "application";
+  company: string;
+  title: string;
+  at: string;
+  status?: string;
+  failed?: boolean;
+  url?: string | null;
+  resumeId?: string;
+  jobId?: string;
 }
 
 export interface CollectorStatus {

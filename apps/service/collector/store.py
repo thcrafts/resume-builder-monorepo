@@ -14,6 +14,7 @@ from pymongo.errors import DuplicateKeyError, PyMongoError
 from .company_names import is_slug_like, prettify_slug
 from .compat import UTC
 from .config import RunnerConfig
+from .filters import clean_url
 
 JOBS = "jobs"
 RUNS = "collector_runs"
@@ -27,6 +28,7 @@ LEASE_TTL = timedelta(minutes=3)
 # Bump when the shape or content of indexed documents changes: recent jobs are re-pushed.
 INDEX_VERSION = 3
 COMPANY_MIGRATION = "company_names_v2"
+URL_CLEAN_MIGRATION = "url_clean_v1"
 # Fields shown in search results: re-index only when one of these changes.
 INDEXED_FIELDS = ("title", "company", "location", "regions", "salary", "employmentType", "postedAt", "url")
 
@@ -75,7 +77,8 @@ def board_key(board) -> str:
 
 
 def canonical_url(url: str) -> str:
-    return (url or "").strip().lower().rstrip("/")
+    """Comparison key: time-valued params removed, case-insensitive, no trailing slash."""
+    return clean_url(url).lower().rstrip("/")
 
 
 def fingerprint(row: dict) -> str:
@@ -369,6 +372,21 @@ class Store:
         return len(ops)
 
     # --- one-time migrations ---------------------------------------------
+
+    def migrate_clean_urls(self) -> int:
+        """Remove time-valued query params from links stored before clean_url existed."""
+        if self.get_state(URL_CLEAN_MIGRATION):
+            return 0
+        ops = []
+        for doc in self.jobs.find({"url": {"$regex": r"\?"}}, {"url": 1, "canonicalUrl": 1}):
+            url = clean_url(doc["url"])
+            if url != doc["url"] or canonical_url(url) != doc.get("canonicalUrl"):
+                ops.append(UpdateOne({"_id": doc["_id"]}, {"$set": {
+                    "url": url, "canonicalUrl": canonical_url(url), "indexed": False}}))
+        if ops:
+            self.jobs.bulk_write(ops, ordered=False)
+        self.set_state(URL_CLEAN_MIGRATION, datetime.now(UTC))
+        return len(ops)
 
     def migrate_company_names(self, names) -> int:
         """Rewrite slug-style company names stored before name resolution existed."""

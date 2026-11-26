@@ -1,4 +1,4 @@
-import { Banknote, Briefcase, ExternalLink, Loader2, MapPin, X } from "lucide-react";
+import { AlertTriangle, Banknote, Briefcase, ExternalLink, Loader2, MapPin, X } from "lucide-react";
 import { relativeTime, shortDate } from "@/lib/time";
 import type { JobDetail } from "../../services/jobService";
 import { Alert } from "../../components/ui/misc";
@@ -86,11 +86,36 @@ export function JobPrefillCard({
         </div>
       </div>
 
-      {applied ? (
+      {job.appliedBefore?.length ? (
+        <Alert variant="destructive" className="space-y-1.5">
+          <div className="flex items-center gap-2 font-semibold">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            You already applied to {job.company} — {job.title}
+          </div>
+          <ul className="space-y-0.5 pl-6 text-xs text-foreground">
+            {job.appliedBefore.map((entry, i) => (
+              <li key={`${entry.kind}-${entry.resumeId ?? entry.jobId ?? i}`} className="list-disc">
+                {entry.kind === "resume" ? "Resume built" : "Marked applied"} {shortDate(entry.at)}
+                {entry.kind === "resume" && entry.status ? ` · ${entry.status.replace("_", " ")}` : ""}
+                {entry.failed ? " · failed" : ""}
+                {entry.jobId === job.id ? " · this posting" : ""}
+                {entry.url && entry.jobId !== job.id ? (
+                  <>
+                    {" · "}
+                    <a href={entry.url} target="_blank" rel="noreferrer noopener" className="font-medium underline">
+                      that posting
+                    </a>
+                  </>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </Alert>
+      ) : applied ? (
         <Alert variant={applied.failedAt ? "destructive" : "success"}>
           {applied.failedAt
             ? `You marked this job as failed on ${shortDate(applied.failedAt)}.`
-            : `Already applied on ${shortDate(applied.appliedAt)}${applied.resumeId ? " — a resume was built for it" : ""}.`}
+            : `Already applied on ${shortDate(applied.appliedAt)}.`}
         </Alert>
       ) : null}
       {job.closed ? <Alert variant="warning">This posting looks closed on the company's job board.</Alert> : null}

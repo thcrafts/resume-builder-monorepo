@@ -146,3 +146,17 @@ class StoreMongoTests(TestCase):
         by_id = {d["_id"]: d for d in self.store.jobs.find()}
         self.assertEqual((by_id["w"]["company"], by_id["w"]["companySource"]), ("Aamc", "heuristic"))
         self.assertEqual(by_id["d"]["companySource"], "directory")
+
+    def test_url_clean_migration_only_touches_changed_rows(self):
+        from datetime import datetime as _dt
+
+        now = int(_dt.now(UTC).timestamp())
+        self.store.jobs.insert_many([
+            {"_id": "a", "url": f"https://x.com/jobs/1?t={now}", "canonicalUrl": f"https://x.com/jobs/1?t={now}", "indexed": True},
+            {"_id": "b", "url": "https://x.com/jobs?gh_jid=8959715002", "canonicalUrl": "https://x.com/jobs?gh_jid=8959715002", "indexed": True},
+        ])
+        self.assertEqual(self.store.migrate_clean_urls(), 1)
+        a, b = self.store.jobs.find_one({"_id": "a"}), self.store.jobs.find_one({"_id": "b"})
+        self.assertEqual((a["url"], a["indexed"]), ("https://x.com/jobs/1", False))
+        self.assertTrue(b["indexed"])
+        self.assertEqual(self.store.migrate_clean_urls(), 0)

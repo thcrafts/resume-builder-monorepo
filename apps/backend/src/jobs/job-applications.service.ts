@@ -1,9 +1,15 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 
 import { Resume } from '../resumes/schemas/resume.schema';
 import { normalizeCompany, normalizeTitle } from './match';
+import { ResumeSearchService } from './resume-search.service';
 import { Job } from './schemas/job.schema';
 import { JobApplication } from './schemas/job-application.schema';
 
@@ -60,7 +66,47 @@ export class JobApplicationsService {
     private applicationModel: Model<JobApplication>,
     @InjectModel(Job.name) private jobModel: Model<Job>,
     @InjectModel(Resume.name) private resumeModel: Model<Resume>,
+    @Optional() private resumeSearch?: ResumeSearchService,
   ) {}
+
+  /** Matching resumes: exact Typesense lookup, or a bounded scan as fallback. */
+  private async candidateResumes(
+    uid: Types.ObjectId,
+    company: string,
+    title: string,
+  ) {
+    const projection = {
+      companyName: 1,
+      roleType: 1,
+      createdAt: 1,
+      status: 1,
+      jobId: 1,
+    };
+    const ids = this.resumeSearch
+      ? await this.resumeSearch
+          .sameCompanyAndTitle(String(uid), company, title)
+          .catch(() => null)
+      : null;
+    if (ids) {
+      if (!ids.length) return [];
+      return this.resumeModel
+        .find(
+          {
+            _id: { $in: ids.map((id) => new Types.ObjectId(id)) },
+            userId: uid,
+          },
+          projection,
+        )
+        .lean()
+        .exec();
+    }
+    return this.resumeModel
+      .find({ userId: uid }, projection)
+      .sort({ createdAt: -1 })
+      .limit(RESUME_SCAN_LIMIT)
+      .lean()
+      .exec();
+  }
 
   /**
    * Everything this user already applied to with the same company + job title:
@@ -77,15 +123,7 @@ export class JobApplicationsService {
     if (!c || !t) return [];
     const uid = new Types.ObjectId(userId);
     const [resumes, apps] = await Promise.all([
-      this.resumeModel
-        .find(
-          { userId: uid },
-          { companyName: 1, roleType: 1, createdAt: 1, status: 1, jobId: 1 },
-        )
-        .sort({ createdAt: -1 })
-        .limit(RESUME_SCAN_LIMIT)
-        .lean()
-        .exec(),
+      this.candidateResumes(uid, company, title),
       this.applicationModel
         .find(
           { userId: uid },

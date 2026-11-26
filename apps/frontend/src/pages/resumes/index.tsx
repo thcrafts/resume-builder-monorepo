@@ -157,11 +157,16 @@ const Resumes: React.FC = () => {
     };
   }, [coverLetterMenu]);
 
+  const loadAbortRef = React.useRef<AbortController | null>(null);
   const loadResumes = React.useCallback(
     async (
       filterParams?: FilterResumeParams,
       options?: { silent?: boolean },
     ) => {
+      // A newer search supersedes an older one still in flight.
+      loadAbortRef.current?.abort();
+      const controller = new AbortController();
+      loadAbortRef.current = controller;
       if (!options?.silent) {
         setLoading(true);
       }
@@ -182,9 +187,11 @@ const Resumes: React.FC = () => {
 
         const data = await getResumes(
           Object.keys(activeFilters).length > 0 ? activeFilters : undefined,
+          controller.signal,
         );
         setResumes(data);
       } catch (error: unknown) {
+        if ((error as { name?: string }).name === "CanceledError") return;
         if (getAxiosErrorStatus(error) === 401) {
           return;
         }
@@ -192,7 +199,8 @@ const Resumes: React.FC = () => {
           toast.error("Failed to load resumes");
         }
       } finally {
-        if (!options?.silent) {
+        // Only the latest request clears the spinner.
+        if (!options?.silent && loadAbortRef.current === controller) {
           setLoading(false);
         }
       }
@@ -244,6 +252,7 @@ const Resumes: React.FC = () => {
     });
   }, [loadResumes]);
 
+  const filterTimerRef = React.useRef<number | undefined>(undefined);
   const handleFilterChange = (
     field: keyof FilterResumeParams,
     value: string,
@@ -253,7 +262,13 @@ const Resumes: React.FC = () => {
       [field]: value,
     };
     setFilters(updatedFilters);
-    loadResumes(updatedFilters);
+    // Typing in Company / Role: wait for a pause; dates apply immediately.
+    window.clearTimeout(filterTimerRef.current);
+    const isText = field === "companyName" || field === "roleType";
+    filterTimerRef.current = window.setTimeout(
+      () => void loadResumes(updatedFilters),
+      isText ? 250 : 0,
+    );
   };
 
   const handleClearFilters = () => {
@@ -437,7 +452,7 @@ const Resumes: React.FC = () => {
           );
         } else {
           toast.success(
-            resume.coverLetter?.trim()
+            resume.hasCoverLetter || resume.coverLetter?.trim()
               ? "Cover letter downloaded as PDF"
               : "Cover letter generated and downloaded as PDF",
           );
@@ -449,7 +464,7 @@ const Resumes: React.FC = () => {
           "Cover_Letter.txt",
         );
         toast.success(
-          resume.coverLetter?.trim()
+          resume.hasCoverLetter || resume.coverLetter?.trim()
             ? "Cover letter downloaded as TXT"
             : "Cover letter generated and downloaded as TXT",
         );
@@ -458,7 +473,7 @@ const Resumes: React.FC = () => {
       setResumes((prev) =>
         prev.map((r) =>
           r._id === resume._id
-            ? { ...r, coverLetter: r.coverLetter || "generated" }
+            ? { ...r, hasCoverLetter: true }
             : r,
         ),
       );
@@ -518,7 +533,7 @@ const Resumes: React.FC = () => {
                 ...r,
                 status: "in_progress",
                 failureMessage: undefined,
-                coverLetter: mode === "regenerate" ? undefined : r.coverLetter,
+                hasCoverLetter: mode === "regenerate" ? false : r.hasCoverLetter,
               }
             : r,
         ),
@@ -649,12 +664,8 @@ const Resumes: React.FC = () => {
 
     setEditingResumeId(resume._id);
     try {
-      let resumeJson = resume.resumeJson;
-
-      if (!resumeJson) {
-        const fullResume = await getResume(resume._id);
-        resumeJson = fullResume.resumeJson;
-      }
+      const full = resume.resumeJson ? resume : await getResume(resume._id);
+      const resumeJson = full.resumeJson;
 
       if (!resumeJson || typeof resumeJson !== "object") {
         toast.error("Resume JSON is not available");
@@ -670,7 +681,7 @@ const Resumes: React.FC = () => {
       saveDuplicateResumeDraft({
         companyName: resume.companyName,
         roleType: resume.roleType,
-        jobDescription: resume.jobDescription,
+        jobDescription: full.jobDescription,
         aiModel: normalized.aiModel,
         aiVersion: normalized.aiVersion,
         jsonContent: JSON.stringify(resumeJson, null, 2),
@@ -768,9 +779,14 @@ const Resumes: React.FC = () => {
     }
   };
 
-  const handleViewJobDescription = (jobDescription: string) => {
-    setSelectedJobDescription(jobDescription);
-    setJobDescriptionDialogOpen(true);
+  const handleViewJobDescription = async (resume: ResumeResponse) => {
+    try {
+      const text = resume.jobDescription ?? (await getResume(resume._id)).jobDescription;
+      setSelectedJobDescription(text ?? "");
+      setJobDescriptionDialogOpen(true);
+    } catch {
+      toast.error("Could not load the job description");
+    }
   };
 
   const allFilteredSelected =
@@ -1048,14 +1064,14 @@ const Resumes: React.FC = () => {
                       </button>
                     </TableCell>
                     <TableCell className="text-center">
-                      {resume.jobDescription ? (
+                      {resume.hasJobDescription || resume.jobDescription ? (
                         <Button
                           type="button"
                           variant="ghost"
                           size="icon"
                           className="h-8 w-8"
                           onClick={() =>
-                            handleViewJobDescription(resume.jobDescription!)
+                            void handleViewJobDescription(resume)
                           }
                           title="View Job Description"
                         >
@@ -1154,7 +1170,7 @@ const Resumes: React.FC = () => {
                         size="icon"
                         className={cn(
                           "h-8 w-8",
-                          resume.coverLetter?.trim() && "text-primary",
+                          (resume.hasCoverLetter || resume.coverLetter?.trim()) && "text-primary",
                         )}
                         onMouseDown={(event) => event.stopPropagation()}
                         onClick={(event) => {
@@ -1184,7 +1200,7 @@ const Resumes: React.FC = () => {
                       >
                         {generatingCoverLetterIds.has(resume._id) ? (
                           <GeneratingSpinner className="h-5 w-5" />
-                        ) : resume.coverLetter?.trim() ? (
+                        ) : resume.hasCoverLetter || resume.coverLetter?.trim() ? (
                           <MailCheck className="h-4 w-4" />
                         ) : (
                           <FileText className="h-4 w-4" />

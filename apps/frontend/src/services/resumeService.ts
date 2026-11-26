@@ -34,6 +34,9 @@ export interface ResumeResponse {
   updatedAt?: string;
   /** Collected job this resume was built from (job board), with this user's applied/failed state. */
   job?: ResumeJobLink | null;
+  /** List rows omit the heavy fields (cover letter, JD, resume JSON); these flags say whether they exist. */
+  hasCoverLetter?: boolean;
+  hasJobDescription?: boolean;
 }
 
 export interface ResumeJobLink {
@@ -192,7 +195,7 @@ function toLocalEndOfDayIso(dateStr: string): string {
   return new Date(year, month - 1, day, 23, 59, 59, 999).toISOString();
 }
 
-export const getResumes = async (filters?: FilterResumeParams) => {
+export const getResumes = async (filters?: FilterResumeParams, signal?: AbortSignal) => {
   const params = new URLSearchParams();
   if (filters?.companyName) {
     params.append("companyName", filters.companyName);
@@ -212,7 +215,7 @@ export const getResumes = async (filters?: FilterResumeParams) => {
     ? `/api/resumes?${queryString}`
     : "/api/resumes";
 
-  const res = await api.get<ResumeResponse[]>(url);
+  const res = await api.get<ResumeResponse[]>(url, { signal });
   return res.data;
 };
 

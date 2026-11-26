@@ -1,11 +1,33 @@
-import { Injectable, NotFoundException, BadRequestException, Inject, forwardRef } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+  Inject,
+  forwardRef,
+} from '@nestjs/common';
 import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { InjectModel } from '@nestjs/mongoose';
 import { ResumesGateway } from './resumes.gateway';
-import { Model } from 'mongoose';
+import { Types, Model } from 'mongoose';
 
 import { Resume } from './schemas/resume.schema';
+import { ResumeSearchService } from '../jobs/resume-search.service';
+
+/** Resume list row: heavy fields are loaded on demand. */
+export type ResumeListItem = Omit<
+  Resume,
+  | 'resumeJson'
+  | 'jobDescription'
+  | 'coverLetter'
+  | 'answers'
+  | 'generationMeta'
+  | 'conversationId'
+> & {
+  _id: Types.ObjectId;
+  hasCoverLetter: boolean;
+  hasJobDescription: boolean;
+};
 import { User } from '../users/schemas/user.schema';
 import {
   ResumeData,
@@ -49,6 +71,7 @@ export class ResumesService {
     private readonly coverLetterPdfService: CoverLetterPdfService,
     @Inject(forwardRef(() => ResumeGenerationService))
     private readonly resumeGenerationService: ResumeGenerationService,
+    private readonly resumeSearch: ResumeSearchService,
   ) {}
 
   private getStoredResumeJson(resume: Resume): ResumeData {
@@ -59,10 +82,7 @@ export class ResumesService {
     return resume.resumeJson as unknown as ResumeData;
   }
 
-  async getResumeJson(
-    id: string,
-    userId: string,
-  ): Promise<ResumeData> {
+  async getResumeJson(id: string, userId: string): Promise<ResumeData> {
     const resume = await this.resumeModel.findOne({ _id: id, userId }).exec();
 
     if (!resume) {
@@ -76,9 +96,7 @@ export class ResumesService {
     const keys = await this.usersService.getApiKeysForUser(userId);
 
     if (!keys.openrouter?.trim()) {
-      throw new BadRequestException(
-        MISSING_OPENROUTER_KEY_MESSAGE,
-      );
+      throw new BadRequestException(MISSING_OPENROUTER_KEY_MESSAGE);
     }
   }
 
@@ -151,17 +169,13 @@ export class ResumesService {
       )
       .exec();
 
-    this.resumeGenerationService.generateResume(
-      resumeId,
-      userId,
-      userName,
-      userTemplate,
-      'default',
-    ).catch((error) => {
-      const message = formatAiProviderError(error);
-      console.error('Error regenerating resume:', message);
-      void this.markResumeFailed(resumeId, userId, message);
-    });
+    this.resumeGenerationService
+      .generateResume(resumeId, userId, userName, userTemplate, 'default')
+      .catch((error) => {
+        const message = formatAiProviderError(error);
+        console.error('Error regenerating resume:', message);
+        void this.markResumeFailed(resumeId, userId, message);
+      });
   }
 
   async create(
@@ -309,11 +323,13 @@ export class ResumesService {
       updateData.coverLetter = coverLetterText;
     }
 
-    const resume = await this.resumeModel.findOneAndUpdate(
-      { _id: resumeId, userId },
-      { $set: updateData, $unset: { failureMessage: '' } },
-      { new: true },
-    ).exec();
+    const resume = await this.resumeModel
+      .findOneAndUpdate(
+        { _id: resumeId, userId },
+        { $set: updateData, $unset: { failureMessage: '' } },
+        { new: true },
+      )
+      .exec();
 
     if (!resume) {
       throw new NotFoundException('Resume not found');
@@ -367,15 +383,16 @@ export class ResumesService {
     userId: string,
     coverLetter: string,
   ): Promise<void> {
-    const resume = await this.resumeModel.findOne({ _id: resumeId, userId }).exec();
+    const resume = await this.resumeModel
+      .findOne({ _id: resumeId, userId })
+      .exec();
     if (!resume) {
       throw new NotFoundException('Resume not found');
     }
 
-    await this.resumeModel.updateOne(
-      { _id: resumeId, userId },
-      { $set: { coverLetter } },
-    ).exec();
+    await this.resumeModel
+      .updateOne({ _id: resumeId, userId }, { $set: { coverLetter } })
+      .exec();
   }
 
   /**
@@ -386,7 +403,9 @@ export class ResumesService {
     userId: string,
     answers: Array<{ question: string; answer: string }>,
   ): Promise<void> {
-    const resume = await this.resumeModel.findOne({ _id: resumeId, userId }).exec();
+    const resume = await this.resumeModel
+      .findOne({ _id: resumeId, userId })
+      .exec();
     if (!resume) {
       throw new NotFoundException('Resume not found');
     }
@@ -397,10 +416,12 @@ export class ResumesService {
       answer: String(qa.answer),
     }));
 
-    await this.resumeModel.updateOne(
-      { _id: resumeId, userId },
-      { $set: { answers: cleanedAnswers } },
-    ).exec();
+    await this.resumeModel
+      .updateOne(
+        { _id: resumeId, userId },
+        { $set: { answers: cleanedAnswers } },
+      )
+      .exec();
   }
 
   extractEmail(str: string) {
@@ -433,7 +454,7 @@ export class ResumesService {
       template,
       userId,
     );
-    
+
     const filename = `${template}_preview.pdf`;
 
     return { pdfBuffer, filename };
@@ -506,6 +527,13 @@ export class ResumesService {
     return template.generate();
   }
 
+  /**
+   * Resume list. Returns list fields only: resume JSON, job description,
+   * cover letter and answers are loaded on demand (GET /resumes/:id) — the
+   * full documents made the list ~36x larger (12.8 MB for 900 resumes).
+   * Text search goes through Typesense (typo-tolerant, prefix); MongoDB is the
+   * fallback when Typesense is unavailable.
+   */
   async findAllByUserId(
     userId: string,
     filters?: {
@@ -515,36 +543,64 @@ export class ResumesService {
       endDate?: Date;
     },
   ) {
-    const query: any = { userId };
+    const uid = new Types.ObjectId(userId);
+    const match: Record<string, unknown> = { userId: uid };
+    if (filters?.startDate || filters?.endDate) {
+      match.createdAt = {
+        ...(filters.startDate ? { $gte: new Date(filters.startDate) } : {}),
+        ...(filters.endDate ? { $lte: new Date(filters.endDate) } : {}),
+      };
+    }
 
-    // Apply filters if provided
-    if (filters) {
-      if (filters.companyName) {
-        query.companyName = {
-          $regex: filters.companyName,
-          $options: 'i', // Case-insensitive search
-        };
-      }
-
-      if (filters.roleType) {
-        query.roleType = {
-          $regex: filters.roleType,
-          $options: 'i', // Case-insensitive search
-        };
-      }
-
-      if (filters.startDate || filters.endDate) {
-        query.createdAt = {};
-        if (filters.startDate) {
-          query.createdAt.$gte = new Date(filters.startDate);
-        }
-        if (filters.endDate) {
-          query.createdAt.$lte = new Date(filters.endDate);
-        }
+    const company = filters?.companyName?.trim();
+    const role = filters?.roleType?.trim();
+    if (company || role) {
+      const ids = await this.resumeSearch
+        .search(userId, {
+          companyName: company,
+          roleType: role,
+          from: filters?.startDate,
+          to: filters?.endDate,
+        })
+        // Any search failure falls back to MongoDB below.
+        .catch(() => null);
+      if (ids) {
+        match._id = { $in: ids.map((id) => new Types.ObjectId(id)) };
+      } else {
+        // Typesense unavailable: escaped, case-insensitive substring match.
+        const escape = (v: string) => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        if (company)
+          match.companyName = { $regex: escape(company), $options: 'i' };
+        if (role) match.roleType = { $regex: escape(role), $options: 'i' };
       }
     }
 
-    return this.resumeModel.find(query).sort({ createdAt: -1 }).lean().exec();
+    return this.resumeModel
+      .aggregate<ResumeListItem>([
+        { $match: match },
+        { $sort: { createdAt: -1 } },
+        {
+          $addFields: {
+            hasCoverLetter: {
+              $gt: [{ $strLenCP: { $ifNull: ['$coverLetter', ''] } }, 0],
+            },
+            hasJobDescription: {
+              $gt: [{ $strLenCP: { $ifNull: ['$jobDescription', ''] } }, 0],
+            },
+          },
+        },
+        {
+          $project: {
+            resumeJson: 0,
+            jobDescription: 0,
+            coverLetter: 0,
+            answers: 0,
+            generationMeta: 0,
+            conversationId: 0,
+          },
+        },
+      ])
+      .exec();
   }
 
   async findOne(id: string, userId: string): Promise<Resume | null> {
@@ -574,8 +630,10 @@ export class ResumesService {
     return resume;
   }
 
-
-  async ensureCoverLetterText(id: string, userId: string): Promise<{
+  async ensureCoverLetterText(
+    id: string,
+    userId: string,
+  ): Promise<{
     coverLetterText: string;
     userName: string;
     createdAt: Date;
@@ -655,10 +713,7 @@ export class ResumesService {
     };
   }
 
-  async downloadCoverLetterPDF(
-    id: string,
-    userId: string,
-  ): Promise<Buffer> {
+  async downloadCoverLetterPDF(id: string, userId: string): Promise<Buffer> {
     const resume = await this.resumeModel.findOne({ _id: id, userId }).exec();
 
     if (!resume) {
@@ -673,7 +728,6 @@ export class ResumesService {
       throw new NotFoundException('Cover letter not found for this resume');
     }
 
-
     const user = await this.userModel.findOne({ _id: resume?.userId }).exec();
 
     if (!user) {
@@ -684,7 +738,9 @@ export class ResumesService {
       throw new NotFoundException('User name not found for this resume');
     }
 
-    let coverLetterText = this.coverLetterPdfService.normalizeCoverLetterText(resume.coverLetter);
+    const coverLetterText = this.coverLetterPdfService.normalizeCoverLetterText(
+      resume.coverLetter,
+    );
 
     // Generate PDF from the stored cover letter text
     const pdfBuffer = await this.coverLetterPdfService.generatePdf(
@@ -696,10 +752,7 @@ export class ResumesService {
     return pdfBuffer;
   }
 
-  async downloadResumePDF(
-    id: string,
-    userId: string,
-  ): Promise<Buffer> {
+  async downloadResumePDF(id: string, userId: string): Promise<Buffer> {
     const resume = await this.resumeModel.findOne({ _id: id, userId }).exec();
 
     if (!resume) throw new NotFoundException(`Resume with id ${id} not found`);
@@ -732,6 +785,7 @@ export class ResumesService {
     }
 
     await this.resumeModel.findByIdAndDelete(id).exec();
+    await this.resumeSearch.remove([String(id)]);
   }
 
   async bulkDelete(
@@ -745,15 +799,18 @@ export class ResumesService {
       .find({ _id: { $in: ids }, userId })
       .exec();
 
+    const removed: string[] = [];
     for (const resume of resumes) {
       try {
         await this.resumeModel.findByIdAndDelete(resume._id).exec();
+        removed.push(resume._id.toString());
         deleted++;
       } catch (error) {
         failed.push(resume._id.toString());
         console.error(`Failed to delete resume ${resume._id}:`, error);
       }
     }
+    await this.resumeSearch.remove(removed);
 
     return { deleted, failed };
   }

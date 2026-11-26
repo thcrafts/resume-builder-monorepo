@@ -154,6 +154,7 @@ export class JobsService {
       query_by: 'title,company,location',
       sort_by: dto.q ? '_text_match:desc,postedAt:desc' : 'postedAt:desc',
       per_page: dto.perPage,
+      highlight_fields: 'none', // the sidebar does not render highlights
     };
 
     const notApplied: TypesenseSearch = {
@@ -182,6 +183,9 @@ export class JobsService {
       facet_by: 'regions,platform',
       max_facet_values: 30,
       per_page: 0,
+      // Chip counts change only when the collector indexes jobs: cache briefly.
+      use_cache: true,
+      cache_ttl: 30,
     };
 
     // When "Failed only" is selected, the not-applied section is irrelevant.

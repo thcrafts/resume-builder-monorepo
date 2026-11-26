@@ -14,6 +14,7 @@ import {
 import { Job, JobSchema } from './schemas/job.schema';
 import { Resume, ResumeSchema } from '../resumes/schemas/resume.schema';
 import { TypesenseService } from './typesense.service';
+import { ResumeSearchService } from './resume-search.service';
 
 @Module({
   imports: [
@@ -27,8 +28,18 @@ import { TypesenseService } from './typesense.service';
     UsersModule,
     AiModule,
   ],
-  providers: [JobsService, JobApplicationsService, TypesenseService],
+  providers: [
+    JobsService,
+    JobApplicationsService,
+    TypesenseService,
+    ResumeSearchService,
+  ],
   controllers: [JobsController],
-  exports: [JobApplicationsService, TypesenseService, MongooseModule],
+  exports: [
+    JobApplicationsService,
+    TypesenseService,
+    ResumeSearchService,
+    MongooseModule,
+  ],
 })
 export class JobsModule {}

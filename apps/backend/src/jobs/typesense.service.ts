@@ -34,6 +34,12 @@ export interface TypesenseSearch {
   max_facet_values?: number;
   per_page: number;
   page?: number;
+  drop_tokens_threshold?: number;
+  prefix?: boolean;
+  use_cache?: boolean;
+  include_fields?: string;
+  highlight_fields?: string;
+  cache_ttl?: number;
 }
 
 export interface TypesenseSearchResult {
@@ -106,6 +112,64 @@ export class TypesenseService {
       }
     }
     return body.results;
+  }
+
+  private async request(
+    path: string,
+    init: RequestInit = {},
+    timeoutMs = 8000,
+  ): Promise<Response> {
+    return fetch(`${this.baseUrl}${path}`, {
+      ...init,
+      headers: { 'X-TYPESENSE-API-KEY': this.apiKey, ...(init.headers ?? {}) },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  }
+
+  /** Create the collection if it does not exist. Returns false when Typesense is unreachable. */
+  async ensureCollection(
+    schema: { name: string } & Record<string, unknown>,
+  ): Promise<boolean> {
+    try {
+      const existing = await this.request(`/collections/${schema.name}`);
+      if (existing.ok) return true;
+      const created = await this.request('/collections', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(schema),
+      });
+      return created.ok || created.status === 409;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Bulk upsert (JSONL import). Returns the number of documents that failed. */
+  async importDocuments(collection: string, docs: object[]): Promise<number> {
+    if (!docs.length) return 0;
+    const res = await this.request(
+      `/collections/${collection}/documents/import?action=upsert`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain' },
+        body: docs.map((d) => JSON.stringify(d)).join('\n'),
+      },
+      30_000,
+    );
+    if (!res.ok) throw new Error(`Typesense import failed: ${res.status}`);
+    const lines = (await res.text()).split('\n').filter(Boolean);
+    return lines.filter(
+      (l) => !(JSON.parse(l) as { success?: boolean }).success,
+    ).length;
+  }
+
+  async deleteDocuments(collection: string, ids: string[]): Promise<void> {
+    if (!ids.length) return;
+    const filter = encodeURIComponent(`id:[${ids.map(tsValue).join(',')}]`);
+    await this.request(
+      `/collections/${collection}/documents?filter_by=${filter}`,
+      { method: 'DELETE' },
+    );
   }
 
   async health(): Promise<boolean> {

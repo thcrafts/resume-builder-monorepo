@@ -15,9 +15,11 @@ import { DailyStackedBars, Sparkline } from "../../components/charts/DailyStacke
 import { RangePicker, StatTile } from "../../components/charts/StatTile";
 import { Alert, Spinner } from "../../components/ui/misc";
 import { StatsBody } from "../overview/StatsBody";
+import { FinanceReport } from "../overview/FinanceReport";
+import { usd } from "@/lib/money";
 import { BUILD_SERIES, buildSeries, useStatsRange } from "../overview/statsHelpers";
 
-type SortKey = "today" | "total" | "lastBuildAt" | "failureRate" | "applied";
+type SortKey = "today" | "total" | "lastBuildAt" | "failureRate" | "applied" | "cost";
 
 const STATUS_LABEL: Record<string, string> = {
   running: "Running",
@@ -130,7 +132,12 @@ function UserDrawer({
             <X className="h-5 w-5" />
           </button>
         </div>
-        {error ? <Alert variant="destructive">{error}</Alert> : stats ? <StatsBody stats={stats} /> : <Spinner className="mx-auto mt-20 h-8 w-8" />}
+        {error ? <Alert variant="destructive">{error}</Alert> : stats ? (
+          <div className="space-y-6">
+            <StatsBody stats={stats} />
+            <FinanceReport finance={stats.finance} showKey={false} />
+          </div>
+        ) : <Spinner className="mx-auto mt-20 h-8 w-8" />}
       </aside>
     </div>
   );
@@ -170,6 +177,8 @@ const AdminOverviewPage: React.FC = () => {
           return u.summary.failureRate;
         case "applied":
           return u.summary.applied;
+        case "cost":
+          return u.cost;
         default:
           return u.summary.total;
       }
@@ -215,7 +224,11 @@ const AdminOverviewPage: React.FC = () => {
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[1fr_1fr_1fr_1.4fr]">
             <StatTile accent label="Resumes in range" icon={Database} value={data.summary.total} hint={`${data.summary.avgPerActiveDay} per active day`} />
             <StatTile label="Active users" icon={Users} value={`${data.summary.activeUsers} / ${data.summary.users}`} hint="built at least one resume" />
-            <StatTile label="Jobs applied" value={data.summary.applied} hint={`${data.summary.rejected} marked failed`} />
+            <StatTile
+              label="Jobs applied · AI spend"
+              value={data.summary.applied}
+              hint={`${data.summary.rejected} marked failed · ${usd(data.finance.totals.cost)} OpenRouter in range`}
+            />
             <CollectorCard c={data.collector} />
           </div>
 
@@ -234,7 +247,7 @@ const AdminOverviewPage: React.FC = () => {
               <span className="text-xs text-muted-foreground">{rows.length} users</span>
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[760px] text-sm">
+              <table className="w-full min-w-[840px] text-sm">
                 <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
                   <tr>
                     <th className="px-3 py-2 font-medium">User</th>
@@ -243,6 +256,7 @@ const AdminOverviewPage: React.FC = () => {
                     <th className="px-3 py-2 font-medium">Daily trend</th>
                     <SortHeader k="failureRate" label="Failed %" className="text-right" />
                     <SortHeader k="applied" label="Applied" className="text-right" />
+                    <SortHeader k="cost" label="AI cost" className="text-right" />
                     <SortHeader k="lastBuildAt" label="Last build" />
                   </tr>
                 </thead>
@@ -263,6 +277,7 @@ const AdminOverviewPage: React.FC = () => {
                       </td>
                       <td className="px-3 py-2 text-right tabular-nums">{u.summary.total ? `${u.summary.failureRate}%` : "—"}</td>
                       <td className="px-3 py-2 text-right tabular-nums">{u.summary.applied}</td>
+                      <td className="px-3 py-2 text-right tabular-nums">{u.cost ? usd(u.cost) : "—"}</td>
                       <td className="px-3 py-2 text-xs text-muted-foreground">
                         {u.lastBuildAt ? relativeTime(u.lastBuildAt) : "never"}
                         <span className="ml-1 text-[10px]">({u.allTime} total)</span>
@@ -273,6 +288,8 @@ const AdminOverviewPage: React.FC = () => {
               </table>
             </div>
           </div>
+
+          <FinanceReport finance={data.finance} showKey={false} />
         </>
       )}
       {selected ? <UserDrawer user={selected} from={from} to={to} onClose={() => setSelected(null)} /> : null}

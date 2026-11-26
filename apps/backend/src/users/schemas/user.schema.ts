@@ -69,7 +69,15 @@ export class User {
 
   @Prop({
     default: 'template1',
-    enum: ['template1', 'template2', 'template3', 'template4', 'template5', 'template6', 'template7'],
+    enum: [
+      'template1',
+      'template2',
+      'template3',
+      'template4',
+      'template5',
+      'template6',
+      'template7',
+    ],
   })
   template: string;
 
@@ -120,6 +128,10 @@ export class User {
 
   @Prop({ default: 'openai/gpt-5.2' })
   defaultFromJsonAiVersion: string;
+
+  /** normal = tuned per-step models; optimized = cheapest economy model. */
+  @Prop({ type: String, enum: ['normal', 'optimized'], default: 'normal' })
+  generationMode: 'normal' | 'optimized';
 
   @Prop({ type: String, required: false, select: false })
   encryptedOpenrouterApiKey?: string;

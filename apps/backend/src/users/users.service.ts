@@ -13,6 +13,7 @@ import * as bcrypt from 'bcrypt';
 import { EncryptionService } from '../crypto/encryption.service';
 import {
   MISSING_OPENROUTER_KEY_MESSAGE,
+  isGenerationMode,
   computeSoftwareEngineeringCareerYears,
   resolveResumeSettings,
   validateCompanyFieldsForSave,
@@ -25,6 +26,7 @@ import {
 } from './normalize-candidate-profile';
 import {
   OpenRouterService,
+  type OpenRouterCredits,
   type OpenRouterKeyUsage,
 } from '../openrouter/openrouter.service';
 
@@ -124,7 +126,9 @@ export class UsersService {
       user.experiencePrompt = updateUserDto.experiencePrompt;
     }
     if (updateUserDto.contacts !== undefined) {
-      user.contacts = normalizeContacts(updateUserDto.contacts) as UserDocument['contacts'];
+      user.contacts = normalizeContacts(
+        updateUserDto.contacts,
+      ) as UserDocument['contacts'];
     }
     if (updateUserDto.candidateProfile !== undefined) {
       user.candidateProfile = normalizeCandidateProfile(
@@ -174,6 +178,14 @@ export class UsersService {
     }
     if (updateUserDto.defaultFromJsonAiVersion !== undefined) {
       user.defaultFromJsonAiVersion = updateUserDto.defaultFromJsonAiVersion;
+    }
+    if (updateUserDto.generationMode !== undefined) {
+      if (!isGenerationMode(updateUserDto.generationMode)) {
+        throw new BadRequestException(
+          'generationMode must be "normal" or "optimized"',
+        );
+      }
+      user.generationMode = updateUserDto.generationMode;
     }
   }
 
@@ -251,7 +263,10 @@ export class UsersService {
   }
 
   async update(id: string, updateUserDto: UpdateUserDto) {
-    const user = await this.userModel.findById(id).select(API_KEY_FIELDS).exec();
+    const user = await this.userModel
+      .findById(id)
+      .select(API_KEY_FIELDS)
+      .exec();
 
     if (!user) {
       throw new NotFoundException(`User with ID ${id} not found`);
@@ -281,7 +296,10 @@ export class UsersService {
   }
 
   async updateProfile(id: string, updateUserDto: UpdateUserDto) {
-    const user = await this.userModel.findById(id).select(API_KEY_FIELDS).exec();
+    const user = await this.userModel
+      .findById(id)
+      .select(API_KEY_FIELDS)
+      .exec();
 
     if (!user) {
       throw new NotFoundException(`User with ID ${id} not found`);
@@ -343,13 +361,20 @@ export class UsersService {
     };
   }
 
-  async getOpenrouterUsage(id: string): Promise<OpenRouterKeyUsage> {
+  async getOpenrouterUsage(
+    id: string,
+  ): Promise<OpenRouterKeyUsage & { credits: OpenRouterCredits | null }> {
     const keys = await this.getApiKeysForUser(id);
 
     if (!keys.openrouter?.trim()) {
       throw new BadRequestException(MISSING_OPENROUTER_KEY_MESSAGE);
     }
 
-    return this.openRouterService.getKeyUsage({ openrouter: keys.openrouter });
+    const apiKeys = { openrouter: keys.openrouter };
+    const [usage, credits] = await Promise.all([
+      this.openRouterService.getKeyUsage(apiKeys),
+      this.openRouterService.getCredits(apiKeys),
+    ]);
+    return { ...usage, credits };
   }
 }

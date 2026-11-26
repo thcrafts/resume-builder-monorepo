@@ -9,6 +9,7 @@ import { JobApplication } from '../jobs/schemas/job-application.schema';
 import { Job } from '../jobs/schemas/job.schema';
 import { TypesenseService } from '../jobs/typesense.service';
 import { StatsQueryDto } from './stats.dto';
+import { FinanceService } from './finance.service';
 import {
   addDays,
   currentStreak,
@@ -89,6 +90,7 @@ export class StatsService {
     @InjectModel(Job.name) private jobModel: Model<Job>,
     @InjectConnection() private connection: Connection,
     private typesense: TypesenseService,
+    private finance: FinanceService,
   ) {}
 
   private async resumeDays(
@@ -257,18 +259,19 @@ export class StatsService {
 
   async forUser(userId: string, q: StatsQueryDto) {
     const days = dateRange(q.from, q.to);
-    const rows = await this.series(
-      { userId: new Types.ObjectId(userId) },
-      q.from,
-      q.to,
-      q.tz,
-    );
+    const match = { userId: new Types.ObjectId(userId) };
+    const [rows, kpis, finance] = await Promise.all([
+      this.series(match, q.from, q.to, q.tz),
+      this.kpis(userId, q.tz),
+      this.finance.report(match, q.from, q.to, q.tz),
+    ]);
     const daily = this.fold(days, rows);
     return {
       range: { from: q.from, to: q.to, tz: q.tz },
       daily,
       summary: this.summarize(daily),
-      kpis: await this.kpis(userId, q.tz),
+      kpis,
+      finance,
     };
   }
 
@@ -289,7 +292,7 @@ export class StatsService {
   async overview(q: StatsQueryDto) {
     const days = dateRange(q.from, q.to);
     const today = dateInZone(new Date(), q.tz);
-    const [rows, users, lastBuilds] = await Promise.all([
+    const [rows, users, lastBuilds, finance, costByUser] = await Promise.all([
       this.series({}, q.from, q.to, q.tz),
       this.userModel
         .find({}, { name: 1, email: 1, role: 1, isSuperAdmin: 1, createdAt: 1 })
@@ -308,6 +311,8 @@ export class StatsService {
           },
         },
       ]),
+      this.finance.report({}, q.from, q.to, q.tz),
+      this.finance.costByUser(q.from, q.to, q.tz),
     ]);
     const lastByUser = new Map(lastBuilds.map((b) => [String(b._id), b]));
     const todayRows =
@@ -331,6 +336,7 @@ export class StatsService {
         today: todayCount,
         lastBuildAt: lastByUser.get(id)?.last ?? null,
         allTime: lastByUser.get(id)?.allTime ?? 0,
+        cost: costByUser.get(id) ?? 0,
         summary,
         daily: daily.map((d) => d.total),
       };
@@ -349,6 +355,7 @@ export class StatsService {
         activeUsers: userRows.filter((u) => u.summary.total > 0).length,
       },
       users: userRows,
+      finance,
       collector: await this.collectorHealth(q.tz),
     };
   }

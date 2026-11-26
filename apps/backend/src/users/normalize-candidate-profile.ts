@@ -16,7 +16,9 @@ function trimString(value: unknown, maxLength = MAX_STRING_FIELD): string {
   return value.trim().slice(0, maxLength);
 }
 
-export function normalizeContacts(contacts: ContactEntry[] | undefined): ContactEntry[] {
+export function normalizeContacts(
+  contacts: ContactEntry[] | undefined,
+): ContactEntry[] {
   if (!Array.isArray(contacts)) {
     return [];
   }
@@ -72,7 +74,9 @@ export function normalizeCandidateProfile(
   };
 }
 
-export function normalizeCompanies(companies: CompanyEntry[] | undefined): CompanyEntry[] {
+export function normalizeCompanies(
+  companies: CompanyEntry[] | undefined,
+): CompanyEntry[] {
   if (!Array.isArray(companies)) {
     return [];
   }
@@ -88,7 +92,8 @@ export function normalizeCompanies(companies: CompanyEntry[] | undefined): Compa
     mission: trimString(company.mission, MAX_MISSION_LENGTH),
     context: trimString(company.context, MAX_CONTEXT_LENGTH),
     sortOrder:
-      typeof company.sortOrder === 'number' && Number.isFinite(company.sortOrder)
+      typeof company.sortOrder === 'number' &&
+      Number.isFinite(company.sortOrder)
         ? company.sortOrder
         : index,
   }));

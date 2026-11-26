@@ -1,4 +1,4 @@
-import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { Prop, Schema } from '@nestjs/mongoose';
 
 @Schema({ _id: false })
 export class ContactEmbedded {
@@ -95,10 +95,3 @@ export class CompanyEmbedded {
   @Prop({ default: 0 })
   sortOrder: number;
 }
-
-export const ContactSchema = SchemaFactory.createForClass(ContactEmbedded);
-export const EducationSchema = SchemaFactory.createForClass(EducationEmbedded);
-export const SkillCategorySchema = SchemaFactory.createForClass(SkillCategoryEmbedded);
-export const CandidateProfileSchema =
-  SchemaFactory.createForClass(CandidateProfileEmbedded);
-export const CompanySchema = SchemaFactory.createForClass(CompanyEmbedded);

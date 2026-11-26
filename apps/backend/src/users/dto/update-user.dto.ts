@@ -25,6 +25,7 @@ export class UpdateUserDto {
   defaultGenerateFromJson?: boolean;
   defaultFromJsonAiModel?: string;
   defaultFromJsonAiVersion?: string;
+  generationMode?: 'normal' | 'optimized';
   openrouterApiKey?: string;
   clearOpenrouterApiKey?: boolean;
   currentPassword?: string;

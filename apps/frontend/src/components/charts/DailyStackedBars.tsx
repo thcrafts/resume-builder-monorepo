@@ -14,8 +14,9 @@ export interface BarDatum {
   values: Record<string, number>;
 }
 
-function niceMax(max: number): number {
-  if (max <= 4) return Math.max(1, max);
+function niceMax(max: number, integral: boolean): number {
+  if (max <= 0) return 1;
+  if (integral && max <= 4) return Math.max(1, max);
   const pow = 10 ** Math.floor(Math.log10(max));
   for (const step of [1, 2, 2.5, 5, 10]) {
     const nice = Math.ceil(max / (pow * step)) * pow * step;
@@ -40,18 +41,25 @@ export function DailyStackedBars({
   data,
   series,
   height = 200,
+  format = String,
 }: {
   title: string;
   subtitle?: string;
   data: BarDatum[];
   series: BarSeries[];
   height?: number;
+  /** Formats values in ticks, tooltip and table (e.g. money). */
+  format?: (value: number) => string;
 }) {
   const [hover, setHover] = React.useState<number | null>(null);
   const [asTable, setAsTable] = React.useState(false);
   const totals = data.map((d) => series.reduce((s, ser) => s + (d.values[ser.key] ?? 0), 0));
-  const max = niceMax(Math.max(0, ...totals));
-  const ticks = max <= 4 ? Array.from({ length: max + 1 }, (_, i) => i) : [0, max / 4, max / 2, (3 * max) / 4, max];
+  const integral = totals.every(Number.isInteger);
+  const max = niceMax(Math.max(0, ...totals), integral);
+  const ticks =
+    integral && max <= 4
+      ? Array.from({ length: max + 1 }, (_, i) => i)
+      : [0, max / 4, max / 2, (3 * max) / 4, max];
   const labelEvery = Math.max(1, Math.ceil(data.length / 8));
   const empty = totals.every((t) => t === 0);
 
@@ -101,7 +109,7 @@ export function DailyStackedBars({
                 <tr key={d.date} className="border-t border-border">
                   <td className="py-1">{fmtDay(d.date, { month: "short", day: "numeric", weekday: "short" })}</td>
                   {series.map((s) => (
-                    <td key={s.key} className="py-1 text-right">{d.values[s.key] ?? 0}</td>
+                    <td key={s.key} className="py-1 text-right">{format(d.values[s.key] ?? 0)}</td>
                   ))}
                 </tr>
               ))}
@@ -111,10 +119,10 @@ export function DailyStackedBars({
       ) : (
         <div className="flex gap-2">
           {/* Y axis */}
-          <div className="relative w-7 shrink-0 text-right text-[10px] tabular-nums text-muted-foreground" style={{ height }}>
+          <div className={cn("relative shrink-0 text-right text-[10px] tabular-nums text-muted-foreground", format === String ? "w-7" : "w-12")} style={{ height }}>
             {ticks.map((t) => (
               <span key={t} className="absolute right-0 -translate-y-1/2" style={{ top: `${(1 - t / max) * 100}%` }}>
-                {Number.isInteger(t) ? t : t.toFixed(1)}
+                {format === String ? (Number.isInteger(t) ? t : t.toFixed(1)) : format(t)}
               </span>
             ))}
           </div>
@@ -143,7 +151,7 @@ export function DailyStackedBars({
                       onMouseEnter={() => setHover(i)}
                       onFocus={() => setHover(i)}
                       tabIndex={0}
-                      aria-label={`${fmtDay(d.date, { month: "short", day: "numeric" })}: ${series.map((s) => `${s.label} ${d.values[s.key] ?? 0}`).join(", ")}`}
+                      aria-label={`${fmtDay(d.date, { month: "short", day: "numeric" })}: ${series.map((s) => `${s.label} ${format(d.values[s.key] ?? 0)}`).join(", ")}`}
                     >
                       {hover === i ? <div className="pointer-events-none absolute inset-0 rounded-sm bg-foreground/5" /> : null}
                       <div className="mx-auto flex w-full max-w-[28px] flex-col-reverse gap-[2px]" style={{ height: `${(total / max) * 100}%` }}>
@@ -151,7 +159,7 @@ export function DailyStackedBars({
                           <div
                             key={s.key}
                             className={cn(k === visible.length - 1 && "rounded-t-[4px]")}
-                            style={{ background: s.color, flexGrow: d.values[s.key], flexBasis: 0, minHeight: 2 }}
+                            style={{ background: s.color, flexGrow: (d.values[s.key] ?? 0) / total, flexBasis: 0, minHeight: 2 }}
                           />
                         ))}
                       </div>
@@ -161,7 +169,11 @@ export function DailyStackedBars({
               </div>
               {hover !== null ? (
                 <div
-                  className="pointer-events-none absolute z-10 -translate-x-1/2 rounded-md border border-border bg-popover px-2.5 py-1.5 text-xs shadow-lg"
+                  className={cn(
+                    "pointer-events-none absolute z-10 rounded-md border border-border bg-popover px-2.5 py-1.5 text-xs shadow-lg",
+                    // Keep the tooltip inside the plot near either edge.
+                    hover < data.length * 0.2 ? "" : hover > data.length * 0.8 ? "-translate-x-full" : "-translate-x-1/2",
+                  )}
                   style={{
                     left: `${((hover + 0.5) / data.length) * 100}%`,
                     top: 0,
@@ -174,7 +186,7 @@ export function DailyStackedBars({
                         <span className="h-2 w-2 rounded-sm" style={{ background: s.color }} />
                         {s.label}
                       </span>
-                      <span className="font-semibold tabular-nums">{data[hover].values[s.key] ?? 0}</span>
+                      <span className="font-semibold tabular-nums">{format(data[hover].values[s.key] ?? 0)}</span>
                     </div>
                   ))}
                 </div>

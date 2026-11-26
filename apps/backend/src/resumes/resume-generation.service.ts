@@ -13,7 +13,11 @@ import { UsersService } from '../users/users.service';
 import { ResumesGateway } from './resumes.gateway';
 import { ResumesService } from './resumes.service';
 import { formatAiProviderError } from '../ai/format-ai-error';
-import { DEFAULT_SUMMARY_MODEL } from '@resume-builder/shared';
+import {
+  DEFAULT_GENERATION_MODE,
+  isGenerationMode,
+} from '@resume-builder/shared';
+import { withAiUsage } from '../openrouter/usage-context';
 import { ChunkedResumeBuilder } from './chunked-resume.builder';
 import { JobApplicationsService } from '../jobs/job-applications.service';
 
@@ -53,49 +57,58 @@ export class ResumeGenerationService {
       const apiKeys = await this.usersService.getApiKeysForUser(userId);
       const resumeSettings = await this.usersService.getResumeSettings(userId);
 
-      const { resumeJson, threadId, generationMeta } =
-        await this.chunkedBuilder.run({
-          resumeId,
-          jobDescription: resume.jobDescription,
-          roleType: resume.roleType,
-          industry,
-          apiKeys,
-          resumeSettings,
-          user: {
-            name: user.name,
-            contacts: user.contacts ?? [],
-            candidateProfile: user.candidateProfile ?? {
-              professionalTitle: '',
-              education: [],
-              certifications: [],
-              baselineSkills: [],
+      const mode = isGenerationMode(user.generationMode)
+        ? user.generationMode
+        : DEFAULT_GENERATION_MODE;
+      const { resumeJson, threadId, primaryModel, generationMeta } =
+        await withAiUsage({ userId, resumeId, purpose: 'resume', mode }, () =>
+          this.chunkedBuilder.run({
+            mode,
+            resumeId,
+            jobDescription: resume.jobDescription,
+            roleType: resume.roleType,
+            industry,
+            apiKeys,
+            resumeSettings,
+            user: {
+              name: user.name,
+              contacts: user.contacts ?? [],
+              candidateProfile: user.candidateProfile ?? {
+                professionalTitle: '',
+                education: [],
+                certifications: [],
+                baselineSkills: [],
+              },
+              companies: user.companies ?? [],
+              summaryExperienceYears: user.summaryExperienceYears,
+              instructions: user.instructions,
+              experiencePrompt: user.experiencePrompt,
             },
-            companies: user.companies ?? [],
-            summaryExperienceYears: user.summaryExperienceYears,
-            instructions: user.instructions,
-            experiencePrompt: user.experiencePrompt,
-          },
-        });
+          }),
+        );
 
       if (resumeJson.cover_letter) {
         delete resumeJson.cover_letter;
       }
 
-      const { resume: updatedResume, pdfBuffer, userName: savedUserName } =
-        await this.resumesService.updateResumeWithGeneratedData(
-          resumeId,
-          userId,
-          userName,
-          resumeJson,
-          userTemplate,
-          threadId,
-          DEFAULT_SUMMARY_MODEL,
-          DEFAULT_SUMMARY_MODEL,
-          generationMeta,
-        );
+      const {
+        resume: updatedResume,
+        pdfBuffer,
+        userName: savedUserName,
+      } = await this.resumesService.updateResumeWithGeneratedData(
+        resumeId,
+        userId,
+        userName,
+        resumeJson,
+        userTemplate,
+        threadId,
+        primaryModel.split('/')[0],
+        primaryModel,
+        generationMeta,
+      );
 
       console.log(
-        `\n=====================================================================================\nGenerated successfully at ${new Date()}: \nName: ${userName}, Company: ${resume.companyName}, Title: ${resumeJson.title}`,
+        `\n=====================================================================================\nGenerated successfully at ${new Date().toString()}: \nName: ${userName}, Company: ${resume.companyName}, Title: ${resumeJson.title}`,
       );
 
       // Only a finished resume counts as applying to the job it was built for

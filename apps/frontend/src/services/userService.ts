@@ -40,9 +40,13 @@ export interface UserResponse {
   defaultGenerateFromJson?: boolean;
   defaultFromJsonAiModel?: string;
   defaultFromJsonAiVersion?: string;
+  generationMode?: GenerationMode;
   resumeSettings?: ResumeSettings;
   hasOpenrouterApiKey?: boolean;
 }
+
+/** normal = tuned per-step models; optimized = cheapest vetted model. */
+export type GenerationMode = "normal" | "optimized";
 
 export interface CreateUserDto {
   email: string;
@@ -96,6 +100,7 @@ export interface UpdateProfileDto {
   defaultGenerateFromJson?: boolean;
   defaultFromJsonAiModel?: string;
   defaultFromJsonAiVersion?: string;
+  generationMode?: GenerationMode;
   resumeSettings?: Partial<ResumeSettings>;
   openrouterApiKey?: string;
   clearOpenrouterApiKey?: boolean;
@@ -115,6 +120,8 @@ export interface OpenRouterKeyUsage {
   usageMonthly: number;
   limit: number | null;
   limitRemaining: number | null;
+  /** Account balance across all keys (null when the key may not read it). */
+  credits?: { totalCredits: number; totalUsage: number } | null;
 }
 
 export interface RegisterDto {

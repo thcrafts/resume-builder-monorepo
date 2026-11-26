@@ -1,9 +1,10 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { untrusted, withUntrustedInputRule } from '@resume-builder/shared';
 import { cleanText } from '../ai/clean-text';
 import { extractJsonText } from '../ai/extract-json-text';
 import { parseQuestionsResponse } from '../ai/parse-questions-response';
 import type { UserApiKeys } from '../ai/user-api-keys';
+import { AiUsageService, type CompletionUsage } from './ai-usage.service';
 
 const OPENROUTER_BASE_URL = 'https://openrouter.ai/api/v1';
 const OPENROUTER_APP_TITLE = 'Resume Builder';
@@ -20,7 +21,9 @@ interface ChatCompletionChoice {
 
 interface ChatCompletion {
   id: string;
+  model?: string;
   choices: ChatCompletionChoice[];
+  usage?: CompletionUsage;
 }
 
 export interface OpenRouterKeyUsage {
@@ -31,6 +34,12 @@ export interface OpenRouterKeyUsage {
   usageMonthly: number;
   limit: number | null;
   limitRemaining: number | null;
+}
+
+/** Account-wide credit balance (all keys), when OpenRouter allows reading it. */
+export interface OpenRouterCredits {
+  totalCredits: number;
+  totalUsage: number;
 }
 
 type OpenRouterErrorBody = {
@@ -46,6 +55,8 @@ type OpenRouterErrorBody = {
 
 @Injectable()
 export class OpenRouterService {
+  constructor(@Optional() private readonly usage?: AiUsageService) {}
+
   private resolveApiKey(apiKeys?: UserApiKeys): string {
     const key = apiKeys?.openrouter?.trim();
     if (!key) {
@@ -121,7 +132,8 @@ export class OpenRouterService {
               'HTTP-Referer': 'http://localhost:5173',
               'X-OpenRouter-Title': OPENROUTER_APP_TITLE,
             },
-            body: JSON.stringify(body),
+            // usage.include: ask OpenRouter to report the real cost.
+            body: JSON.stringify({ ...body, usage: { include: true } }),
           },
         );
 
@@ -151,7 +163,13 @@ export class OpenRouterService {
           throw error;
         }
 
-        return payload as ChatCompletion;
+        const completion = payload as ChatCompletion;
+        await this.usage?.record(
+          String(body.model), // the requested id groups better than a dated variant
+          completion.usage,
+          completion.id,
+        );
+        return completion;
       } catch (error) {
         lastError = error;
         if (
@@ -202,8 +220,9 @@ export class OpenRouterService {
         responseId,
       };
     } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
       throw new Error(
-        `Failed to parse JSON from OpenRouter response: ${error.message}. Response: ${outputText.substring(0, 200)}`,
+        `Failed to parse JSON from OpenRouter response: ${reason}. Response: ${outputText.substring(0, 200)}`,
       );
     }
   }
@@ -290,6 +309,27 @@ export class OpenRouterService {
       limit: data.limit ?? null,
       limitRemaining: data.limit_remaining ?? null,
     };
+  }
+
+  /** Null when the key may not read the account balance. */
+  async getCredits(apiKeys?: UserApiKeys): Promise<OpenRouterCredits | null> {
+    const key = this.resolveApiKey(apiKeys);
+    try {
+      const response = await fetch(`${OPENROUTER_BASE_URL}/credits`, {
+        headers: { Authorization: `Bearer ${key}` },
+      });
+      if (!response.ok) return null;
+      const body = (await response.json()) as {
+        data?: { total_credits?: number; total_usage?: number };
+      };
+      if (typeof body.data?.total_credits !== 'number') return null;
+      return {
+        totalCredits: body.data.total_credits,
+        totalUsage: body.data.total_usage ?? 0,
+      };
+    } catch {
+      return null;
+    }
   }
 
   async generateCoverLetter(

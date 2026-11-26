@@ -24,7 +24,7 @@ export function buildSummaryChunkUserPrompt(options: {
   }
 
   parts.push(
-    'Length: 4–5 sentences, 100–120 words. Do not go below 100 words or above 120 words.',
+    'Length: 4–5 sentences, 100–120 words. Do not go below 100 words or above 120 words. Use only the companies listed above; never invent employers or metrics.',
   );
 
   const mandatorySkills = options.mandatorySkills ?? [];

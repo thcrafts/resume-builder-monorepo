@@ -29,13 +29,19 @@ export class UsersController {
 
   @UseGuards(JwtAuthGuard)
   @Put('profile')
-  async updateProfile(@Request() req: AuthedRequest, @Body() updateUserDto: UpdateUserDto) {
+  async updateProfile(
+    @Request() req: AuthedRequest,
+    @Body() updateUserDto: UpdateUserDto,
+  ) {
     return this.usersService.updateProfile(req.user._id, updateUserDto);
   }
 
   @UseGuards(JwtAuthGuard)
   @Post('profile/reveal-api-keys')
-  async revealApiKeys(@Request() req: AuthedRequest, @Body() body: RevealApiKeysDto) {
+  async revealApiKeys(
+    @Request() req: AuthedRequest,
+    @Body() body: RevealApiKeysDto,
+  ) {
     return this.usersService.revealApiKeys(req.user._id, body.currentPassword);
   }
 

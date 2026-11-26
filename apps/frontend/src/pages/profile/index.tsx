@@ -33,6 +33,7 @@ import {
 } from "../../services/userService";
 import { downloadTemplatePreview } from "../../services/resumeService";
 import AiModelSelector from "../../components/resumes/AiModelSelector";
+import GenerationModeToggle from "../../components/resumes/GenerationModeToggle";
 import {
   resolveUserDefaultAi,
   resolveUserDefaultFromJsonAi,
@@ -430,6 +431,18 @@ const Profile: React.FC = () => {
                     </option>
                   ))}
                 </Select>
+              </div>
+              <div className="space-y-2">
+                <Label>AI resume generation mode</Label>
+                <GenerationModeToggle
+                  value={user?.generationMode ?? "normal"}
+                  onChange={(generationMode) => {
+                    setUser((prev) => (prev ? { ...prev, generationMode } : prev));
+                    void persistProfile({ generationMode }).catch(() =>
+                      toast.error("Failed to save generation mode"),
+                    );
+                  }}
+                />
               </div>
               <div className="space-y-2">
                 <Label>Default AI model (from-JSON / legacy)</Label>

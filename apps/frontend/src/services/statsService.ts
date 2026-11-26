@@ -37,11 +37,36 @@ export interface StatsKpis {
   appliedToday: number;
 }
 
+export interface CostDay {
+  date: string;
+  normal: number;
+  optimized: number;
+  other: number;
+  total: number;
+}
+
+/** OpenRouter spend from the usage ledger (USD). */
+export interface FinanceReport {
+  totals: {
+    cost: number;
+    calls: number;
+    promptTokens: number;
+    completionTokens: number;
+    estimatedShare: number;
+  };
+  daily: CostDay[];
+  byModel: Array<{ model: string; cost: number; calls: number; tokens: number }>;
+  byPurpose: Array<{ purpose: string; cost: number; calls: number }>;
+  byMode: Array<{ mode: "normal" | "optimized"; resumes: number; cost: number; avgPerResume: number }>;
+  kpis: { today: number; last7Days: number; last30Days: number; allTime: number };
+}
+
 export interface UserStats {
   range: { from: string; to: string; tz: string };
   daily: DayCounts[];
   summary: StatsSummary;
   kpis: StatsKpis;
+  finance: FinanceReport;
 }
 
 export interface AdminUserRow {
@@ -53,6 +78,8 @@ export interface AdminUserRow {
   today: number;
   lastBuildAt: string | null;
   allTime: number;
+  /** OpenRouter spend in range (USD). */
+  cost: number;
   summary: StatsSummary;
   daily: number[];
 }
@@ -92,6 +119,7 @@ export interface AdminOverview {
   daily: DayCounts[];
   summary: StatsSummary & { users: number; activeUsers: number };
   users: AdminUserRow[];
+  finance: FinanceReport;
   collector: CollectorHealth;
 }
 

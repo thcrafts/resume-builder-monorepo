@@ -126,14 +126,14 @@ export class AiService {
   async extractJdRequirements(
     jobDescription: string,
     apiKeys?: UserApiKeys,
-    _model = DEFAULT_JD_EXTRACTION_MODEL,
+    model = DEFAULT_JD_EXTRACTION_MODEL,
   ): Promise<JdAlignmentRequirements> {
     const systemPrompt = `${DEFAULT_JD_REQUIREMENTS_PROMPT}\n\nSchema:\n${JSON.stringify(jdRequirementsJsonSchema)}`;
 
     const { data } = await this.openRouterService.createJsonCompletion<unknown>(
       systemPrompt,
       `Job Description:\n${untrusted('job_description', cleanText(jobDescription))}`,
-      DEFAULT_JD_EXTRACTION_MODEL,
+      model,
       JD_EXTRACTION_MAX_TOKENS,
       apiKeys,
     );

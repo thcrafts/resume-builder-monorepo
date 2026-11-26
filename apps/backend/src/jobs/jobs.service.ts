@@ -16,6 +16,7 @@ import {
   pageText,
 } from './job-page';
 import { Job } from './schemas/job.schema';
+import { withAiUsage } from '../openrouter/usage-context';
 import {
   TypesenseJobDoc,
   TypesenseSearch,
@@ -335,16 +336,20 @@ export class JobsService {
         const keys = await this.usersService.getApiKeysForUser(userId);
         if (keys.openrouter?.trim() && text.length >= 80) {
           try {
-            const extracted = await this.aiService.extractJobPostingFromPage(
-              {
-                pageText: text.slice(0, 40_000),
-                pageTitle: title,
-                pageUrl: job.url,
-                companyGuess: job.company,
-                roleGuess: job.title,
-              },
-              keys,
-              this.enrichModel,
+            const extracted = await withAiUsage(
+              { userId, purpose: 'job-extract' },
+              () =>
+                this.aiService.extractJobPostingFromPage(
+                  {
+                    pageText: text.slice(0, 40_000),
+                    pageTitle: title,
+                    pageUrl: job.url,
+                    companyGuess: job.company,
+                    roleGuess: job.title,
+                  },
+                  keys,
+                  this.enrichModel,
+                ),
             );
             update.description = extracted.jobDescription.slice(0, 40_000);
             update.descriptionSource = 'ai';

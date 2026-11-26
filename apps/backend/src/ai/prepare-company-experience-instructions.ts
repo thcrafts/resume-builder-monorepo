@@ -56,7 +56,7 @@ export function prepareCompanyExperienceInstructions(options: {
   // ordered); this block is only the output contract, so a custom user prompt
   // can never drop it.
   parts.push(`MANDATORY OUTPUT RULES
-- Return valid JSON only matching this schema:
+- Return one valid JSON object only (no markdown fences, no commentary) matching this schema:
 ${JSON.stringify(experienceJsonSchema, null, 2)}
 - achievements must contain exactly ${achievementsCount} full resume bullet sentences as plain strings (never objects like {"text":"..."}).
 - NEVER pad the array with true, false, null, numbers or empty strings — every slot is a real sentence.

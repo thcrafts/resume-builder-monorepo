@@ -13,6 +13,7 @@ import { Types, Model } from 'mongoose';
 
 import { Resume } from './schemas/resume.schema';
 import { ResumeSearchService } from '../jobs/resume-search.service';
+import { withAiUsage } from '../openrouter/usage-context';
 import { JobApplicationsService } from '../jobs/job-applications.service';
 
 /** Resume list row: heavy fields are loaded on demand. */
@@ -113,7 +114,9 @@ export class ResumesService {
     },
   ) {
     const apiKeys = await this.usersService.getApiKeysForUser(userId);
-    return this.aiService.extractJobPostingFromPage(input, apiKeys);
+    return withAiUsage({ userId, purpose: 'job-extract' }, () =>
+      this.aiService.extractJobPostingFromPage(input, apiKeys),
+    );
   }
 
   async markResumeFailed(
@@ -367,15 +370,16 @@ export class ResumesService {
 
     const apiKeys = await this.usersService.getApiKeysForUser(userId);
 
-    // Call OpenRouter with optional custom prompt
-    return await this.aiService.parseAndAnswerQuestions(
-      questionsText,
-      resumeJson,
-      jobDescription,
-      questionsPrompt,
-      aiModel || 'anthropic',
-      aiVersion || 'anthropic/claude-sonnet-4.6',
-      apiKeys,
+    return withAiUsage({ userId, purpose: 'questions' }, () =>
+      this.aiService.parseAndAnswerQuestions(
+        questionsText,
+        resumeJson,
+        jobDescription,
+        questionsPrompt,
+        aiModel || 'anthropic',
+        aiVersion || 'anthropic/claude-sonnet-4.6',
+        apiKeys,
+      ),
     );
   }
 
@@ -676,14 +680,18 @@ export class ResumesService {
       await this.validateApiKeyForGeneration(userId);
 
       const apiKeys = await this.usersService.getApiKeysForUser(userId);
-      const coverLetterText = await this.aiService.generateCoverLetter(
-        resume.jobDescription,
-        resumeJson as unknown as Record<string, unknown>,
-        resume.conversationId,
-        aiModel,
-        resume.aiVersion || 'anthropic/claude-sonnet-4.6',
-        apiKeys,
-        user.coverLetterPrompt,
+      const coverLetterText = await withAiUsage(
+        { userId, resumeId: id, purpose: 'cover-letter' },
+        () =>
+          this.aiService.generateCoverLetter(
+            resume.jobDescription,
+            resumeJson as unknown as Record<string, unknown>,
+            resume.conversationId,
+            aiModel,
+            resume.aiVersion || 'anthropic/claude-sonnet-4.6',
+            apiKeys,
+            user.coverLetterPrompt,
+          ),
       );
 
       formattedCoverLetter =
@@ -811,7 +819,10 @@ export class ResumesService {
         deleted++;
       } catch (error) {
         failed.push(resume._id.toString());
-        console.error(`Failed to delete resume ${resume._id}:`, error);
+        console.error(
+          `Failed to delete resume ${resume._id.toString()}:`,
+          error,
+        );
       }
     }
     await this.resumeSearch.remove(removed);

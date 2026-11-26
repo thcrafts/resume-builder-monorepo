@@ -1,4 +1,10 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
+import {
+  ECONOMY_MODEL_CANDIDATES,
+  ECONOMY_MODEL_FALLBACK,
+} from '@resume-builder/shared';
+
+import { AiUsageService } from '../openrouter/ai-usage.service';
 
 const OPENROUTER_MODELS_URL = 'https://openrouter.ai/api/v1/models';
 const CACHE_TTL_MS = 60 * 60 * 1000;
@@ -28,6 +34,9 @@ export interface AiModelOptionDto {
   id: string;
   label: string;
   versionLabel: string;
+  /** USD per 1M tokens (null when OpenRouter lists no price). */
+  promptPrice?: number | null;
+  completionPrice?: number | null;
 }
 
 export interface AiProviderDto {
@@ -44,11 +53,17 @@ export interface AiModelCatalogDto {
     fromJsonAiModel: string;
     fromJsonAiVersion: string;
   };
+  /** The model optimization mode uses right now. */
+  economyModel: string;
 }
+
+/** Our prompts are input-heavy: about 4 prompt tokens per completion token. */
+const PROMPT_TOKEN_WEIGHT = 4;
 
 type OpenRouterModel = {
   id: string;
   name: string;
+  pricing?: { prompt?: string; completion?: string };
   architecture?: {
     output_modalities?: string[];
   };
@@ -56,7 +71,37 @@ type OpenRouterModel = {
 
 @Injectable()
 export class OpenRouterModelsService {
-  private cache: { catalog: AiModelCatalogDto; fetchedAt: number } | null = null;
+  private cache: { catalog: AiModelCatalogDto; fetchedAt: number } | null =
+    null;
+  /** USD per token, by model id (from the last catalog fetch). */
+  private prices = new Map<string, { prompt: number; completion: number }>();
+
+  constructor(@Optional() usage?: AiUsageService) {
+    usage?.setPriceLookup((model) => this.prices.get(model) ?? null);
+  }
+
+  /**
+   * Cheapest model from ECONOMY_MODEL_CANDIDATES that OpenRouter lists now
+   * (blended price, input-weighted). Falls back when the catalog is down.
+   */
+  async getEconomyModel(): Promise<string> {
+    try {
+      return (await this.getCatalog()).economyModel;
+    } catch {
+      return ECONOMY_MODEL_FALLBACK;
+    }
+  }
+
+  private pickEconomyModel(): string {
+    let best: { id: string; cost: number } | null = null;
+    for (const id of ECONOMY_MODEL_CANDIDATES) {
+      const price = this.prices.get(id);
+      if (!price) continue;
+      const cost = price.prompt * PROMPT_TOKEN_WEIGHT + price.completion;
+      if (!best || cost < best.cost) best = { id, cost };
+    }
+    return best?.id ?? ECONOMY_MODEL_FALLBACK;
+  }
 
   async getCatalog(): Promise<AiModelCatalogDto> {
     if (this.cache && Date.now() - this.cache.fetchedAt < CACHE_TTL_MS) {
@@ -69,6 +114,20 @@ export class OpenRouterModelsService {
     }
 
     const body = (await response.json()) as { data?: OpenRouterModel[] };
+    this.prices = new Map();
+    for (const model of body.data ?? []) {
+      const prompt = Number(model.pricing?.prompt);
+      const completion = Number(model.pricing?.completion);
+      // Negative = "variable" (routers); skip those and unknowns.
+      if (
+        Number.isFinite(prompt) &&
+        Number.isFinite(completion) &&
+        prompt >= 0 &&
+        completion >= 0
+      ) {
+        this.prices.set(model.id, { prompt, completion });
+      }
+    }
     const catalog = this.buildCatalog(body.data ?? []);
     this.cache = { catalog, fetchedAt: Date.now() };
     return catalog;
@@ -94,10 +153,13 @@ export class OpenRouterModelsService {
       }
 
       const modelsForProvider = grouped.get(providerId) ?? [];
+      const price = this.prices.get(model.id);
       modelsForProvider.push({
         id: model.id,
         label: model.name,
         versionLabel: this.getVersionLabel(model),
+        promptPrice: price ? round(price.prompt * 1e6) : null,
+        completionPrice: price ? round(price.completion * 1e6) : null,
       });
       grouped.set(providerId, modelsForProvider);
     }
@@ -114,7 +176,9 @@ export class OpenRouterModelsService {
         const aIndex = PROVIDER_ORDER.indexOf(a.id);
         const bIndex = PROVIDER_ORDER.indexOf(b.id);
         if (aIndex !== -1 || bIndex !== -1) {
-          return (aIndex === -1 ? 999 : aIndex) - (bIndex === -1 ? 999 : bIndex);
+          return (
+            (aIndex === -1 ? 999 : aIndex) - (bIndex === -1 ? 999 : bIndex)
+          );
         }
         return a.label.localeCompare(b.label);
       });
@@ -135,6 +199,7 @@ export class OpenRouterModelsService {
           DEFAULT_FROM_JSON_AI_VERSION,
         ),
       },
+      economyModel: this.pickEconomyModel(),
     };
   }
 
@@ -177,3 +242,5 @@ export class OpenRouterModelsService {
     return slashIndex >= 0 ? model.id.slice(slashIndex + 1) : model.id;
   }
 }
+
+const round = (n: number) => Math.round(n * 1e4) / 1e4;

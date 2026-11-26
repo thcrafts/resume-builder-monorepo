@@ -4,6 +4,9 @@ export interface AiModelOption {
   id: string;
   label: string;
   versionLabel: string;
+  /** USD per 1M tokens. */
+  promptPrice?: number | null;
+  completionPrice?: number | null;
 }
 
 export interface AiProviderOption {
@@ -20,6 +23,8 @@ export interface AiModelCatalog {
     fromJsonAiModel: string;
     fromJsonAiVersion: string;
   };
+  /** The model Optimization mode uses right now. */
+  economyModel?: string;
 }
 
 const api = ApiClient.getInstance();

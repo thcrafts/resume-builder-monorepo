@@ -30,6 +30,8 @@ import { cleanText } from '../ai/clean-text';
 import type { UserApiKeys } from '../ai/user-api-keys';
 import type { ResumeSettings } from '../ai/resume-settings';
 import { PromptRegistryService } from './prompt-registry.service';
+import { withAiUsage } from '../openrouter/usage-context';
+import type { GenerationMode } from '@resume-builder/shared';
 import { ResumesGateway } from './resumes.gateway';
 
 export interface GenerationStepMeta {
@@ -41,10 +43,22 @@ export interface GenerationStepMeta {
 export interface ChunkedGenerationResult {
   resumeJson: ReturnType<typeof normalizeResumeExperienceBullets>;
   threadId: string;
+  /** The model that wrote the summary — shown as the resume's model. */
+  primaryModel: string;
   generationMeta: {
     chunked: true;
+    mode: GenerationMode;
     steps: GenerationStepMeta[];
   };
+}
+
+/** Per-step models for one run. */
+export interface StepModels {
+  jdExtraction: string;
+  summary: string;
+  experience: string;
+  skills: string;
+  experienceSkills: string;
 }
 
 @Injectable()
@@ -62,7 +76,9 @@ export class ChunkedResumeBuilder {
   ): Promise<string> {
     try {
       const catalog = await this.modelsService.getCatalog();
-      const allIds = catalog.providers.flatMap((p) => p.models.map((m) => m.id));
+      const allIds = catalog.providers.flatMap((p) =>
+        p.models.map((m) => m.id),
+      );
       if (allIds.includes(preferred)) {
         return preferred;
       }
@@ -78,20 +94,56 @@ export class ChunkedResumeBuilder {
     return preferred;
   }
 
+  /**
+   * normal: the tuned per-step defaults. optimized: every step on the
+   * cheapest vetted economy model OpenRouter lists right now.
+   */
+  async resolveStepModels(mode: GenerationMode): Promise<StepModels> {
+    if (mode === 'optimized') {
+      const economy = await this.modelsService.getEconomyModel();
+      return {
+        jdExtraction: economy,
+        summary: economy,
+        experience: economy,
+        skills: economy,
+        experienceSkills: economy,
+      };
+    }
+    const [summary, experience, skills, experienceSkills] = await Promise.all([
+      this.resolveModelId(DEFAULT_SUMMARY_MODEL, DEFAULT_SUMMARY_MODEL),
+      this.resolveModelId(DEFAULT_EXPERIENCE_MODEL, EXPERIENCE_MODEL_FALLBACK),
+      this.resolveModelId(DEFAULT_SKILLS_MODEL, DEFAULT_SKILLS_MODEL),
+      this.resolveModelId(
+        DEFAULT_EXPERIENCE_SKILLS_MODEL,
+        DEFAULT_EXPERIENCE_SKILLS_MODEL,
+      ),
+    ]);
+    return {
+      jdExtraction: DEFAULT_JD_EXTRACTION_MODEL,
+      summary,
+      experience,
+      skills,
+      experienceSkills,
+    };
+  }
+
   private async runWithConcurrency<T, R>(
     items: T[],
     limit: number,
     fn: (item: T, index: number) => Promise<R>,
   ): Promise<R[]> {
-    const results: R[] = new Array(items.length);
+    const results = new Array<R>(items.length);
     let nextIndex = 0;
 
-    const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
-      while (nextIndex < items.length) {
-        const current = nextIndex++;
-        results[current] = await fn(items[current], current);
-      }
-    });
+    const workers = Array.from(
+      { length: Math.min(limit, items.length) },
+      async () => {
+        while (nextIndex < items.length) {
+          const current = nextIndex++;
+          results[current] = await fn(items[current], current);
+        }
+      },
+    );
 
     await Promise.all(workers);
     return results;
@@ -105,7 +157,9 @@ export class ChunkedResumeBuilder {
     user: {
       name: string;
       contacts: Parameters<typeof assembleResumeJson>[0]['contacts'];
-      candidateProfile: Parameters<typeof assembleResumeJson>[0]['candidateProfile'];
+      candidateProfile: Parameters<
+        typeof assembleResumeJson
+      >[0]['candidateProfile'];
       companies: CompanyEntry[];
       /** Cached SE years from company dates (number-only user field). */
       summaryExperienceYears?: number;
@@ -115,7 +169,9 @@ export class ChunkedResumeBuilder {
     industry?: string;
     apiKeys: UserApiKeys;
     resumeSettings: ResumeSettings;
+    mode?: GenerationMode;
   }): Promise<ChunkedGenerationResult> {
+    const mode = options.mode ?? 'normal';
     const validation = validateCandidateProfile({
       name: options.user.name,
       contacts: options.user.contacts,
@@ -133,16 +189,13 @@ export class ChunkedResumeBuilder {
     const sortedCompanies = sortCompaniesByOrder(options.user.companies);
     const cleanedJd = cleanText(options.jobDescription);
 
-    const [summaryModel, experienceModel, skillsModel, experienceSkillsModel] =
-      await Promise.all([
-        this.resolveModelId(DEFAULT_SUMMARY_MODEL, DEFAULT_SUMMARY_MODEL),
-        this.resolveModelId(DEFAULT_EXPERIENCE_MODEL, EXPERIENCE_MODEL_FALLBACK),
-        this.resolveModelId(DEFAULT_SKILLS_MODEL, DEFAULT_SKILLS_MODEL),
-        this.resolveModelId(
-          DEFAULT_EXPERIENCE_SKILLS_MODEL,
-          DEFAULT_EXPERIENCE_SKILLS_MODEL,
-        ),
-      ]);
+    const models = await this.resolveStepModels(mode);
+    const {
+      summary: summaryModel,
+      experience: experienceModel,
+      skills: skillsModel,
+      experienceSkills: experienceSkillsModel,
+    } = models;
 
     this.gateway.emitProgress(options.resumeId, { step: 'title' });
     const finalTitle = options.user.candidateProfile.professionalTitle.trim();
@@ -150,11 +203,14 @@ export class ChunkedResumeBuilder {
 
     this.gateway.emitProgress(options.resumeId, { step: 'jd-requirements' });
 
-    const jdAlignment = await this.aiService.extractJdRequirements(
-      cleanedJd,
-      options.apiKeys,
+    const jdAlignment = await withAiUsage({ step: 'jd-requirements' }, () =>
+      this.aiService.extractJdRequirements(
+        cleanedJd,
+        options.apiKeys,
+        models.jdExtraction,
+      ),
     );
-    steps.push({ step: 'jd-requirements', model: DEFAULT_JD_EXTRACTION_MODEL });
+    steps.push({ step: 'jd-requirements', model: models.jdExtraction });
 
     const mostRecentCompany = getMostRecentCompany(sortedCompanies);
     const jdRoleTitle = options.roleType?.trim() || finalTitle;
@@ -213,17 +269,19 @@ export class ChunkedResumeBuilder {
     this.gateway.emitProgress(options.resumeId, { step: 'summary' });
 
     const [summaryResult] = await Promise.all([
-      this.aiService.generateSummaryChunk(
-        summaryJobContext,
-        finalTitle,
-        companySummaries,
-        options.user.instructions,
-        options.apiKeys,
-        summaryModel,
-        yearsOfExperience,
-        jdTechStackSkills,
-        keyModernSkills,
-        mandatoryJdExperience,
+      withAiUsage({ step: 'summary' }, () =>
+        this.aiService.generateSummaryChunk(
+          summaryJobContext,
+          finalTitle,
+          companySummaries,
+          options.user.instructions,
+          options.apiKeys,
+          summaryModel,
+          yearsOfExperience,
+          jdTechStackSkills,
+          keyModernSkills,
+          mandatoryJdExperience,
+        ),
       ),
       this.runWithConcurrency(
         sortedCompanies,
@@ -239,27 +297,28 @@ export class ChunkedResumeBuilder {
           const eligibleRecency = eligibleRecencyById.get(company.id);
 
           try {
-            const result = await this.aiService.generateCompanyExperience(
-              cleanedJd,
-              company,
-              experienceSystem,
-              options.apiKeys,
-              experienceModel,
-              {
-                jdAlignment,
-                isMostRecent:
-                  jdEligible &&
-                  company.id === mostRecentEligibleCompany?.id,
-                recencyRank:
-                  eligibleRecency ??
-                  (company.id === mostRecentCompany?.id ? 0 : index),
-                assignedJdSkills: jdSkillsByCompanyId.get(company.id) ?? [],
-                keyModernSkills,
-                companySkillsCount: options.resumeSettings.companySkillsCount,
-                achievementsCount: options.resumeSettings.achievementsCount,
-                experienceSkillsModel,
-                jdEligible,
-              },
+            const result = await withAiUsage({ step: 'experience' }, () =>
+              this.aiService.generateCompanyExperience(
+                cleanedJd,
+                company,
+                experienceSystem,
+                options.apiKeys,
+                experienceModel,
+                {
+                  jdAlignment,
+                  isMostRecent:
+                    jdEligible && company.id === mostRecentEligibleCompany?.id,
+                  recencyRank:
+                    eligibleRecency ??
+                    (company.id === mostRecentCompany?.id ? 0 : index),
+                  assignedJdSkills: jdSkillsByCompanyId.get(company.id) ?? [],
+                  keyModernSkills,
+                  companySkillsCount: options.resumeSettings.companySkillsCount,
+                  achievementsCount: options.resumeSettings.achievementsCount,
+                  experienceSkillsModel,
+                  jdEligible,
+                },
+              ),
             );
             experienceByCompanyId.set(company.id, result);
             steps.push({
@@ -292,14 +351,16 @@ export class ChunkedResumeBuilder {
       })),
     };
 
-    const skillsResult = await this.aiService.generateSkillsChunk(
-      skillsJobContext,
-      options.user.candidateProfile.baselineSkills,
-      options.resumeSettings,
-      options.apiKeys,
-      skillsModel,
-      skillsContext,
-      jdTechStackSkills,
+    const skillsResult = await withAiUsage({ step: 'skills' }, () =>
+      this.aiService.generateSkillsChunk(
+        skillsJobContext,
+        options.user.candidateProfile.baselineSkills,
+        options.resumeSettings,
+        options.apiKeys,
+        skillsModel,
+        skillsContext,
+        jdTechStackSkills,
+      ),
     );
     steps.push({ step: 'skills', model: skillsModel });
 
@@ -323,7 +384,8 @@ export class ChunkedResumeBuilder {
     return {
       resumeJson,
       threadId: `chunked-${options.resumeId}`,
-      generationMeta: { chunked: true, steps },
+      primaryModel: summaryModel,
+      generationMeta: { chunked: true, mode, steps },
     };
   }
 }

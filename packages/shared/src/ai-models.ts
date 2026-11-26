@@ -46,3 +46,30 @@ export function resolveApiModelId(aiModel: string, aiVersion: string): string {
 }
 
 export { LEGACY_PROVIDER_MAP };
+
+/**
+ * How resume generation picks its models.
+ * - normal: the per-step models above (best quality).
+ * - optimized: every step runs on the cheapest model in ECONOMY_MODEL_CANDIDATES
+ *   that OpenRouter currently lists, priced live from its catalog.
+ */
+export type GenerationMode = 'normal' | 'optimized';
+export const GENERATION_MODES: readonly GenerationMode[] = ['normal', 'optimized'];
+export const DEFAULT_GENERATION_MODE: GenerationMode = 'normal';
+
+export function isGenerationMode(value: unknown): value is GenerationMode {
+  return value === 'normal' || value === 'optimized';
+}
+
+/**
+ * Low-cost models that reliably follow JSON instructions. Not simply the
+ * cheapest models on OpenRouter: tiny models there produce unusable resumes.
+ * Ties on price keep this order.
+ */
+export const ECONOMY_MODEL_CANDIDATES = [
+  'google/gemini-2.5-flash-lite',
+  'openai/gpt-4.1-nano',
+  'openai/gpt-4o-mini',
+] as const;
+/** Used when the catalog cannot be fetched. */
+export const ECONOMY_MODEL_FALLBACK = 'openai/gpt-4o-mini';

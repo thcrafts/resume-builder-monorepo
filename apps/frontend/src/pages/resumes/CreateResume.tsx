@@ -11,8 +11,9 @@ import {
   generateResumeStream,
   type GenerateResumeDto,
 } from "../../services/resumeService";
-import { getProfile, type UserResponse } from "../../services/userService";
+import { getProfile, updateProfile, type UserResponse } from "../../services/userService";
 import AiModelSelector from "../../components/resumes/AiModelSelector";
+import GenerationModeToggle from "../../components/resumes/GenerationModeToggle";
 import { getApiKeyWarning } from "../../constants/profileWarnings";
 import {
   resolveUserDefaultAi,
@@ -502,9 +503,22 @@ const CreateResume: React.FC = () => {
               <Label>Job description</Label>
               <Textarea rows={10} {...aiForm.register("jobDescription")} />
             </div>
+            <div className="space-y-2">
+              <Label>Model setting</Label>
+              <GenerationModeToggle
+                compact
+                value={profile?.generationMode ?? "normal"}
+                onChange={(generationMode) => {
+                  setProfile((prev) => (prev ? { ...prev, generationMode } : prev));
+                  void updateProfile({ generationMode }).catch(() =>
+                    toast.error("Failed to save generation mode"),
+                  );
+                }}
+              />
+            </div>
             <p className="text-xs text-muted-foreground">
-              Uses chunked generation (title → JD requirements → summary → skills → experience).
-              You can start up to 8 tailored resumes at once — progress and a spinner appear on the Resumes page.
+              Steps: JD requirements → summary → experience → skills. Up to 8 resumes can generate at once;
+              progress shows on the Resumes page.
             </p>
             <Button
               type="submit"

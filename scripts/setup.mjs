@@ -90,6 +90,25 @@ function checkDeps() {
   else ok('npm dependencies installed');
 }
 
+// 2b. Native modules: platform binaries must exist for THIS OS (a lockfile made
+// on another OS once shipped only the Windows build of sharp).
+function checkNativeModules() {
+  const backend = resolve(ROOT, 'apps/backend');
+  const broken = ['sharp', 'bcrypt'].filter(
+    (m) => spawnSync(process.execPath, ['-e', `require(${JSON.stringify(m)})`], { cwd: backend, stdio: 'ignore' }).status !== 0,
+  );
+  if (!broken.length) return ok('native modules (sharp, bcrypt) load');
+  if (CHECK) return fail(`native module(s) not usable on this OS: ${broken.join(', ')}`, `npm rebuild ${broken.join(' ')} --include=optional`);
+  say(`repairing native module(s): ${broken.join(', ')}…`);
+  run('npm', ['install', '--include=optional', '--no-audit', '--no-fund']);
+  run('npm', ['rebuild', ...broken]);
+  const still = broken.filter(
+    (m) => spawnSync(process.execPath, ['-e', `require(${JSON.stringify(m)})`], { cwd: backend, stdio: 'ignore' }).status !== 0,
+  );
+  if (still.length) fail(`native module(s) still not loading: ${still.join(', ')}`, 'see https://sharp.pixelplumbing.com/install');
+  else ok('native modules (sharp, bcrypt) load');
+}
+
 // 3. Backend .env --------------------------------------------------------------
 function checkEnv() {
   if (!existsSync(BACKEND_ENV)) {
@@ -164,6 +183,7 @@ async function checkInfra() {
 if (!QUICK) console.log(bold(CHECK ? '\nResume Builder — doctor\n' : '\nResume Builder — setup\n'));
 checkNode();
 checkDeps();
+checkNativeModules();
 checkEnv();
 checkPython();
 checkShared();

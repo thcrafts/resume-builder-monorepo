@@ -1,6 +1,7 @@
 import * as React from "react";
 import { Navigate, useOutletContext } from "react-router";
-import { Activity, ArrowDownUp, Database, Search, Server, Users, X } from "lucide-react";
+import { Activity, ArrowDownUp, Database, Search, Server, ShieldCheck, Users, X } from "lucide-react";
+import { PageHeader } from "../../components/layout/PageHeader";
 import { cn } from "@/lib/utils";
 import { relativeTime } from "@/lib/time";
 import type { ProtectedLayoutContext } from "../../components/common/ProtectedLayout";
@@ -205,13 +206,12 @@ const AdminOverviewPage: React.FC = () => {
 
   return (
     <div className="mx-auto max-w-[1300px] space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-3xl font-bold">All users</h1>
-          <p className="text-sm text-muted-foreground">Resume build activity across every account.</p>
-        </div>
-        <RangePicker value={range} onChange={setRange} />
-      </div>
+      <PageHeader
+        icon={ShieldCheck}
+        title="All users"
+        subtitle="Resume build activity and AI spend across every account."
+        actions={<RangePicker value={range} onChange={setRange} />}
+      />
       {error ? <Alert variant="destructive">{error}</Alert> : null}
       {!data ? (
         !error ? (

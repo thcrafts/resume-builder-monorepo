@@ -51,6 +51,7 @@ import {
 import { ResumeRow, type RowActions } from "./ResumeRow";
 import { ResumeToolbar, type TabCounts } from "./ResumeToolbar";
 import { Button } from "../../components/ui/button";
+import { PageHeader } from "../../components/layout/PageHeader";
 import { Input } from "../../components/ui/input";
 import { Label } from "../../components/ui/label";
 import { Dialog } from "../../components/ui/dialog";
@@ -514,47 +515,35 @@ const Resumes: React.FC = () => {
   // ---- render ------------------------------------------------------------------
   return (
     <div className="mx-auto flex h-full max-w-[1400px] flex-col gap-4">
-      {/* Hero header */}
-      <div className="relative overflow-hidden rounded-2xl border border-border bg-card px-5 py-4 shadow-sm">
-        <div
-          aria-hidden
-          className="pointer-events-none absolute -right-16 -top-24 h-56 w-56 rounded-full bg-primary/25 blur-3xl"
-        />
-        <div aria-hidden className="pointer-events-none absolute -bottom-28 right-40 h-48 w-48 rounded-full bg-sky-500/15 blur-3xl" />
-        <div className="relative flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/15 text-primary">
-              <FileStack className="h-5 w-5" />
-            </span>
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight">Resumes</h1>
-              <p className="text-sm text-muted-foreground">
-                {loaded ? (
-                  <>
-                    <span className="font-semibold text-foreground tabular-nums">{counts.all.toLocaleString()}</span> built
-                    {" · "}
-                    <span className="font-semibold text-foreground tabular-nums">{todayCount}</span> today
-                    {counts.in_progress ? (
-                      <>
-                        {" · "}
-                        <span className="font-semibold text-primary tabular-nums">{counts.in_progress}</span> generating
-                      </>
-                    ) : null}
-                  </>
-                ) : (
-                  "Loading…"
-                )}
-              </p>
-            </div>
-          </div>
+      <PageHeader
+        icon={FileStack}
+        title="Resumes"
+        subtitle={
+          loaded ? (
+            <>
+              <span className="font-semibold text-foreground tabular-nums">{counts.all.toLocaleString()}</span> built
+              {" · "}
+              <span className="font-semibold text-foreground tabular-nums">{todayCount}</span> today
+              {counts.in_progress ? (
+                <>
+                  {" · "}
+                  <span className="font-semibold text-foreground tabular-nums">{counts.in_progress}</span> generating
+                </>
+              ) : null}
+            </>
+          ) : (
+            "Loading…"
+          )
+        }
+        actions={
           <Link to="/resumes/new">
             <Button type="button" className="shadow-md shadow-primary/25">
               <Sparkles className="h-4 w-4" />
               Generate resume
             </Button>
           </Link>
-        </div>
-      </div>
+        }
+      />
 
       <ResumeToolbar
         query={query}

@@ -1,6 +1,7 @@
 import * as React from "react";
 import { Link } from "react-router";
-import { Plus } from "lucide-react";
+import { LayoutDashboard, Plus } from "lucide-react";
+import { PageHeader } from "../../components/layout/PageHeader";
 import { getMyStats, type UserStats } from "../../services/statsService";
 import { RangePicker } from "../../components/charts/StatTile";
 import { StatsBody } from "./StatsBody";
@@ -43,21 +44,22 @@ const Overview: React.FC = () => {
 
   return (
     <div className="mx-auto max-w-[1200px] space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-3xl font-bold">Overview</h1>
-          <p className="text-sm text-muted-foreground">How many resumes you build each day, and what the AI costs.</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <RangePicker value={range} onChange={setRange} />
-          <Link to="/resumes/new">
-            <Button type="button" size="sm">
-              <Plus className="h-4 w-4" />
-              Generate
-            </Button>
-          </Link>
-        </div>
-      </div>
+      <PageHeader
+        icon={LayoutDashboard}
+        title="Overview"
+        subtitle="How many resumes you build each day, and what the AI costs."
+        actions={
+          <>
+            <RangePicker value={range} onChange={setRange} />
+            <Link to="/resumes/new">
+              <Button type="button" size="sm" className="shadow-md shadow-primary/25">
+                <Plus className="h-4 w-4" />
+                Generate
+              </Button>
+            </Link>
+          </>
+        }
+      />
       {error ? <Alert variant="destructive">{error}</Alert> : null}
       {stats ? (
         <div className="space-y-8">

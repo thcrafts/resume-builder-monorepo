@@ -1,6 +1,6 @@
 import * as React from "react";
-import { NavLink, Outlet, useLocation, useOutletContext } from "react-router";
-import { BarChart3, FileText, PanelLeftClose, PanelLeftOpen, ShieldCheck } from "lucide-react";
+import { BarChart3, FileText, PanelLeftClose, PanelLeftOpen, ShieldCheck, Sparkles } from "lucide-react";
+import { Link, NavLink, Outlet, useLocation, useOutletContext } from "react-router";
 import { cn } from "@/lib/utils";
 import { readStored, writeStored } from "@/lib/storage";
 import type { ProtectedLayoutContext } from "../common/ProtectedLayout";
@@ -18,8 +18,10 @@ function NavItem({ to, icon: Icon, label, end }: { to: string; icon: React.Eleme
       end={end}
       className={({ isActive }) =>
         cn(
-          "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm font-medium transition-colors",
-          isActive ? "bg-accent text-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground",
+          "relative inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-sm font-medium transition-all",
+          isActive
+            ? "bg-card text-foreground shadow-sm ring-1 ring-border"
+            : "text-muted-foreground hover:bg-card/60 hover:text-foreground",
         )
       }
     >
@@ -56,11 +58,11 @@ const AppShell: React.FC = () => {
 
   return (
     <JobBoardProvider>
-      <div className="flex h-screen w-full overflow-hidden bg-background text-foreground">
+      <div className="flex h-screen w-full overflow-hidden text-foreground">
         {/* Desktop sidebar */}
         <aside
           className={cn(
-            "hidden h-full shrink-0 border-r border-border lg:block",
+            "hidden h-full shrink-0 border-r border-border bg-card/80 backdrop-blur-xl lg:block",
             collapsed ? "lg:hidden" : "w-[360px] xl:w-[380px]",
           )}
           aria-label="Remote job board"
@@ -79,7 +81,7 @@ const AppShell: React.FC = () => {
         ) : null}
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="flex h-14 shrink-0 items-center gap-2 border-b border-border bg-card px-3">
+          <header className="relative z-20 flex h-14 shrink-0 items-center gap-2 border-b border-border bg-card/70 px-3 backdrop-blur-xl">
             <button
               type="button"
               onClick={toggleBoard}
@@ -89,7 +91,13 @@ const AppShell: React.FC = () => {
             >
               {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
             </button>
-            <nav className="flex items-center gap-1" aria-label="Main">
+            <Link to="/resumes" className="mr-1 hidden items-center gap-2 sm:flex" aria-label="Resume Builder home">
+              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-primary to-orange-400 text-primary-foreground shadow-md shadow-primary/30">
+                <Sparkles className="h-4 w-4" />
+              </span>
+              <span className="text-sm font-bold tracking-tight">Resume Builder</span>
+            </Link>
+            <nav className="flex items-center gap-1 rounded-full bg-muted/70 p-1" aria-label="Main">
               <NavItem to="/resumes" icon={FileText} label="Resumes" end />
               <NavItem to="/overview" icon={BarChart3} label="Overview" />
               {user.isSuperAdmin ? <NavItem to="/admin/overview" icon={ShieldCheck} label="All users" /> : null}
@@ -98,7 +106,7 @@ const AppShell: React.FC = () => {
               <UserMenu user={user} />
             </div>
           </header>
-          <main className="min-h-0 flex-1 overflow-y-auto p-4">
+          <main className="min-h-0 flex-1 overflow-y-auto p-4 lg:p-5">
             <Outlet context={context} />
           </main>
         </div>

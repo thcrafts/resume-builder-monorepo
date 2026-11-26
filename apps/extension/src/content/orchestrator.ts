@@ -329,7 +329,7 @@ async function fillVisibleStep(
   });
 
   showOverlay(
-    'Resume Builder Apply',
+    'Rolefit Apply',
     `Step ${step + 1}: answering questions (${leftover.length})`,
   );
   const qa = await fillQuestions(leftover, applicant);
@@ -358,7 +358,7 @@ function captchaPresent(): boolean {
 export async function runFill(applicant: ApplicantPayload): Promise<FillProgress> {
   const adapter = detectAdapter();
   showOverlay(
-    'Resume Builder Apply',
+    'Rolefit Apply',
     `Acting like a person on ${adapter.id}. Will not submit.`,
   );
 
@@ -378,7 +378,7 @@ export async function runFill(applicant: ApplicantPayload): Promise<FillProgress
   }
 
   if (captchaPresent()) {
-    showOverlay('Resume Builder Apply', 'Captcha detected — fill stopped. Complete it yourself.');
+    showOverlay('Rolefit Apply', 'Captcha detected — fill stopped. Complete it yourself.');
   }
 
   let filled = 0;
@@ -386,7 +386,7 @@ export async function runFill(applicant: ApplicantPayload): Promise<FillProgress
 
   for (let step = 0; step < 8; step += 1) {
     if (captchaPresent() && step > 0) break;
-    showOverlay('Resume Builder Apply', `${adapter.id}: filling step ${step + 1} like a person`);
+    showOverlay('Rolefit Apply', `${adapter.id}: filling step ${step + 1} like a person`);
     const result = await fillVisibleStep(adapter, applicant, step);
     filled += result.filled;
     skipped += result.skipped;

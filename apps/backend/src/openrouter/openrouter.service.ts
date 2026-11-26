@@ -7,7 +7,7 @@ import type { UserApiKeys } from '../ai/user-api-keys';
 import { AiUsageService, type CompletionUsage } from './ai-usage.service';
 
 const OPENROUTER_BASE_URL = 'https://openrouter.ai/api/v1';
-const OPENROUTER_APP_TITLE = 'Resume Builder';
+const OPENROUTER_APP_TITLE = 'Rolefit';
 const OPENROUTER_MAX_ATTEMPTS = 4;
 const OPENROUTER_RETRY_BASE_MS = 1000;
 

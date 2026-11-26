@@ -306,7 +306,7 @@ export function Popup() {
   if (!session) {
     return (
       <div className="wrap">
-        <h1>Resume Builder Apply</h1>
+        <h1>Rolefit Apply</h1>
         <p className="sub">Loading…</p>
       </div>
     );
@@ -316,7 +316,7 @@ export function Popup() {
     return (
       <form className="wrap" onSubmit={onLogin}>
         <div>
-          <h1>Resume Builder Apply</h1>
+          <h1>Rolefit Apply</h1>
           <p className="sub">Sign in with the same account as the web app.</p>
         </div>
         <label>
@@ -356,7 +356,7 @@ export function Popup() {
   return (
     <div className="wrap">
       <div>
-        <h1>Resume Builder Apply</h1>
+        <h1>Rolefit Apply</h1>
         <p className="sub">
           {session.user?.name || session.user?.email} · fills like a person · never
           submits

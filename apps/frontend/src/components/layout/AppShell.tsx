@@ -91,11 +91,11 @@ const AppShell: React.FC = () => {
             >
               {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
             </button>
-            <Link to="/resumes" className="mr-1 hidden items-center gap-2 sm:flex" aria-label="Resume Builder home">
+            <Link to="/resumes" className="mr-1 hidden items-center gap-2 sm:flex" aria-label="Rolefit home">
               <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-primary to-orange-400 text-primary-foreground shadow-md shadow-primary/30">
                 <Sparkles className="h-4 w-4" />
               </span>
-              <span className="text-sm font-bold tracking-tight">Resume Builder</span>
+              <span className="text-sm font-bold tracking-tight">Rolefit</span>
             </Link>
             <nav className="flex items-center gap-1 rounded-full bg-muted/70 p-1" aria-label="Main">
               <NavItem to="/resumes" icon={FileText} label="Resumes" end />

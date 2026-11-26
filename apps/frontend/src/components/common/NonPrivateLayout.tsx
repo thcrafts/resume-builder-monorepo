@@ -20,7 +20,7 @@ const NonPrivateLayout: React.FC = () => {
         <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-orange-400 text-primary-foreground shadow-lg shadow-primary/40">
           <Sparkles className="h-5 w-5" />
         </span>
-        <span className="text-lg font-bold tracking-tight">Resume Builder</span>
+        <span className="text-lg font-bold tracking-tight">Rolefit</span>
       </div>
       <div className="relative flex w-full justify-center">
         <Outlet />

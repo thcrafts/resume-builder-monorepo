@@ -1,4 +1,4 @@
-# Resume Builder
+# Rolefit
 
 Monorepo for the AI resume tailor application: a remote job board on the left
 (collected worldwide from public company job boards), the resume builder on the

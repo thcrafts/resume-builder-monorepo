@@ -180,7 +180,7 @@ async function checkInfra() {
 }
 
 // ---------------------------------------------------------------------------------
-if (!QUICK) console.log(bold(CHECK ? '\nResume Builder — doctor\n' : '\nResume Builder — setup\n'));
+if (!QUICK) console.log(bold(CHECK ? '\nRolefit — doctor\n' : '\nRolefit — setup\n'));
 checkNode();
 checkDeps();
 checkNativeModules();

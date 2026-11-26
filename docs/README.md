@@ -1,4 +1,4 @@
-# Resume Builder Documentation
+# Rolefit Documentation
 
 AI-powered resume tailor: NestJS backend + React (Vite) frontend, MongoDB storage, OpenRouter for model inference.
 

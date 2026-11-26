@@ -11,7 +11,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
-USER_AGENT = "ResumeBuilder-RemoteJobs/1.0 (public career feeds)"
+USER_AGENT = "Rolefit-RemoteJobs/1.0 (public career feeds)"
 
 
 def _ssl_context() -> ssl.SSLContext:

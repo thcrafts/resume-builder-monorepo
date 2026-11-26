@@ -15,10 +15,10 @@ const atsMatches = [
 
 export default defineManifest({
   manifest_version: 3,
-  name: 'Resume Builder Apply',
+  name: 'Rolefit Apply',
   version: '1.1.0',
   description:
-    'Fill ATS job applications from your Resume Builder profile and tailored resume. Stops before submit.',
+    'Fill ATS job applications from your Rolefit profile and tailored resume. Stops before submit.',
   commands: {
     'capture-job': {
       suggested_key: { default: 'Alt+Shift+1' },
@@ -34,7 +34,7 @@ export default defineManifest({
     },
   },
   action: {
-    default_title: 'Resume Builder Apply',
+    default_title: 'Rolefit Apply',
     default_popup: 'index.html',
   },
   background: {

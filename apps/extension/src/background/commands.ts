@@ -58,7 +58,7 @@ async function requireLogin(tabId: number): Promise<void> {
   if (token) return;
   await showTabOverlay(
     tabId,
-    'Resume Builder Apply',
+    'Rolefit Apply',
     'Open the extension popup and sign in first.',
   );
   throw new Error('Sign in from the extension popup first');
@@ -327,7 +327,7 @@ export async function runCommand(command: string): Promise<void> {
   }
   if (commandLock) {
     await overlayOnActive(
-      'Resume Builder Apply',
+      'Rolefit Apply',
       'Another hotkey is still running.',
     );
     return;
@@ -350,7 +350,7 @@ export async function runCommand(command: string): Promise<void> {
       status: 'failed',
       failureMessage: text,
     }).catch(() => undefined);
-    await overlayOnActive('Resume Builder Apply', text);
+    await overlayOnActive('Rolefit Apply', text);
     broadcastCapture(text, capture);
     throw error;
   } finally {

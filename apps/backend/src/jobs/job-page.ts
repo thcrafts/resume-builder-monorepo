@@ -5,7 +5,7 @@ const MAX_BYTES = 2 * 1024 * 1024;
 const TIMEOUT_MS = 10_000;
 const MAX_REDIRECTS = 3;
 const USER_AGENT =
-  'Mozilla/5.0 (compatible; ResumeBuilder/1.0; +job description preview)';
+  'Mozilla/5.0 (compatible; Rolefit/1.0; +job description preview)';
 
 /** True for loopback, private, link-local, CGNAT and other non-public addresses. */
 export function isPrivateAddress(ip: string): boolean {

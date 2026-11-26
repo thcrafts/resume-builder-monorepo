@@ -1,11 +1,6 @@
 import type { ResumeResponse } from "../../services/resumeService";
-
-export const getLocalDateString = (date = new Date()) => {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-};
+import { localDayString } from "../../services/jobService";
+import { dayLabel } from "@/lib/time";
 
 export type GenerateProgressStep = "title" | "jd-requirements" | "summary" | "skills" | "experience";
 
@@ -15,50 +10,153 @@ export type GenerateProgress = {
   total?: number;
 };
 
-export type StatusChipFilter = "completed" | "in_progress" | "failed";
-export type ChipFilter = StatusChipFilter | "manual" | `provider:${string}`;
+/** Tabs above the list. `rejected` = the job application was marked failed. */
+export type StatusTab = "all" | "completed" | "in_progress" | "failed" | "rejected" | "manual";
+export type ChipFilter = StatusTab | `provider:${string}`;
+
+export type SortKey = "newest" | "oldest" | "company" | "role" | "status";
+
+export const SORT_OPTIONS: Array<{ key: SortKey; label: string }> = [
+  { key: "newest", label: "Newest first" },
+  { key: "oldest", label: "Oldest first" },
+  { key: "company", label: "Company A–Z" },
+  { key: "role", label: "Role A–Z" },
+  { key: "status", label: "Status" },
+];
 
 export function normalizeResumeProvider(aiModel?: string, aiVersion?: string): string {
   if (!aiModel) {
-    if (aiVersion?.startsWith("anthropic/")) {
-      return "anthropic";
-    } else if (aiVersion?.startsWith("openai/")) {
-      return "openai";
-    }
+    if (aiVersion?.startsWith("anthropic/")) return "anthropic";
+    if (aiVersion?.startsWith("openai/")) return "openai";
     return "other";
   }
-  if (aiModel === "claude") {
-    return "anthropic";
-  }
-  if (aiModel === "openai") {
-    return "openai";
-  }
-
+  if (aiModel === "claude") return "anthropic";
+  if (aiModel === "openai") return "openai";
   return aiModel.split("/")[0] || aiModel;
 }
 
+export const isRejected = (resume: ResumeResponse) => !!resume.job?.failedAt;
+
 export const matchesChipFilter = (resume: ResumeResponse, filter: ChipFilter) => {
   switch (filter) {
+    case "all":
+      return true;
     case "completed":
-      return resume.status === "completed";
     case "in_progress":
-      return resume.status === "in_progress";
     case "failed":
-      return resume.status === "failed";
+      return resume.status === filter;
+    case "rejected":
+      return isRejected(resume);
     case "manual":
       return resume.generationSource === "manual";
-    default:
-      if (filter.startsWith("provider:")) {
-        const providerId = filter.slice("provider:".length);
-        return (
-          resume.generationSource !== "manual" &&
-          normalizeResumeProvider(resume.aiModel, resume.aiVersion) ===
-            providerId
-        );
-      }
-      return true;
+    default: {
+      const providerId = filter.slice("provider:".length);
+      return (
+        resume.generationSource !== "manual" &&
+        normalizeResumeProvider(resume.aiModel, resume.aiVersion) === providerId
+      );
+    }
   }
 };
+
+/** Local fallback when search is offline: every word in company or role. */
+export function matchesTextLocally(resume: ResumeResponse, q: string): boolean {
+  const hay = `${resume.companyName} ${resume.roleType}`.toLowerCase();
+  return q
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .every((word) => hay.includes(word));
+}
+
+const STATUS_ORDER: Record<string, number> = { in_progress: 0, failed: 1, completed: 2 };
+const time = (r: ResumeResponse) => (r.createdAt ? Date.parse(r.createdAt) : 0);
+const text = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: "base" });
+
+export function sortResumes(list: ResumeResponse[], key: SortKey): ResumeResponse[] {
+  const out = [...list];
+  switch (key) {
+    case "oldest":
+      return out.sort((a, b) => time(a) - time(b));
+    case "company":
+      return out.sort((a, b) => text(a.companyName, b.companyName) || time(b) - time(a));
+    case "role":
+      return out.sort((a, b) => text(a.roleType, b.roleType) || time(b) - time(a));
+    case "status":
+      return out.sort(
+        (a, b) =>
+          (STATUS_ORDER[a.status ?? "completed"] ?? 3) - (STATUS_ORDER[b.status ?? "completed"] ?? 3) ||
+          time(b) - time(a),
+      );
+    default:
+      return out.sort((a, b) => time(b) - time(a));
+  }
+}
+
+export type ListItem =
+  | { type: "day"; key: string; label: string; count: number }
+  | { type: "row"; key: string; resume: ResumeResponse };
+
+/** "Today", "Yesterday", or "Mon, Nov 24" for a resume's local day. */
+export function dayHeading(day: string, today = localDayString()): string {
+  if (day === today) return "Today";
+  const [y, m, d] = today.split("-").map(Number);
+  if (day === localDayString(new Date(y, m - 1, d - 1))) return "Yesterday";
+  return dayLabel(day);
+}
+
+/**
+ * Flatten into virtual-list items. Date sorts get a heading per day (with its
+ * count); other sorts are a plain list.
+ */
+export function toListItems(sorted: ResumeResponse[], key: SortKey): ListItem[] {
+  if (key !== "newest" && key !== "oldest") {
+    return sorted.map((resume) => ({ type: "row", key: resume._id, resume }));
+  }
+  const items: ListItem[] = [];
+  let current: { type: "day"; key: string; label: string; count: number } | null = null;
+  const today = localDayString();
+  for (const resume of sorted) {
+    const day = resume.createdAt ? localDayString(new Date(resume.createdAt)) : "unknown";
+    if (!current || current.key !== `day:${day}`) {
+      current = {
+        type: "day",
+        key: `day:${day}`,
+        label: day === "unknown" ? "Undated" : dayHeading(day, today),
+        count: 0,
+      };
+      items.push(current);
+    }
+    current.count += 1;
+    items.push({ type: "row", key: resume._id, resume });
+  }
+  return items;
+}
+
+/** "greenhouse.io" from a posting URL (job-board subdomains dropped). */
+export function postingHost(url: string): string | null {
+  try {
+    const host = new URL(url).hostname.replace(/^(www|jobs|boards|careers|apply|job-boards)\./, "");
+    return host || null;
+  } catch {
+    return null;
+  }
+}
+
+/** Initials for the company avatar ("Stripe" → "ST", "3Y Health" → "3H"). */
+export function initials(name: string): string {
+  // Split on anything that is not a letter/digit: "1-StopAsia" → 1, StopAsia.
+  const words = name.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  if (!words.length) return "?";
+  return (words.length === 1 ? words[0].slice(0, 2) : words[0][0] + words[1][0]).toUpperCase();
+}
+
+/** Stable hue (0–359) per company, so its avatar color never changes. */
+export function hueFor(name: string): number {
+  let h = 0;
+  for (const ch of name.toLowerCase()) h = (h * 31 + ch.charCodeAt(0)) % 360;
+  return h;
+}
 
 export function formatProgressLabel(progress?: GenerateProgress): string | null {
   if (!progress) return null;
@@ -73,3 +171,30 @@ export function formatProgressLabel(progress?: GenerateProgress): string | null 
   }
   return stepLabel;
 }
+
+/** Rough 0–1 progress through the generation steps, for the inline bar. */
+export function progressFraction(progress?: GenerateProgress): number {
+  if (!progress) return 0.05;
+  switch (progress.step) {
+    case "title":
+      return 0.08;
+    case "jd-requirements":
+      return 0.18;
+    case "summary":
+      return 0.3;
+    case "experience":
+      return progress.index && progress.total ? 0.3 + 0.55 * (progress.index / progress.total) : 0.45;
+    case "skills":
+      return 0.92;
+    default:
+      return 0.1;
+  }
+}
+
+/**
+ * Column template, shared with the list header. Container queries (on the
+ * list card) so columns follow the list width, not the window: the job
+ * sidebar takes a third of the screen.
+ */
+export const ROW_GRID =
+  "grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-x-3 @3xl:grid-cols-[28px_minmax(0,1fr)_164px_150px_auto] @6xl:grid-cols-[28px_minmax(0,1fr)_164px_150px_160px_80px_auto]";

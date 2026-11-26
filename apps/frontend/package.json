@@ -13,6 +13,7 @@
     "@hookform/resolvers": "^5.2.2",
     "@lobehub/icons": "^5.10.0",
     "@resume-builder/shared": "*",
+    "@tanstack/react-virtual": "3.14.26",
     "axios": "^1.13.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

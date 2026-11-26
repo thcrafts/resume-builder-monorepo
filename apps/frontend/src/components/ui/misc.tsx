@@ -83,13 +83,21 @@ export function Checkbox({
   className,
   checked,
   onCheckedChange,
+  indeterminate = false,
   id,
   ...props
 }: Omit<React.InputHTMLAttributes<HTMLInputElement>, "type" | "onChange"> & {
   onCheckedChange?: (checked: boolean) => void;
+  /** Partially selected (the "some rows selected" header state). */
+  indeterminate?: boolean;
 }) {
+  const ref = React.useRef<HTMLInputElement>(null);
+  React.useEffect(() => {
+    if (ref.current) ref.current.indeterminate = indeterminate;
+  }, [indeterminate]);
   return (
     <input
+      ref={ref}
       id={id}
       type="checkbox"
       checked={checked}

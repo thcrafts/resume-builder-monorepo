@@ -1,21 +1,20 @@
 import * as React from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
 import {
-  Trash2,
-  Plus,
-  Download,
-  Code,
-  FileText,
-  CircleCheck,
-  MailCheck,
-  MessageSquare,
-  Eye,
   Copy,
+  Eye,
+  FileStack,
   Pencil,
+  Plus,
   RefreshCw,
-  ExternalLink,
+  SearchX,
+  Sparkles,
+  Trash2,
+  Type,
   X as XIcon,
 } from "lucide-react";
 import { Link, useNavigate } from "react-router";
+import { toast } from "react-toastify";
 import {
   getResumes,
   getResume,
@@ -26,560 +25,347 @@ import {
   downloadCoverLetter,
   retryResume,
   regenerateResume,
+  searchResumeIds,
   type ResumeResponse,
-  type FilterResumeParams,
   type CoverLetterFormat,
 } from "../../services/resumeService";
-import { toast } from "react-toastify";
 import QuestionsDialog from "../../components/resumes/QuestionsDialog";
-import AiVersionBadge from "../../components/resumes/AiVersionBadge";
 import { useAiModels } from "../../components/common/AiModelsContext";
-import ModelProviderIcon from "../../components/common/ModelProviderIcon";
-import {
-  getProviderLabel,
-  getRepresentativeModelIdForProvider,
-  resolveModelSelectionInCatalog,
-} from "../../constants/aiModels";
+import { resolveModelSelectionInCatalog } from "../../constants/aiModels";
 import { saveDuplicateResumeDraft } from "../../constants/duplicateResumeDraft";
-import {
-  loadDownloadedResumePdfIds,
-  markResumePdfDownloaded,
-} from "../../constants/downloadedResumePdfs";
-import { ResumeFiltersBar } from "./ResumeFiltersBar";
+import { loadDownloadedResumePdfIds, markResumePdfDownloaded } from "../../constants/downloadedResumePdfs";
 import { getAxiosErrorStatus } from "../../utils/authSession";
 import { downloadPdfWithOverwrite } from "../../utils/downloadPdfWithOverwrite";
 import { useGenerationEvents } from "./useGenerationEvents";
 import {
-  formatProgressLabel,
-  getLocalDateString,
+  ROW_GRID,
+  isRejected,
   matchesChipFilter,
+  matchesTextLocally,
   normalizeResumeProvider,
+  sortResumes,
+  toListItems,
   type ChipFilter,
+  type SortKey,
 } from "./resumeListHelpers";
+import { ResumeRow, type RowActions } from "./ResumeRow";
+import { ResumeToolbar, type TabCounts } from "./ResumeToolbar";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Label } from "../../components/ui/label";
-import { Card, CardContent } from "../../components/ui/card";
 import { Dialog } from "../../components/ui/dialog";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "../../components/ui/table";
-import {
-  Badge,
-  Checkbox,
-  GeneratingSpinner,
-  Spinner,
-} from "../../components/ui/misc";
+import { Checkbox } from "../../components/ui/misc";
 import { cn } from "../../lib/utils";
-import { setJobFailed } from "../../services/jobService";
+import { readStored, writeStored } from "../../lib/storage";
+import { localDayString, setJobFailed } from "../../services/jobService";
 import { useJobBoard } from "../../components/jobs/JobBoardContext";
 
+const SORT_KEY = "resumes.sort";
+const ROW_HEIGHT = 69;
+const DAY_HEIGHT = 40;
+
+type MenuState = { kind: "cover" | "more"; resume: ResumeResponse; top: number; left: number } | null;
+
+function apiMessage(error: unknown, fallback: string): string {
+  const err = error as { response?: { data?: { message?: string | string[] } }; message?: string };
+  const raw = err.response?.data?.message ?? err.message;
+  return Array.isArray(raw) ? raw.join(", ") : raw || fallback;
+}
 
 const Resumes: React.FC = () => {
   const { catalog } = useAiModels();
-  const [resumes, setResumes] = React.useState<ResumeResponse[]>([]);
-  const [loading, setLoading] = React.useState(false);
-  const [selectedResumes, setSelectedResumes] = React.useState<Set<string>>(
-    new Set(),
-  );
-  const [deleteDialogOpen, setDeleteDialogOpen] = React.useState(false);
-  const [deleteResumeId, setDeleteResumeId] = React.useState<string | null>(
-    null,
-  );
-  const [bulkDeleteDialogOpen, setBulkDeleteDialogOpen] = React.useState(false);
-  const [deleting, setDeleting] = React.useState(false);
-  const [filters, setFilters] = React.useState<FilterResumeParams>(() => {
-    const today = getLocalDateString();
-    return {
-      companyName: "",
-      roleType: "",
-      startDate: today,
-      endDate: today,
-    };
-  });
-  const [chipFilter, setChipFilter] = React.useState<ChipFilter | null>(null);
-  const [generatingCoverLetterIds, setGeneratingCoverLetterIds] = React.useState<
-    Set<string>
-  >(new Set());
-  const [coverLetterMenu, setCoverLetterMenu] = React.useState<{
-    resume: ResumeResponse;
-    top: number;
-    left: number;
-  } | null>(null);
-  const coverLetterMenuRef = React.useRef<HTMLDivElement>(null);
-  const [downloadedResumeIds, setDownloadedResumeIds] = React.useState<
-    Set<string>
-  >(() => loadDownloadedResumePdfIds());
-  const [retryingResumeId, setRetryingResumeId] = React.useState<string | null>(
-    null,
-  );
-  const [editingResumeId, setEditingResumeId] = React.useState<string | null>(
-    null,
-  );
-  const [metadataResume, setMetadataResume] =
-    React.useState<ResumeResponse | null>(null);
-  const [metadataCompanyName, setMetadataCompanyName] = React.useState("");
-  const [metadataRoleType, setMetadataRoleType] = React.useState("");
-  const [savingMetadata, setSavingMetadata] = React.useState(false);
-  const [questionsResumeId, setQuestionsResumeId] = React.useState<
-    string | null
-  >(null);
-  const [jobDescriptionDialogOpen, setJobDescriptionDialogOpen] =
-    React.useState(false);
-  const [selectedJobDescription, setSelectedJobDescription] =
-    React.useState<string>("");
-
   const navigate = useNavigate();
+  const [resumes, setResumes] = React.useState<ResumeResponse[]>([]);
+  const [loaded, setLoaded] = React.useState(false);
+  const [selected, setSelected] = React.useState<Set<string>>(new Set());
+  const [filter, setFilter] = React.useState<ChipFilter>("all");
+  const [sort, setSort] = React.useState<SortKey>(() => readStored<SortKey>(SORT_KEY, "newest"));
+  React.useEffect(() => writeStored(SORT_KEY, sort), [sort]);
+
+  // ---- search ------------------------------------------------------------------
+  const [query, setQuery] = React.useState("");
+  /** Typesense ids for `query`; null = offline (local match); undefined = pending. */
+  const [matchIds, setMatchIds] = React.useState<{ q: string; ids: Set<string> | null } | null>(null);
+  const [searching, setSearching] = React.useState(false);
 
   React.useEffect(() => {
-    if (!coverLetterMenu) return;
-    const onPointerDown = (event: MouseEvent) => {
-      if (
-        coverLetterMenuRef.current &&
-        !coverLetterMenuRef.current.contains(event.target as Node)
-      ) {
-        setCoverLetterMenu(null);
-      }
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setCoverLetterMenu(null);
-    };
-    window.addEventListener("mousedown", onPointerDown);
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.removeEventListener("mousedown", onPointerDown);
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [coverLetterMenu]);
-
-  const loadAbortRef = React.useRef<AbortController | null>(null);
-  const loadResumes = React.useCallback(
-    async (
-      filterParams?: FilterResumeParams,
-      options?: { silent?: boolean },
-    ) => {
-      // A newer search supersedes an older one still in flight.
-      loadAbortRef.current?.abort();
-      const controller = new AbortController();
-      loadAbortRef.current = controller;
-      if (!options?.silent) {
-        setLoading(true);
-      }
-      try {
-        const activeFilters: FilterResumeParams = {};
-        if (filterParams?.companyName?.trim()) {
-          activeFilters.companyName = filterParams.companyName.trim();
-        }
-        if (filterParams?.roleType?.trim()) {
-          activeFilters.roleType = filterParams.roleType.trim();
-        }
-        if (filterParams?.startDate) {
-          activeFilters.startDate = filterParams.startDate;
-        }
-        if (filterParams?.endDate) {
-          activeFilters.endDate = filterParams.endDate;
-        }
-
-        const data = await getResumes(
-          Object.keys(activeFilters).length > 0 ? activeFilters : undefined,
-          controller.signal,
-        );
-        setResumes(data);
-      } catch (error: unknown) {
-        if ((error as { name?: string }).name === "CanceledError") return;
-        if (getAxiosErrorStatus(error) === 401) {
-          return;
-        }
-        if (!options?.silent) {
-          toast.error("Failed to load resumes");
-        }
-      } finally {
-        // Only the latest request clears the spinner.
-        if (!options?.silent && loadAbortRef.current === controller) {
-          setLoading(false);
-        }
-      }
-    },
-    [],
-  );
-
-  const filtersRef = React.useRef(filters);
-  const loadResumesRef = React.useRef(loadResumes);
-
-  React.useEffect(() => {
-    filtersRef.current = filters;
-  }, [filters]);
-
-  React.useEffect(() => {
-    loadResumesRef.current = loadResumes;
-  }, [loadResumes]);
-
-  React.useEffect(() => {
-    const hasInProgress = resumes.some(
-      (resume) => resume.status === "in_progress",
-    );
-    if (!hasInProgress) {
+    const q = query.trim();
+    if (!q) {
+      setMatchIds(null);
+      setSearching(false);
       return;
     }
+    const controller = new AbortController();
+    setSearching(true);
+    const timer = window.setTimeout(() => {
+      searchResumeIds(q, controller.signal)
+        .then((ids) => setMatchIds({ q, ids: ids ? new Set(ids) : null }))
+        .catch((error: { name?: string }) => {
+          if (error.name !== "CanceledError") setMatchIds({ q, ids: null });
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setSearching(false);
+        });
+    }, 120);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query]);
 
-    const intervalId = window.setInterval(() => {
-      void loadResumesRef.current(filtersRef.current, { silent: true });
-    }, 5000);
+  // ---- data --------------------------------------------------------------------
+  const loadAbortRef = React.useRef<AbortController | null>(null);
+  const loadResumes = React.useCallback(async (options?: { silent?: boolean }) => {
+    loadAbortRef.current?.abort();
+    const controller = new AbortController();
+    loadAbortRef.current = controller;
+    try {
+      setResumes(await getResumes(undefined, controller.signal));
+      setLoaded(true);
+    } catch (error: unknown) {
+      if ((error as { name?: string }).name === "CanceledError") return;
+      if (getAxiosErrorStatus(error) === 401) return;
+      if (!options?.silent) toast.error("Failed to load resumes");
+      setLoaded(true);
+    }
+  }, []);
+  const loadRef = React.useRef(loadResumes);
+  React.useEffect(() => {
+    loadRef.current = loadResumes;
+  }, [loadResumes]);
+  React.useEffect(() => {
+    void loadResumes();
+  }, [loadResumes]);
 
-    return () => window.clearInterval(intervalId);
-  }, [resumes]);
+  // Poll quietly while something is generating (socket events are the fast path).
+  const anyInProgress = resumes.some((r) => r.status === "in_progress");
+  React.useEffect(() => {
+    if (!anyInProgress) return;
+    const id = window.setInterval(() => void loadRef.current({ silent: true }), 5000);
+    return () => window.clearInterval(id);
+  }, [anyInProgress]);
 
   const { generateProgressById, clearProgress } = useGenerationEvents(
     setResumes,
-    React.useCallback(
-      () => void loadResumesRef.current(filtersRef.current, { silent: true }),
-      [],
-    ),
+    React.useCallback(() => void loadRef.current({ silent: true }), []),
   );
 
+  const { refreshKey: jobBoardKey, refresh: refreshJobBoard } = useJobBoard();
   React.useEffect(() => {
-    const today = getLocalDateString();
-    loadResumes({
-      companyName: "",
-      roleType: "",
-      startDate: today,
-      endDate: today,
-    });
-  }, [loadResumes]);
+    if (jobBoardKey > 0) void loadRef.current({ silent: true });
+  }, [jobBoardKey]);
 
-  const filterTimerRef = React.useRef<number | undefined>(undefined);
-  const handleFilterChange = (
-    field: keyof FilterResumeParams,
-    value: string,
-  ) => {
-    const updatedFilters = {
-      ...filters,
-      [field]: value,
-    };
-    setFilters(updatedFilters);
-    // Typing in Company / Role: wait for a pause; dates apply immediately.
-    window.clearTimeout(filterTimerRef.current);
-    const isText = field === "companyName" || field === "roleType";
-    filterTimerRef.current = window.setTimeout(
-      () => void loadResumes(updatedFilters),
-      isText ? 250 : 0,
-    );
-  };
-
-  const handleClearFilters = () => {
-    const emptyFilters: FilterResumeParams = {
-      companyName: "",
-      roleType: "",
-      startDate: "",
-      endDate: "",
-    };
-    setFilters(emptyFilters);
-    setChipFilter(null);
-    setSelectedResumes(new Set());
-    loadResumes(emptyFilters);
-  };
-
-  const handleChipFilterClick = (filter: ChipFilter) => {
-    setChipFilter((current) => (current === filter ? null : filter));
-    setSelectedResumes(new Set());
-  };
-
-  const resumeCounts = React.useMemo(() => {
-    const completed = resumes.filter((r) => r.status === "completed").length;
-    const inProgress = resumes.filter((r) => r.status === "in_progress").length;
-    const failed = resumes.filter((r) => r.status === "failed").length;
-    const manual = resumes.filter(
-      (r) => r.generationSource === "manual",
-    ).length;
-    const providerCounts = new Map<string, number>();
-
-    for (const resume of resumes) {
-      if (resume.generationSource === "manual") {
-        continue;
+  // ---- derived -----------------------------------------------------------------
+  const counts = React.useMemo<TabCounts>(() => {
+    const c: TabCounts = { all: resumes.length, completed: 0, in_progress: 0, failed: 0, rejected: 0, manual: 0, providers: new Map() };
+    for (const r of resumes) {
+      if (r.status === "completed") c.completed++;
+      else if (r.status === "in_progress") c.in_progress++;
+      else if (r.status === "failed") c.failed++;
+      if (isRejected(r)) c.rejected++;
+      if (r.generationSource === "manual") c.manual++;
+      else {
+        const p = normalizeResumeProvider(r.aiModel, r.aiVersion);
+        c.providers.set(p, (c.providers.get(p) ?? 0) + 1);
       }
-
-      const providerId = normalizeResumeProvider(
-        resume.aiModel,
-        resume.aiVersion,
-      );
-      providerCounts.set(
-        providerId,
-        (providerCounts.get(providerId) ?? 0) + 1,
-      );
     }
-
-    return {
-      total: resumes.length,
-      completed,
-      inProgress,
-      failed,
-      manual,
-      providerCounts,
-    };
+    return c;
   }, [resumes]);
 
-  const providerFilters = React.useMemo(() => {
-    const ordered: string[] = [];
-    const seen = new Set<string>();
-
-    for (const provider of catalog?.providers ?? []) {
-      if ((resumeCounts.providerCounts.get(provider.id) ?? 0) > 0) {
-        ordered.push(provider.id);
-        seen.add(provider.id);
-      }
-    }
-
-    for (const providerId of resumeCounts.providerCounts.keys()) {
-      if (!seen.has(providerId)) {
-        ordered.push(providerId);
-        seen.add(providerId);
-      }
-    }
-
+  const providers = React.useMemo(() => {
+    const ordered = (catalog?.providers ?? []).map((p) => p.id).filter((id) => counts.providers.has(id));
+    for (const id of counts.providers.keys()) if (!ordered.includes(id)) ordered.push(id);
     return ordered;
-  }, [catalog, resumeCounts.providerCounts]);
+  }, [catalog, counts.providers]);
 
-  const filteredResumes = React.useMemo(() => {
-    if (!chipFilter) {
-      return resumes;
+  const trimmed = query.trim();
+  const settled = matchIds && matchIds.q === trimmed;
+  const searchOffline = !!settled && matchIds.ids === null;
+
+  const visible = React.useMemo(() => {
+    let list = filter === "all" ? resumes : resumes.filter((r) => matchesChipFilter(r, filter));
+    if (trimmed) {
+      // Until Typesense answers (or when it is offline), match locally so
+      // typing never waits; Typesense then adds typo-tolerant hits.
+      list = settled && matchIds.ids ? list.filter((r) => matchIds.ids!.has(r._id)) : list.filter((r) => matchesTextLocally(r, trimmed));
     }
+    return sortResumes(list, sort);
+  }, [resumes, filter, trimmed, settled, matchIds, sort]);
 
-    return resumes.filter((resume) => matchesChipFilter(resume, chipFilter));
-  }, [resumes, chipFilter]);
+  const items = React.useMemo(() => toListItems(visible, sort), [visible, sort]);
+  const todayCount = React.useMemo(() => {
+    const today = localDayString();
+    return resumes.filter((r) => r.createdAt && localDayString(new Date(r.createdAt)) === today).length;
+  }, [resumes]);
 
-  const filterChipClass = (filter: ChipFilter, selectedExtra?: string) =>
-    cn(
-      "cursor-pointer transition-colors",
-      chipFilter === filter
-        ? selectedExtra ?? "ring-2 ring-primary ring-offset-1 ring-offset-background"
-        : "hover:bg-accent",
-    );
+  // Drop selections that are no longer visible.
+  React.useEffect(() => {
+    setSelected((prev) => {
+      if (!prev.size) return prev;
+      const ids = new Set(visible.map((r) => r._id));
+      const next = new Set([...prev].filter((id) => ids.has(id)));
+      return next.size === prev.size ? prev : next;
+    });
+  }, [visible]);
 
-  const handleDownloadResume = async (id: string) => {
+  // ---- virtual list ------------------------------------------------------------
+  const scrollRef = React.useRef<HTMLDivElement>(null);
+  const virtualizer = useVirtualizer({
+    count: items.length,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: (i) => (items[i]?.type === "day" ? DAY_HEIGHT : ROW_HEIGHT),
+    getItemKey: (i) => items[i]?.key ?? i,
+    overscan: 10,
+  });
+  React.useEffect(() => {
+    scrollRef.current?.scrollTo({ top: 0 });
+  }, [filter, sort, trimmed]);
+
+  // ---- per-row state -----------------------------------------------------------
+  const [downloaded, setDownloaded] = React.useState<Set<string>>(() => loadDownloadedResumePdfIds());
+  const [coverBusy, setCoverBusy] = React.useState<Set<string>>(new Set());
+  const [retryingId, setRetryingId] = React.useState<string | null>(null);
+  const [jobBusy, setJobBusy] = React.useState<Set<string>>(new Set());
+  const [menu, setMenu] = React.useState<MenuState>(null);
+  const menuRef = React.useRef<HTMLDivElement>(null);
+  const [metaResume, setMetaResume] = React.useState<ResumeResponse | null>(null);
+  const [metaCompany, setMetaCompany] = React.useState("");
+  const [metaRole, setMetaRole] = React.useState("");
+  const [savingMeta, setSavingMeta] = React.useState(false);
+  const [questionsId, setQuestionsId] = React.useState<string | null>(null);
+  const [jd, setJd] = React.useState<string | null>(null);
+  const [deleteId, setDeleteId] = React.useState<string | null>(null);
+  const [bulkDeleteOpen, setBulkDeleteOpen] = React.useState(false);
+  const [deleting, setDeleting] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!menu) return;
+    const close = (e: MouseEvent) => !menuRef.current?.contains(e.target as Node) && setMenu(null);
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setMenu(null);
+    const onScroll = () => setMenu(null);
+    window.addEventListener("mousedown", close);
+    window.addEventListener("keydown", esc);
+    const el = scrollRef.current;
+    el?.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("mousedown", close);
+      window.removeEventListener("keydown", esc);
+      el?.removeEventListener("scroll", onScroll);
+    };
+  }, [menu]);
+
+  const toggleIn = (set: React.Dispatch<React.SetStateAction<Set<string>>>, id: string, on: boolean) =>
+    set((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+
+  // ---- handlers ----------------------------------------------------------------
+  const handleDownload = async (resume: ResumeResponse) => {
     try {
-      const response = await downloadResume(id);
-      const pdfBlob = response.data;
-
-      const result = await downloadPdfWithOverwrite(pdfBlob, {
+      const response = await downloadResume(resume._id);
+      const result = await downloadPdfWithOverwrite(response.data, {
         contentDisposition: response.headers["content-disposition"],
         fallbackFilename: "resume.pdf",
       });
-
-      markResumePdfDownloaded(id);
-      setDownloadedResumeIds((prev) => {
-        const next = new Set(prev);
-        next.add(id);
-        return next;
-      });
-
-      if (result.mode === "overwrite") {
-        toast.success(
-          `Resume downloaded (replaced existing ${result.filename})`,
-        );
-      } else if (result.mode === "created") {
-        toast.success(
-          `Resume saved as ${result.filename}. Next download with this name will replace it automatically.`,
-        );
-      } else {
-        toast.success("Resume downloaded successfully!");
-      }
+      markResumePdfDownloaded(resume._id);
+      toggleIn(setDownloaded, resume._id, true);
+      toast.success(
+        result.mode === "overwrite"
+          ? `Resume downloaded (replaced ${result.filename})`
+          : result.mode === "created"
+            ? `Saved as ${result.filename}. Next download with this name replaces it.`
+            : "Resume downloaded",
+      );
     } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") {
-        toast.info("Download cancelled");
-        return;
-      }
+      if (error instanceof DOMException && error.name === "AbortError") return void toast.info("Download cancelled");
       toast.error("Failed to download resume");
     }
   };
 
-  const triggerBlobDownload = (
-    blob: Blob,
-    headers: Record<string, string>,
-    fallbackFilename: string,
-  ) => {
-    const contentDisposition = headers["content-disposition"];
-    let filename = fallbackFilename;
-    if (contentDisposition) {
-      const filenameMatch = contentDisposition.match(
-        /filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/,
-      );
-      if (filenameMatch?.[1]) {
-        filename = filenameMatch[1].replace(/['"]/g, "");
-      }
-    }
-
+  const saveBlob = (blob: Blob, headers: Record<string, string>, fallback: string) => {
+    const match = headers["content-disposition"]?.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/);
     const url = window.URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = filename;
+    link.download = match?.[1]?.replace(/['"]/g, "") || fallback;
     document.body.appendChild(link);
     link.click();
-    document.body.removeChild(link);
+    link.remove();
     window.URL.revokeObjectURL(url);
-    return filename;
   };
 
-  const handleDownloadCoverLetter = async (
-    resume: ResumeResponse,
-    format: CoverLetterFormat,
-  ) => {
-    setCoverLetterMenu(null);
-    setGeneratingCoverLetterIds((prev) => {
-      const next = new Set(prev);
-      next.add(resume._id);
-      return next;
-    });
+  const handleCoverLetter = async (resume: ResumeResponse, format: CoverLetterFormat) => {
+    setMenu(null);
+    toggleIn(setCoverBusy, resume._id, true);
+    const had = !!(resume.hasCoverLetter || resume.coverLetter?.trim());
     try {
       const response = await downloadCoverLetter(resume._id, format);
-
       if (format === "pdf") {
         const result = await downloadPdfWithOverwrite(response.data, {
           contentDisposition: response.headers["content-disposition"],
           fallbackFilename: "Cover_Letter.pdf",
         });
-        if (result.mode === "overwrite") {
-          toast.success(
-            `Cover letter downloaded (replaced existing ${result.filename})`,
-          );
-        } else if (result.mode === "created") {
-          toast.success(
-            `Cover letter saved as ${result.filename}. Next download with this name will replace it automatically.`,
-          );
-        } else {
-          toast.success(
-            resume.hasCoverLetter || resume.coverLetter?.trim()
-              ? "Cover letter downloaded as PDF"
-              : "Cover letter generated and downloaded as PDF",
-          );
-        }
-      } else {
-        triggerBlobDownload(
-          response.data,
-          response.headers,
-          "Cover_Letter.txt",
-        );
         toast.success(
-          resume.hasCoverLetter || resume.coverLetter?.trim()
-            ? "Cover letter downloaded as TXT"
-            : "Cover letter generated and downloaded as TXT",
+          result.mode === "overwrite"
+            ? `Cover letter downloaded (replaced ${result.filename})`
+            : had
+              ? "Cover letter downloaded"
+              : "Cover letter written and downloaded",
         );
+      } else {
+        saveBlob(response.data, response.headers, "Cover_Letter.txt");
+        toast.success(had ? "Cover letter downloaded as TXT" : "Cover letter written and downloaded as TXT");
       }
-
-      setResumes((prev) =>
-        prev.map((r) =>
-          r._id === resume._id
-            ? { ...r, hasCoverLetter: true }
-            : r,
-        ),
-      );
+      setResumes((prev) => prev.map((r) => (r._id === resume._id ? { ...r, hasCoverLetter: true } : r)));
     } catch (error: unknown) {
-      if (error instanceof DOMException && error.name === "AbortError") {
-        toast.info("Download cancelled");
-        return;
-      }
-      const err = error as {
-        response?: { data?: Blob };
-        message?: string;
-      };
+      if (error instanceof DOMException && error.name === "AbortError") return void toast.info("Download cancelled");
       let message = "Failed to download cover letter";
-
-      if (err.response?.data instanceof Blob) {
+      const data = (error as { response?: { data?: Blob } }).response?.data;
+      if (data instanceof Blob) {
         try {
-          const text = await err.response.data.text();
-          const parsed = JSON.parse(text) as { message?: string | string[] };
-          if (parsed.message) {
-            message = Array.isArray(parsed.message)
-              ? parsed.message.join(", ")
-              : parsed.message;
-          }
+          const parsed = JSON.parse(await data.text()) as { message?: string | string[] };
+          if (parsed.message) message = Array.isArray(parsed.message) ? parsed.message.join(", ") : parsed.message;
         } catch {
-          // use default message
+          // keep the default
         }
-      } else if (err.message) {
-        message = err.message;
-      }
-
+      } else message = apiMessage(error, message);
       toast.error(message);
     } finally {
-      setGeneratingCoverLetterIds((prev) => {
-        const next = new Set(prev);
-        next.delete(resume._id);
-        return next;
-      });
+      toggleIn(setCoverBusy, resume._id, false);
     }
   };
 
-  const handleRestartResumeGeneration = async (
-    resume: ResumeResponse,
-    mode: "retry" | "regenerate",
-  ) => {
-    setRetryingResumeId(resume._id);
+  const handleRestart = async (resume: ResumeResponse, mode: "retry" | "regenerate") => {
+    setMenu(null);
+    setRetryingId(resume._id);
     try {
-      if (mode === "regenerate") {
-        await regenerateResume(resume._id);
-      } else {
-        await retryResume(resume._id);
-      }
+      await (mode === "regenerate" ? regenerateResume(resume._id) : retryResume(resume._id));
       clearProgress(resume._id);
       setResumes((prev) =>
         prev.map((r) =>
           r._id === resume._id
-            ? {
-                ...r,
-                status: "in_progress",
-                failureMessage: undefined,
-                hasCoverLetter: mode === "regenerate" ? false : r.hasCoverLetter,
-              }
+            ? { ...r, status: "in_progress", failureMessage: undefined, hasCoverLetter: mode === "regenerate" ? false : r.hasCoverLetter }
             : r,
         ),
       );
-      toast.success(
-        mode === "regenerate"
-          ? "Resume regeneration started"
-          : "Resume generation restarted",
-      );
-    } catch (error: unknown) {
-      const err = error as {
-        response?: { data?: { message?: string | string[] } };
-        message?: string;
-      };
-      const rawMessage = err.response?.data?.message ?? err.message;
-      const message = Array.isArray(rawMessage)
-        ? rawMessage.join(", ")
-        : rawMessage ||
-          (mode === "regenerate"
-            ? "Failed to regenerate resume"
-            : "Failed to retry resume generation");
-      toast.error(message);
+      toast.success(mode === "regenerate" ? "Regenerating the resume" : "Generation restarted");
+    } catch (error) {
+      toast.error(apiMessage(error, mode === "regenerate" ? "Failed to regenerate" : "Failed to retry"));
     } finally {
-      setRetryingResumeId(null);
+      setRetryingId(null);
     }
   };
 
-  const { refreshKey: jobBoardKey, refresh: refreshJobBoard } = useJobBoard();
-  const [jobBusyIds, setJobBusyIds] = React.useState<Set<string>>(new Set());
-
-  // Applied/failed changed in the job board sidebar: refresh rows quietly.
-  React.useEffect(() => {
-    if (jobBoardKey > 0) void loadResumesRef.current(filtersRef.current, { silent: true });
-  }, [jobBoardKey]);
-
-  const handleToggleJobFailed = async (resume: ResumeResponse) => {
+  const handleToggleRejected = async (resume: ResumeResponse) => {
     const job = resume.job;
     if (!job) return;
     const failed = !job.failedAt;
     const patch = (failedAt: string | null) =>
-      setResumes((prev) =>
-        prev.map((r) =>
-          r.job?.id === job.id && r.job ? { ...r, job: { ...r.job, failedAt } } : r,
-        ),
-      );
-    setJobBusyIds((s) => new Set(s).add(job.id));
+      setResumes((prev) => prev.map((r) => (r.job?.id === job.id && r.job ? { ...r, job: { ...r.job, failedAt } } : r)));
+    toggleIn(setJobBusy, job.id, true);
     patch(failed ? new Date().toISOString() : null);
     try {
       const application = await setJobFailed(job.id, failed);
@@ -587,149 +373,77 @@ const Resumes: React.FC = () => {
       refreshJobBoard();
     } catch {
       patch(job.failedAt);
-      toast.error("Could not update the job's failed state");
+      toast.error("Could not update the application");
     } finally {
-      setJobBusyIds((s) => {
-        const next = new Set(s);
-        next.delete(job.id);
-        return next;
-      });
+      toggleIn(setJobBusy, job.id, false);
     }
   };
 
-  const handleOpenMetadataEdit = (resume: ResumeResponse) => {
-    setMetadataResume(resume);
-    setMetadataCompanyName(resume.companyName);
-    setMetadataRoleType(resume.roleType);
+  const openMeta = (resume: ResumeResponse) => {
+    setMenu(null);
+    setMetaResume(resume);
+    setMetaCompany(resume.companyName);
+    setMetaRole(resume.roleType);
   };
 
-  const handleCloseMetadataEdit = () => {
-    if (savingMetadata) return;
-    setMetadataResume(null);
-    setMetadataCompanyName("");
-    setMetadataRoleType("");
-  };
-
-  const handleSaveMetadata = async () => {
-    if (!metadataResume) return;
-
-    const companyName = metadataCompanyName.trim();
-    const roleType = metadataRoleType.trim();
-    if (!companyName || !roleType) {
-      toast.warning("Company name and role are required");
-      return;
-    }
-
-    setSavingMetadata(true);
+  const saveMeta = async () => {
+    if (!metaResume) return;
+    const companyName = metaCompany.trim();
+    const roleType = metaRole.trim();
+    if (!companyName || !roleType) return void toast.warning("Company name and role are required");
+    setSavingMeta(true);
     try {
-      const updated = await updateResume(metadataResume._id, {
-        companyName,
-        roleType,
-      });
+      const updated = await updateResume(metaResume._id, { companyName, roleType });
       setResumes((prev) =>
-        prev.map((resume) =>
-          String(resume._id) === String(updated._id)
-            ? {
-                ...resume,
-                companyName: updated.companyName,
-                roleType: updated.roleType,
-              }
-            : resume,
-        ),
+        prev.map((r) => (r._id === String(updated._id) ? { ...r, companyName: updated.companyName, roleType: updated.roleType } : r)),
       );
       toast.success("Company and role updated");
-      setMetadataResume(null);
-      setMetadataCompanyName("");
-      setMetadataRoleType("");
-    } catch (error: unknown) {
-      const err = error as {
-        response?: { data?: { message?: string | string[] } };
-        message?: string;
-      };
-      const rawMessage = err.response?.data?.message ?? err.message;
-      const message = Array.isArray(rawMessage)
-        ? rawMessage.join(", ")
-        : rawMessage || "Failed to update resume";
-      toast.error(message);
+      setMetaResume(null);
+    } catch (error) {
+      toast.error(apiMessage(error, "Failed to update resume"));
     } finally {
-      setSavingMetadata(false);
+      setSavingMeta(false);
     }
   };
 
-  const handleEditResume = async (resume: ResumeResponse) => {
-    if (resume.status !== "completed") {
-      toast.warning("Only completed resumes can be edited");
-      return;
-    }
-
-    setEditingResumeId(resume._id);
+  const editAsJson = async (resume: ResumeResponse) => {
+    setMenu(null);
+    if (resume.status !== "completed") return void toast.warning("Only completed resumes can be edited");
     try {
       const full = resume.resumeJson ? resume : await getResume(resume._id);
-      const resumeJson = full.resumeJson;
-
-      if (!resumeJson || typeof resumeJson !== "object") {
-        toast.error("Resume JSON is not available");
-        return;
-      }
-
-      const normalized = resolveModelSelectionInCatalog(
-        resume.aiModel,
-        resume.aiVersion,
-        catalog,
-      );
-
+      if (!full.resumeJson || typeof full.resumeJson !== "object") return void toast.error("Resume JSON is not available");
+      const model = resolveModelSelectionInCatalog(resume.aiModel, resume.aiVersion, catalog);
       saveDuplicateResumeDraft({
         companyName: resume.companyName,
         roleType: resume.roleType,
         jobDescription: full.jobDescription,
-        aiModel: normalized.aiModel,
-        aiVersion: normalized.aiVersion,
-        jsonContent: JSON.stringify(resumeJson, null, 2),
+        aiModel: model.aiModel,
+        aiVersion: model.aiVersion,
+        jsonContent: JSON.stringify(full.resumeJson, null, 2),
       });
-
       navigate("/resumes/new?fromJson=1");
     } catch {
       toast.error("Failed to load resume for editing");
-    } finally {
-      setEditingResumeId(null);
     }
   };
 
-  const handleSelectResume = (id: string) => {
-    setSelectedResumes((prev) => {
-      const newSet = new Set(prev);
-      if (newSet.has(id)) {
-        newSet.delete(id);
-      } else {
-        newSet.add(id);
-      }
-      return newSet;
-    });
-  };
-
-  const handleSelectAll = () => {
-    if (selectedResumes.size === filteredResumes.length) {
-      setSelectedResumes(new Set());
-    } else {
-      setSelectedResumes(new Set(filteredResumes.map((r) => r._id)));
+  const viewJd = async (resume: ResumeResponse) => {
+    setMenu(null);
+    try {
+      setJd((resume.jobDescription ?? (await getResume(resume._id)).jobDescription) || "");
+    } catch {
+      toast.error("Could not load the job description");
     }
   };
 
-  const handleDeleteClick = (id: string) => {
-    setDeleteResumeId(id);
-    setDeleteDialogOpen(true);
-  };
-
-  const handleDeleteConfirm = async () => {
-    if (!deleteResumeId) return;
-
+  const confirmDelete = async () => {
+    if (!deleteId) return;
     setDeleting(true);
     try {
-      await deleteResume(deleteResumeId);
-      toast.success("Resume deleted successfully!");
-      await loadResumes(filters);
-      setDeleteDialogOpen(false);
-      setDeleteResumeId(null);
+      await deleteResume(deleteId);
+      setResumes((prev) => prev.filter((r) => r._id !== deleteId));
+      toast.success("Resume deleted");
+      setDeleteId(null);
     } catch {
       toast.error("Failed to delete resume");
     } finally {
@@ -737,32 +451,14 @@ const Resumes: React.FC = () => {
     }
   };
 
-  const handleBulkDeleteClick = () => {
-    if (selectedResumes.size === 0) {
-      toast.warning("Please select at least one resume to delete");
-      return;
-    }
-    setBulkDeleteDialogOpen(true);
-  };
-
-  const handleBulkDeleteConfirm = async () => {
-    if (selectedResumes.size === 0) return;
-
+  const confirmBulkDelete = async () => {
     setDeleting(true);
     try {
-      const result = await bulkDeleteResumes({
-        ids: Array.from(selectedResumes),
-      });
-      toast.success(
-        `Successfully deleted ${result.deleted} resume(s)${
-          result.failed.length > 0
-            ? `. ${result.failed.length} failed to delete.`
-            : ""
-        }`,
-      );
-      setSelectedResumes(new Set());
-      await loadResumes(filters);
-      setBulkDeleteDialogOpen(false);
+      const result = await bulkDeleteResumes({ ids: [...selected] });
+      toast.success(`Deleted ${result.deleted} resume(s)${result.failed.length ? `, ${result.failed.length} failed` : ""}`);
+      setSelected(new Set());
+      setBulkDeleteOpen(false);
+      await loadResumes();
     } catch {
       toast.error("Failed to delete resumes");
     } finally {
@@ -770,710 +466,421 @@ const Resumes: React.FC = () => {
     }
   };
 
-  const handleCopyToClipboard = async (text: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      toast.success("Job description copied to clipboard!");
-    } catch {
-      toast.error("Failed to copy to clipboard");
-    }
+  const anchorMenu = (kind: "cover" | "more", resume: ResumeResponse, anchor: HTMLElement) => {
+    const rect = anchor.getBoundingClientRect();
+    const width = kind === "more" ? 216 : 176;
+    const height = kind === "more" ? 236 : 92;
+    const below = rect.bottom + 6 + height < window.innerHeight;
+    setMenu((m) =>
+      m?.resume._id === resume._id && m.kind === kind
+        ? null
+        : {
+            kind,
+            resume,
+            top: below ? rect.bottom + 6 : rect.top - 6 - height,
+            left: Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8)),
+          },
+    );
   };
 
-  const handleViewJobDescription = async (resume: ResumeResponse) => {
-    try {
-      const text = resume.jobDescription ?? (await getResume(resume._id)).jobDescription;
-      setSelectedJobDescription(text ?? "");
-      setJobDescriptionDialogOpen(true);
-    } catch {
-      toast.error("Could not load the job description");
-    }
-  };
+  // Rows are memoized: hand them stable callbacks that always see fresh state.
+  const latest = React.useRef({ handleDownload, openMeta, handleRestart, handleToggleRejected, anchorMenu });
+  const selectedRef = React.useRef(selected);
+  React.useLayoutEffect(() => {
+    latest.current = { handleDownload, openMeta, handleRestart, handleToggleRejected, anchorMenu };
+    selectedRef.current = selected;
+  });
+  const actions = React.useMemo<RowActions>(
+    () => ({
+      select: (id) => toggleIn(setSelected, id, !selectedRef.current.has(id)),
+      editMeta: (r) => latest.current.openMeta(r),
+      download: (r) => void latest.current.handleDownload(r),
+      openCoverMenu: (r, el) => latest.current.anchorMenu("cover", r, el),
+      answerQuestions: (r) => setQuestionsId(r._id),
+      openMoreMenu: (r, el) => latest.current.anchorMenu("more", r, el),
+      retry: (r) => void latest.current.handleRestart(r, "retry"),
+      toggleRejected: (r) => void latest.current.handleToggleRejected(r),
+    }),
+    [],
+  );
 
-  const allFilteredSelected =
-    filteredResumes.length > 0 &&
-    selectedResumes.size === filteredResumes.length;
-  const someFilteredSelected =
-    selectedResumes.size > 0 &&
-    selectedResumes.size < filteredResumes.length;
+  const allSelected = visible.length > 0 && selected.size === visible.length;
+  const someSelected = selected.size > 0 && !allSelected;
+  const toggleAll = () => setSelected(allSelected ? new Set() : new Set(visible.map((r) => r._id)));
 
+  const menuItem =
+    "flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-sm transition-colors hover:bg-accent disabled:pointer-events-none disabled:opacity-40";
+
+  // ---- render ------------------------------------------------------------------
   return (
-    <div className="mx-auto max-w-[1400px]">
-      <div className="mb-4 flex items-center justify-between gap-4">
-        <h1 className="text-3xl font-bold">Resumes</h1>
-        <div className="flex items-center gap-3">
-          {resumes.length > 0 && selectedResumes.size > 0 && (
-            <Button
-              type="button"
-              variant="outline"
-              className="border-destructive text-destructive hover:bg-destructive/10"
-              onClick={handleBulkDeleteClick}
-            >
-              <Trash2 className="h-4 w-4" />
-              Delete Selected ({selectedResumes.size})
-            </Button>
-          )}
+    <div className="mx-auto flex h-full max-w-[1400px] flex-col gap-4">
+      {/* Hero header */}
+      <div className="relative overflow-hidden rounded-2xl border border-border bg-card px-5 py-4 shadow-sm">
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -right-16 -top-24 h-56 w-56 rounded-full bg-primary/25 blur-3xl"
+        />
+        <div aria-hidden className="pointer-events-none absolute -bottom-28 right-40 h-48 w-48 rounded-full bg-sky-500/15 blur-3xl" />
+        <div className="relative flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/15 text-primary">
+              <FileStack className="h-5 w-5" />
+            </span>
+            <div>
+              <h1 className="text-2xl font-bold tracking-tight">Resumes</h1>
+              <p className="text-sm text-muted-foreground">
+                {loaded ? (
+                  <>
+                    <span className="font-semibold text-foreground tabular-nums">{counts.all.toLocaleString()}</span> built
+                    {" · "}
+                    <span className="font-semibold text-foreground tabular-nums">{todayCount}</span> today
+                    {counts.in_progress ? (
+                      <>
+                        {" · "}
+                        <span className="font-semibold text-primary tabular-nums">{counts.in_progress}</span> generating
+                      </>
+                    ) : null}
+                  </>
+                ) : (
+                  "Loading…"
+                )}
+              </p>
+            </div>
+          </div>
           <Link to="/resumes/new">
-            <Button type="button">
-              <Plus className="h-4 w-4" />
-              Generate
+            <Button type="button" className="shadow-md shadow-primary/25">
+              <Sparkles className="h-4 w-4" />
+              Generate resume
             </Button>
           </Link>
         </div>
       </div>
 
-      <ResumeFiltersBar
-        filters={filters}
-        onFilterChange={handleFilterChange}
-        onClearFilters={handleClearFilters}
+      <ResumeToolbar
+        query={query}
+        onQueryChange={setQuery}
+        searching={searching}
+        searchOffline={searchOffline}
+        filter={filter}
+        onFilterChange={setFilter}
+        counts={counts}
+        providers={providers}
+        sort={sort}
+        onSortChange={setSort}
       />
 
-      <div className="mb-4 space-y-2">
-        <p className="text-sm text-muted-foreground">
-          {loading
-            ? "Loading resumes..."
-            : chipFilter
-              ? `${filteredResumes.length} of ${resumeCounts.total} resume${resumeCounts.total !== 1 ? "s" : ""}`
-              : `${resumeCounts.total} resume${resumeCounts.total !== 1 ? "s" : ""}`}
-        </p>
-        {!loading && resumeCounts.total > 0 && (
-          <div className="flex flex-wrap items-center gap-2">
-            <button
+      {/* List */}
+      <div className="@container flex min-h-[320px] flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card shadow-sm">
+        <div
+          className={cn(
+            ROW_GRID,
+            "border-b border-border bg-muted/40 px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground",
+          )}
+        >
+          <Checkbox
+            checked={allSelected}
+            indeterminate={someSelected}
+            onCheckedChange={toggleAll}
+            aria-label="Select all visible resumes"
+            disabled={!visible.length}
+          />
+          <span>
+            {trimmed || filter !== "all" ? `${visible.length.toLocaleString()} of ${counts.all.toLocaleString()}` : "Company & role"}
+          </span>
+          <span className="hidden @3xl:block">Application</span>
+          <span className="hidden @3xl:block">Status</span>
+          <span className="hidden @6xl:block">Model</span>
+          <span className="hidden @6xl:block">Created</span>
+          <span className="pr-1 text-right">Actions</span>
+        </div>
+
+        {!loaded ? (
+          <div className="space-y-px p-3" aria-label="Loading resumes">
+            {Array.from({ length: 7 }, (_, i) => (
+              <div key={i} className="flex h-[60px] items-center gap-3 px-1">
+                <div className="h-9 w-9 animate-pulse rounded-lg bg-muted" />
+                <div className="flex-1 space-y-2">
+                  <div className="h-3 w-40 animate-pulse rounded bg-muted" />
+                  <div className="h-2.5 w-64 animate-pulse rounded bg-muted/70" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : counts.all === 0 ? (
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 p-10 text-center">
+            <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/15 text-primary">
+              <Sparkles className="h-6 w-6" />
+            </span>
+            <div>
+              <div className="font-semibold">No resumes yet</div>
+              <p className="text-sm text-muted-foreground">Pick a job from the board on the left, or start one by hand.</p>
+            </div>
+            <Link to="/resumes/new">
+              <Button type="button">
+                <Plus className="h-4 w-4" /> Generate your first resume
+              </Button>
+            </Link>
+          </div>
+        ) : visible.length === 0 ? (
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 p-10 text-center">
+            <SearchX className="h-8 w-8 text-muted-foreground" />
+            <div>
+              <div className="font-semibold">Nothing matches</div>
+              <p className="text-sm text-muted-foreground">
+                {trimmed ? `No company or role matches “${trimmed}”` : "No resumes in this view"}
+                {filter !== "all" ? " with the current filter." : "."}
+              </p>
+            </div>
+            <Button
               type="button"
-              onClick={() => handleChipFilterClick("completed")}
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setQuery("");
+                setFilter("all");
+              }}
             >
-              <Badge
-                variant="success"
-                className={filterChipClass("completed")}
-              >
-                {resumeCounts.completed} completed
-              </Badge>
-            </button>
-            {resumeCounts.inProgress > 0 && (
-              <button
-                type="button"
-                onClick={() => handleChipFilterClick("in_progress")}
-              >
-                <Badge
-                  variant="default"
-                  className={filterChipClass("in_progress")}
-                >
-                  {resumeCounts.inProgress} in progress
-                </Badge>
-              </button>
-            )}
-            {resumeCounts.failed > 0 && (
-              <button
-                type="button"
-                onClick={() => handleChipFilterClick("failed")}
-              >
-                <Badge
-                  variant="secondary"
-                  className={cn(
-                    filterChipClass("failed"),
-                    "border-destructive/40 bg-destructive/10 text-destructive",
-                  )}
-                >
-                  {resumeCounts.failed} failed
-                </Badge>
-              </button>
-            )}
-            {providerFilters.map((providerId) => {
-              const filter = `provider:${providerId}` as const;
-              const selected = chipFilter === filter;
-              return (
-                <button
-                  key={providerId}
-                  type="button"
-                  title={getProviderLabel(catalog, providerId)}
-                  onClick={() => handleChipFilterClick(filter)}
-                >
-                  <Badge
-                    variant={selected ? "default" : "outline"}
-                    className={cn(
-                      "gap-1.5",
-                      filterChipClass(
-                        filter,
-                        "border-transparent bg-primary text-primary-foreground shadow-md",
-                      ),
-                    )}
+              <XIcon className="h-4 w-4" /> Clear search and filters
+            </Button>
+          </div>
+        ) : (
+          <div ref={scrollRef} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain" role="list" aria-label="Resumes">
+            <div style={{ height: virtualizer.getTotalSize() }} className="relative w-full">
+              {virtualizer.getVirtualItems().map((v) => {
+                const item = items[v.index];
+                return (
+                  <div
+                    key={v.key}
+                    data-index={v.index}
+                    ref={virtualizer.measureElement}
+                    className="absolute left-0 top-0 w-full"
+                    style={{ transform: `translateY(${v.start}px)` }}
+                    role="listitem"
                   >
-                    <ModelProviderIcon
-                      modelId={getRepresentativeModelIdForProvider(
-                        catalog,
-                        providerId,
-                      )}
-                    />
-                    {resumeCounts.providerCounts.get(providerId) ?? 0}
-                  </Badge>
-                </button>
-              );
-            })}
-            <button
-              type="button"
-              onClick={() => handleChipFilterClick("manual")}
-            >
-              <Badge
-                variant={chipFilter === "manual" ? "secondary" : "outline"}
-                className={cn(
-                  "gap-1.5",
-                  filterChipClass(
-                    "manual",
-                    "border-transparent bg-secondary text-secondary-foreground shadow-md",
-                  ),
-                )}
-              >
-                <Code className="h-3.5 w-3.5" />
-                {resumeCounts.manual}
-              </Badge>
-            </button>
+                    {item.type === "day" ? (
+                      <div className="flex h-10 items-end gap-2 border-b border-border/70 bg-gradient-to-b from-transparent to-muted/40 px-4 pb-1.5">
+                        <span className="text-xs font-bold uppercase tracking-wider">{item.label}</span>
+                        <span className="rounded-full bg-primary/15 px-1.5 text-[10px] font-semibold tabular-nums text-foreground">
+                          {item.count}
+                        </span>
+                      </div>
+                    ) : (
+                      <ResumeRow
+                        resume={item.resume}
+                        progress={generateProgressById[item.resume._id]}
+                        selected={selected.has(item.resume._id)}
+                        downloaded={downloaded.has(item.resume._id)}
+                        coverBusy={coverBusy.has(item.resume._id)}
+                        retrying={retryingId === item.resume._id}
+                        jobBusy={!!item.resume.job && jobBusy.has(item.resume.job.id)}
+                        actions={actions}
+                      />
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </div>
         )}
       </div>
 
-      {loading ? (
-        <p className="text-sm text-muted-foreground">Loading...</p>
-      ) : resumes.length === 0 ? (
-        <Card>
-          <CardContent className="space-y-4 p-8 text-center">
-            <p className="text-muted-foreground">
-              No resumes found. Create your first resume!
-            </p>
-            <div className="flex justify-center">
-              <Link to="/resumes/new">
-                <Button type="button">
-                  <Plus className="h-4 w-4" />
-                  Generate
-                </Button>
-              </Link>
-            </div>
-          </CardContent>
-        </Card>
-      ) : filteredResumes.length === 0 ? (
-        <Card>
-          <CardContent className="space-y-4 p-8 text-center">
-            <p className="text-muted-foreground">
-              No resumes match the selected filter.
-            </p>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setChipFilter(null)}
-            >
-              Clear Filter
+      {/* Floating bulk bar */}
+      {selected.size > 0 ? (
+        <div className="pointer-events-none fixed inset-x-0 bottom-6 z-40 flex justify-center px-4">
+          <div className="pointer-events-auto flex items-center gap-3 rounded-full border border-border bg-popover/95 py-1.5 pl-4 pr-1.5 shadow-2xl backdrop-blur">
+            <span className="text-sm font-semibold tabular-nums">{selected.size} selected</span>
+            {!allSelected ? (
+              <button type="button" onClick={toggleAll} className="text-xs font-medium text-primary hover:underline">
+                Select all {visible.length.toLocaleString()}
+              </button>
+            ) : null}
+            <Button type="button" size="sm" variant="destructive" className="rounded-full" onClick={() => setBulkDeleteOpen(true)}>
+              <Trash2 className="h-3.5 w-3.5" /> Delete
             </Button>
-          </CardContent>
-        </Card>
-      ) : (
-        <Card>
-          <Table aria-label="resumes table">
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-12">
-                  <input
-                    type="checkbox"
-                    className="h-4 w-4 rounded border-input text-primary focus:ring-ring"
-                    checked={allFilteredSelected}
-                    ref={(el) => {
-                      if (el) el.indeterminate = someFilteredSelected;
-                    }}
-                    onChange={handleSelectAll}
-                    aria-label="Select all"
-                  />
-                </TableHead>
-                <TableHead className="text-center">Company Name</TableHead>
-                <TableHead className="text-center">Role Type</TableHead>
-                <TableHead className="text-center">Job Description</TableHead>
-                <TableHead className="text-center">AI Version</TableHead>
-                <TableHead className="text-center">Status</TableHead>
-                <TableHead className="text-center">Date</TableHead>
-                <TableHead className="text-center" colSpan={6}>
-                  Actions
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {filteredResumes.map((resume) => {
-                const progressLabel = formatProgressLabel(
-                  generateProgressById[resume._id],
-                );
-                const jobFailed = !!resume.job?.failedAt;
-                return (
-                  <TableRow
-                    key={resume._id}
-                    className={cn(jobFailed && "bg-rose-500/[0.06] hover:bg-rose-500/10")}
-                  >
-                    <TableCell>
-                      <Checkbox
-                        checked={selectedResumes.has(resume._id)}
-                        onCheckedChange={() => handleSelectResume(resume._id)}
-                        aria-label={`Select ${resume.companyName}`}
-                      />
-                    </TableCell>
-                    <TableCell className="text-center">
-                      <button
-                        type="button"
-                        className="rounded px-1 py-0.5 hover:bg-accent hover:text-accent-foreground"
-                        title="Edit company name"
-                        onClick={() => handleOpenMetadataEdit(resume)}
-                      >
-                        {resume.companyName}
-                      </button>
-                      {resume.job ? (
-                        <div className="mt-1 flex flex-wrap items-center justify-center gap-1.5 text-[11px]">
-                          {resume.job.url ? (
-                            <a
-                              href={resume.job.url}
-                              target="_blank"
-                              rel="noreferrer noopener"
-                              className="inline-flex items-center gap-0.5 font-medium text-sky-700 underline-offset-2 hover:underline dark:text-sky-300"
-                              title={`${resume.job.title} — open the original posting`}
-                            >
-                              Posting
-                              <ExternalLink className="h-3 w-3" />
-                            </a>
-                          ) : null}
-                          {resume.job.closed ? (
-                            <span className="rounded bg-muted px-1 text-muted-foreground">Closed</span>
-                          ) : null}
-                          <button
-                            type="button"
-                            disabled={jobBusyIds.has(resume.job.id)}
-                            onClick={() => void handleToggleJobFailed(resume)}
-                            title={jobFailed ? "Undo failed" : "Mark this application as failed"}
-                            className={cn(
-                              "inline-flex items-center gap-0.5 rounded px-1.5 py-px font-semibold transition-colors disabled:opacity-50",
-                              jobFailed
-                                ? "bg-rose-500 text-white hover:bg-rose-600"
-                                : "border border-rose-500/40 text-rose-600 hover:bg-rose-500 hover:text-white dark:text-rose-400",
-                            )}
-                          >
-                            <XIcon className="h-3 w-3" strokeWidth={2.5} />
-                            {jobFailed ? "Failed" : "Fail"}
-                          </button>
-                        </div>
-                      ) : null}
-                    </TableCell>
-                    <TableCell className="text-center">
-                      <button
-                        type="button"
-                        className="rounded px-1 py-0.5 hover:bg-accent hover:text-accent-foreground"
-                        title="Edit role"
-                        onClick={() => handleOpenMetadataEdit(resume)}
-                      >
-                        {resume.roleType}
-                      </button>
-                    </TableCell>
-                    <TableCell className="text-center">
-                      {resume.hasJobDescription || resume.jobDescription ? (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8"
-                          onClick={() =>
-                            void handleViewJobDescription(resume)
-                          }
-                          title="View Job Description"
-                        >
-                          <Eye className="h-4 w-4" />
-                        </Button>
-                      ) : (
-                        "-"
-                      )}
-                    </TableCell>
-                    <TableCell className="text-center">
-                      <div className="flex justify-center">
-                        <AiVersionBadge
-                          aiModel={resume.aiModel}
-                          aiVersion={resume.aiVersion}
-                          generationSource={resume.generationSource}
-                        />
-                      </div>
-                    </TableCell>
-                    <TableCell className="text-center">
-                      {resume.status === "in_progress" ? (
-                        <div className="flex flex-col items-center justify-center gap-1">
-                          <GeneratingSpinner className="h-7 w-7" />
-                          <span className="text-[11px] font-medium text-muted-foreground">
-                            {progressLabel || "Tailoring…"}
-                          </span>
-                        </div>
-                      ) : resume.status === "failed" ? (
-                        <div className="flex items-center justify-center gap-1">
-                          <Badge
-                            variant="secondary"
-                            className="border-destructive/40 bg-destructive/10 text-destructive"
-                            title={
-                              resume.failureMessage || "Generation failed"
-                            }
-                          >
-                            Failed
-                          </Badge>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8 text-destructive hover:text-destructive"
-                            onClick={() =>
-                              void handleRestartResumeGeneration(
-                                resume,
-                                "retry",
-                              )
-                            }
-                            title="Retry generation"
-                            disabled={retryingResumeId === resume._id}
-                          >
-                            {retryingResumeId === resume._id ? (
-                              <GeneratingSpinner className="h-5 w-5" />
-                            ) : (
-                              <RefreshCw className="h-4 w-4" />
-                            )}
-                          </Button>
-                        </div>
-                      ) : (
-                        <Badge variant="success">Completed</Badge>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-center">
-                      {resume.createdAt
-                        ? new Date(resume.createdAt).toLocaleDateString("en-US", { month: "short", day: "2-digit", year: "numeric" })
-                        : "-"}
-                    </TableCell>
-                    <TableCell className="text-center">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className={cn(
-                          "h-8 w-8",
-                          downloadedResumeIds.has(resume._id) && "text-success",
-                        )}
-                        onClick={() => handleDownloadResume(resume._id)}
-                        title={
-                          downloadedResumeIds.has(resume._id)
-                            ? "Download PDF (already downloaded)"
-                            : "Download PDF"
-                        }
-                        disabled={resume.status !== "completed"}
-                      >
-                        {downloadedResumeIds.has(resume._id) ? (
-                          <CircleCheck className="h-4 w-4" />
-                        ) : (
-                          <Download className="h-4 w-4" />
-                        )}
-                      </Button>
-                    </TableCell>
-                    <TableCell className="text-center">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className={cn(
-                          "h-8 w-8",
-                          (resume.hasCoverLetter || resume.coverLetter?.trim()) && "text-primary",
-                        )}
-                        onMouseDown={(event) => event.stopPropagation()}
-                        onClick={(event) => {
-                          const rect = event.currentTarget.getBoundingClientRect();
-                          setCoverLetterMenu((current) =>
-                            current?.resume._id === resume._id
-                              ? null
-                              : {
-                                  resume,
-                                  top: rect.bottom + 4,
-                                  left: Math.max(8, rect.right - 160),
-                                },
-                          );
-                        }}
-                        title={
-                          resume.generationSource === "manual"
-                            ? "Cover letter not available for manual resumes"
-                            : generatingCoverLetterIds.has(resume._id)
-                              ? "Generating cover letter…"
-                              : "Download cover letter (PDF or TXT)"
-                        }
-                        disabled={
-                          resume.status !== "completed" ||
-                          resume.generationSource === "manual" ||
-                          generatingCoverLetterIds.has(resume._id)
-                        }
-                      >
-                        {generatingCoverLetterIds.has(resume._id) ? (
-                          <GeneratingSpinner className="h-5 w-5" />
-                        ) : resume.hasCoverLetter || resume.coverLetter?.trim() ? (
-                          <MailCheck className="h-4 w-4" />
-                        ) : (
-                          <FileText className="h-4 w-4" />
-                        )}
-                      </Button>
-                    </TableCell>
-                    <TableCell className="text-center">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8"
-                        onClick={() => setQuestionsResumeId(resume._id)}
-                        title={
-                          resume.generationSource === "manual"
-                            ? "Answer questions not available for manual resumes"
-                            : "Answer Questions"
-                        }
-                        disabled={
-                          resume.status !== "completed" ||
-                          resume.generationSource === "manual"
-                        }
-                      >
-                        <MessageSquare className="h-4 w-4" />
-                      </Button>
-                    </TableCell>
-                    <TableCell className="text-center">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8"
-                        onClick={() =>
-                          void handleRestartResumeGeneration(
-                            resume,
-                            "regenerate",
-                          )
-                        }
-                        title={
-                          resume.generationSource === "manual"
-                            ? "Regenerate not available for manual resumes"
-                            : "Regenerate resume"
-                        }
-                        disabled={
-                          resume.status !== "completed" ||
-                          resume.generationSource === "manual" ||
-                          retryingResumeId === resume._id
-                        }
-                      >
-                        {retryingResumeId === resume._id &&
-                        resume.status === "completed" ? (
-                          <GeneratingSpinner className="h-5 w-5" />
-                        ) : (
-                          <RefreshCw className="h-4 w-4" />
-                        )}
-                      </Button>
-                    </TableCell>
-                    <TableCell className="text-center">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8"
-                        onClick={() => handleEditResume(resume)}
-                        title="Edit in Generate from JSON"
-                        disabled={
-                          resume.status !== "completed" ||
-                          editingResumeId === resume._id
-                        }
-                      >
-                        {editingResumeId === resume._id ? (
-                          <Spinner className="h-4 w-4" />
-                        ) : (
-                          <Pencil className="h-4 w-4" />
-                        )}
-                      </Button>
-                    </TableCell>
-                    <TableCell className="text-center">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 text-destructive hover:text-destructive"
-                        onClick={() => handleDeleteClick(resume._id)}
-                        title="Delete"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </Card>
-      )}
+            <button
+              type="button"
+              onClick={() => setSelected(new Set())}
+              className="rounded-full p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+              aria-label="Clear selection"
+            >
+              <XIcon className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Row menus */}
+      {menu ? (
+        <div
+          ref={menuRef}
+          role="menu"
+          className="fixed z-50 rounded-lg border border-border bg-popover p-1 shadow-xl"
+          style={{ top: menu.top, left: menu.left, width: menu.kind === "more" ? 216 : 176 }}
+        >
+          {menu.kind === "cover" ? (
+            <>
+              <div className="px-2.5 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Cover letter
+              </div>
+              <button type="button" role="menuitem" className={menuItem} onClick={() => void handleCoverLetter(menu.resume, "pdf")}>
+                Download PDF
+              </button>
+              <button type="button" role="menuitem" className={menuItem} onClick={() => void handleCoverLetter(menu.resume, "txt")}>
+                Download TXT
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                role="menuitem"
+                className={menuItem}
+                disabled={!(menu.resume.hasJobDescription || menu.resume.jobDescription)}
+                onClick={() => void viewJd(menu.resume)}
+              >
+                <Eye className="h-4 w-4 text-muted-foreground" /> View job description
+              </button>
+              <button type="button" role="menuitem" className={menuItem} onClick={() => openMeta(menu.resume)}>
+                <Type className="h-4 w-4 text-muted-foreground" /> Rename company / role
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className={menuItem}
+                disabled={menu.resume.status !== "completed"}
+                onClick={() => void editAsJson(menu.resume)}
+              >
+                <Pencil className="h-4 w-4 text-muted-foreground" /> Edit as JSON
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className={menuItem}
+                disabled={menu.resume.status !== "completed" || menu.resume.generationSource === "manual" || retryingId === menu.resume._id}
+                onClick={() => void handleRestart(menu.resume, "regenerate")}
+              >
+                <RefreshCw className="h-4 w-4 text-muted-foreground" /> Regenerate
+              </button>
+              <div className="my-1 h-px bg-border" />
+              <button
+                type="button"
+                role="menuitem"
+                className={cn(menuItem, "text-destructive hover:bg-destructive/10")}
+                onClick={() => {
+                  setDeleteId(menu.resume._id);
+                  setMenu(null);
+                }}
+              >
+                <Trash2 className="h-4 w-4" /> Delete
+              </button>
+            </>
+          )}
+        </div>
+      ) : null}
 
       <Dialog
-        open={Boolean(metadataResume)}
-        onOpenChange={(open) => {
-          if (!open) handleCloseMetadataEdit();
-        }}
-        title="Edit company & role"
-        description="Update how this resume appears in your list. PDF contents are unchanged."
+        open={Boolean(metaResume)}
+        onOpenChange={(open) => !open && !savingMeta && setMetaResume(null)}
+        title="Rename company & role"
+        description="Changes how this resume appears in your list. The PDF is unchanged."
         footer={
           <>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={handleCloseMetadataEdit}
-              disabled={savingMetadata}
-            >
+            <Button type="button" variant="outline" onClick={() => setMetaResume(null)} disabled={savingMeta}>
               Cancel
             </Button>
-            <Button
-              type="button"
-              onClick={() => void handleSaveMetadata()}
-              disabled={savingMetadata}
-            >
-              {savingMetadata ? "Saving…" : "Save"}
+            <Button type="button" onClick={() => void saveMeta()} disabled={savingMeta}>
+              {savingMeta ? "Saving…" : "Save"}
             </Button>
           </>
         }
       >
-        <div className="space-y-4">
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void saveMeta();
+          }}
+        >
           <div className="space-y-2">
             <Label htmlFor="metadata-company">Company name</Label>
-            <Input
-              id="metadata-company"
-              value={metadataCompanyName}
-              onChange={(event) => setMetadataCompanyName(event.target.value)}
-              disabled={savingMetadata}
-              autoFocus
-            />
+            <Input id="metadata-company" value={metaCompany} onChange={(e) => setMetaCompany(e.target.value)} disabled={savingMeta} autoFocus />
           </div>
           <div className="space-y-2">
             <Label htmlFor="metadata-role">Role</Label>
-            <Input
-              id="metadata-role"
-              value={metadataRoleType}
-              onChange={(event) => setMetadataRoleType(event.target.value)}
-              disabled={savingMetadata}
-            />
+            <Input id="metadata-role" value={metaRole} onChange={(e) => setMetaRole(e.target.value)} disabled={savingMeta} />
           </div>
-        </div>
+          <button type="submit" hidden />
+        </form>
       </Dialog>
 
       <Dialog
-        open={deleteDialogOpen}
-        onOpenChange={setDeleteDialogOpen}
-        title="Delete Resume"
+        open={deleteId !== null}
+        onOpenChange={(open) => !open && setDeleteId(null)}
+        title="Delete resume?"
         footer={
           <>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setDeleteDialogOpen(false)}
-              disabled={deleting}
-            >
+            <Button type="button" variant="outline" onClick={() => setDeleteId(null)} disabled={deleting}>
               Cancel
             </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              onClick={handleDeleteConfirm}
-              disabled={deleting}
-            >
+            <Button type="button" variant="destructive" onClick={() => void confirmDelete()} disabled={deleting}>
               <Trash2 className="h-4 w-4" />
-              {deleting ? "Deleting..." : "Delete"}
+              {deleting ? "Deleting…" : "Delete"}
             </Button>
           </>
         }
       >
-        <p className="text-sm">
-          Are you sure you want to delete this resume? This action cannot be
-          undone.
-        </p>
+        <p className="text-sm">This resume and its cover letter are removed for good.</p>
       </Dialog>
 
       <Dialog
-        open={bulkDeleteDialogOpen}
-        onOpenChange={setBulkDeleteDialogOpen}
-        title="Delete Selected Resumes"
+        open={bulkDeleteOpen}
+        onOpenChange={setBulkDeleteOpen}
+        title={`Delete ${selected.size} resume${selected.size === 1 ? "" : "s"}?`}
         footer={
           <>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setBulkDeleteDialogOpen(false)}
-              disabled={deleting}
-            >
+            <Button type="button" variant="outline" onClick={() => setBulkDeleteOpen(false)} disabled={deleting}>
               Cancel
             </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              onClick={handleBulkDeleteConfirm}
-              disabled={deleting}
-            >
+            <Button type="button" variant="destructive" onClick={() => void confirmBulkDelete()} disabled={deleting}>
               <Trash2 className="h-4 w-4" />
-              {deleting ? "Deleting..." : `Delete ${selectedResumes.size}`}
+              {deleting ? "Deleting…" : `Delete ${selected.size}`}
             </Button>
           </>
         }
       >
-        <p className="text-sm">
-          Are you sure you want to delete {selectedResumes.size} resume(s)? This
-          action cannot be undone.
-        </p>
+        <p className="text-sm">The selected resumes and their cover letters are removed for good.</p>
       </Dialog>
 
-      <QuestionsDialog
-        open={questionsResumeId !== null}
-        resumeId={questionsResumeId}
-        handleClose={() => setQuestionsResumeId(null)}
-      />
+      <QuestionsDialog open={questionsId !== null} resumeId={questionsId} handleClose={() => setQuestionsId(null)} />
 
       <Dialog
-        open={jobDescriptionDialogOpen}
-        onOpenChange={setJobDescriptionDialogOpen}
-        title="Job Description"
+        open={jd !== null}
+        onOpenChange={(open) => !open && setJd(null)}
+        title="Job description"
         className="max-w-2xl"
         footer={
           <>
             <Button
               type="button"
               variant="outline"
-              onClick={() => handleCopyToClipboard(selectedJobDescription)}
+              onClick={() =>
+                void navigator.clipboard
+                  .writeText(jd ?? "")
+                  .then(() => toast.success("Copied"))
+                  .catch(() => toast.error("Could not copy"))
+              }
             >
-              <Copy className="h-4 w-4" />
-              Copy to Clipboard
+              <Copy className="h-4 w-4" /> Copy
             </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => setJobDescriptionDialogOpen(false)}
-            >
+            <Button type="button" variant="secondary" onClick={() => setJd(null)}>
               Close
             </Button>
           </>
         }
       >
-        <p className="whitespace-pre-wrap break-words text-sm">
-          {selectedJobDescription}
-        </p>
+        <p className="max-h-[60vh] overflow-y-auto whitespace-pre-wrap break-words text-sm">{jd}</p>
       </Dialog>
 
-      {coverLetterMenu ? (
-        <div
-          ref={coverLetterMenuRef}
-          className="fixed z-50 w-40 rounded-md border border-border bg-card py-1 text-left shadow-lg"
-          style={{ top: coverLetterMenu.top, left: coverLetterMenu.left }}
-        >
-          <button
-            type="button"
-            className="flex w-full px-3 py-2 text-left text-sm hover:bg-accent"
-            onClick={() =>
-              void handleDownloadCoverLetter(coverLetterMenu.resume, "pdf")
-            }
-          >
-            Download PDF
-          </button>
-          <button
-            type="button"
-            className="flex w-full px-3 py-2 text-left text-sm hover:bg-accent"
-            onClick={() =>
-              void handleDownloadCoverLetter(coverLetterMenu.resume, "txt")
-            }
-          >
-            Download TXT
-          </button>
-        </div>
-      ) : null}
     </div>
   );
 };

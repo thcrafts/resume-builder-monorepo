@@ -195,6 +195,18 @@ function toLocalEndOfDayIso(dateStr: string): string {
   return new Date(year, month - 1, day, 23, 59, 59, 999).toISOString();
 }
 
+/**
+ * Ids of resumes whose company or role match `q` (Typesense, typo-tolerant).
+ * `null` means search is offline: filter the loaded list locally instead.
+ */
+export const searchResumeIds = async (q: string, signal?: AbortSignal) => {
+  const res = await api.get<{ ids: string[] | null }>("/api/resumes/search", {
+    params: { q },
+    signal,
+  });
+  return res.data.ids;
+};
+
 export const getResumes = async (filters?: FilterResumeParams, signal?: AbortSignal) => {
   const params = new URLSearchParams();
   if (filters?.companyName) {

@@ -81,6 +81,18 @@ export class ResumesController {
     }));
   }
 
+  /**
+   * Ids of the user's resumes whose company or role match `q` (Typesense).
+   * Only ids travel: the client already holds the list and filters it, so a
+   * keystroke costs one small request. `ids: null` = search offline.
+   */
+  @UseGuards(JwtAuthGuard)
+  @Get('search')
+  async search(@Request() req: AuthedRequest, @Query('q') q?: string) {
+    const text = typeof q === 'string' ? q.slice(0, 200) : '';
+    return { ids: await this.resumesService.searchIds(req.user._id, text) };
+  }
+
   @UseGuards(JwtAuthGuard)
   @Get('templates/:template/preview')
   async downloadTemplatePreview(

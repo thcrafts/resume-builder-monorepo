@@ -611,6 +611,11 @@ export class ResumesService {
       .exec();
   }
 
+  /** Matching resume ids for the list's search box, or null if Typesense is down. */
+  searchIds(userId: string, q: string): Promise<string[] | null> {
+    return this.resumeSearch.searchText(userId, q).catch(() => null);
+  }
+
   async findOne(id: string, userId: string): Promise<Resume | null> {
     return this.resumeModel.findOne({ _id: id, userId }).exec();
   }

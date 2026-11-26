@@ -40,3 +40,42 @@ describe('ResumeSearchService.toDoc', () => {
     expect(doc).not.toHaveProperty('jobId');
   });
 });
+
+describe('ResumeSearchService.searchText', () => {
+  const userId = new Types.ObjectId().toString();
+  const build = (multiSearch: jest.Mock) => {
+    const svc = new ResumeSearchService({} as never, { multiSearch } as never);
+    jest.spyOn(svc, 'syncUser').mockResolvedValue(true);
+    return svc;
+  };
+
+  it('searches company and role together, scoped to the user', async () => {
+    const multiSearch = jest.fn().mockResolvedValue([
+      {
+        found: 2,
+        hits: [{ document: { id: 'a' } }, { document: { id: 'b' } }],
+      },
+    ]);
+    const ids = await build(multiSearch).searchText(
+      userId,
+      '  gitlab platform ',
+    );
+    expect(ids).toEqual(['a', 'b']);
+    const [[searches]] = multiSearch.mock.calls as [
+      [Array<Record<string, unknown>>],
+    ];
+    expect(searches[0]).toMatchObject({
+      q: 'gitlab platform',
+      query_by: 'companyName,roleType',
+      filter_by: `userId:=\`${userId}\``,
+      drop_tokens_threshold: 0,
+    });
+  });
+
+  it('returns [] for an empty query and null when Typesense fails', async () => {
+    const multiSearch = jest.fn().mockRejectedValue(new Error('down'));
+    const svc = build(multiSearch);
+    expect(await svc.searchText(userId, '   ')).toEqual([]);
+    expect(await svc.searchText(userId, 'stripe')).toBeNull();
+  });
+});

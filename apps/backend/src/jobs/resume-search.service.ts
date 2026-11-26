@@ -221,6 +221,27 @@ export class ResumeSearchService implements OnModuleInit {
     }
   }
 
+  /**
+   * One search box over company AND role (typo-tolerant, prefix): every word
+   * must match one of the two fields. Ids newest first, or null when
+   * Typesense cannot answer (the client then filters locally).
+   */
+  async searchText(userIdInput: string, q: string): Promise<string[] | null> {
+    const userId = String(userIdInput);
+    const text = q.trim();
+    if (!text) return [];
+    if (!(await this.syncUser(userId))) return null;
+    try {
+      return await this.searchIds({
+        q: text,
+        query_by: 'companyName,roleType',
+        filter_by: `userId:=${tsValue(userId)}`,
+      });
+    } catch {
+      return null;
+    }
+  }
+
   /** Exact company + title matches for "applied before", or null to fall back. */
   async sameCompanyAndTitle(
     userId: string,

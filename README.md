@@ -20,84 +20,87 @@ resume-builder/
 │   └── extension/  # Browser extension
 ├── packages/
 │   └── shared/     # @resume-builder/shared (templates, AI defaults, settings)
-├── scripts/        # Cross-platform helpers (Docker Compose launcher)
+├── scripts/        # Installer (setup.mjs) and Docker Compose launcher
 ├── docker-compose.yml  # Typesense (+ optional MongoDB)
 ├── docs/           # Workflow and API documentation
 ├── package.json    # Workspace root
 └── README.md
 ```
 
-## Prerequisites
+## Installation
 
-- Node.js 18+
-- MongoDB (local install, or `npm run infra:up -- --mongo` to run it in Docker)
-- Docker — Docker Desktop, Docker Engine on Ubuntu, **or Docker inside WSL** (used automatically on Windows when `docker` is not on PATH). On Ubuntu add your user to the `docker` group: `sudo usermod -aG docker $USER`.
-- Python 3.11+ for the job collector (`sudo apt install python3 python3-venv` on Ubuntu)
-- OpenRouter API key (per user in Profile)
+### 1. Prerequisites (once per machine)
 
-## Setup
+| Tool | Version | Ubuntu 22.04 / 24.04 | Windows |
+|---|---|---|---|
+| Node.js | 20.19+ or 22.12+ | `curl -fsSL https://deb.nodesource.com/setup_22.x \| sudo -E bash - && sudo apt install -y nodejs` (or nvm) | [nodejs.org](https://nodejs.org) LTS |
+| Docker + Compose | any recent | `sudo apt install -y docker.io docker-compose-v2 && sudo usermod -aG docker $USER` (log out/in) | Docker Desktop, or Docker Engine inside WSL (used automatically) |
+| Python | 3.10+ | `sudo apt install -y python3 python3-venv python3-pip` | [python.org](https://www.python.org/downloads/) |
+| Git | any | `sudo apt install -y git` | [git-scm.com](https://git-scm.com) |
 
-1. Install dependencies from the repo root:
+MongoDB does **not** need to be installed: if nothing is listening on the
+`DATABASE_URL` host/port, a MongoDB container is started automatically.
 
-```bash
-npm install
-```
-
-2. Configure the backend environment in `apps/backend/.env`:
+### 2. Clone and set up (once)
 
 ```bash
-cp apps/backend/.env.example apps/backend/.env   # then set ENCRYPTION_KEY and JWT_SECRET
+git clone <repo-url> resume-builder && cd resume-builder
+npm run setup
 ```
 
-The backend `.env` is shared with the job collector (MongoDB + Typesense
-settings). Each user adds their own OpenRouter API key in **Profile** settings. Keys are encrypted at rest in the database.
+`npm run setup` uses only Node built-ins, so it runs straight after cloning. It:
 
-3. (Optional) Configure the frontend in `apps/frontend/.env`:
+1. checks the Node version;
+2. runs `npm install`;
+3. creates `apps/backend/.env` from `.env.example` with random `ENCRYPTION_KEY` and `JWT_SECRET` (an existing `.env` is never overwritten);
+4. creates the Python virtualenv for the job collector;
+5. builds `@resume-builder/shared`;
+6. starts Typesense (and MongoDB when needed) in Docker and waits until healthy.
 
-```env
-VITE_API_BASE_URL=
-VITE_SOCKET_URL=
-VITE_BACKEND_PORT=3001
-```
+Every step prints how to fix it if something is missing. `npm run doctor`
+runs the same checks without changing anything.
 
-Leave `VITE_API_BASE_URL` empty during local dev to use the Vite proxy to the Nest backend on port **3001**. Set `VITE_SOCKET_URL` only when the socket server is on a different host (e.g. a LAN IP). See [docs/README.md](./docs/README.md) for proxy details.
-
-3. Create the collector's Python virtualenv (once):
+### 3. Run (one command)
 
 ```bash
-npm run service:setup
+npm run dev        # or: npm start
 ```
 
-## Development
+Starts infrastructure, backend, frontend and the job collector together, and
+first re-runs the setup checks quickly (anything missing is fixed on the spot —
+so after cloning, `npm run dev` alone also works). Ctrl+C stops everything.
 
-Run everything — Typesense (Docker), backend, frontend and the job collector:
+- App: http://localhost:5173 — register, then add your OpenRouter API key in **Settings**
+- API: http://localhost:3001/api
+- Typesense: http://localhost:8118
 
-```bash
-npm run dev
-```
+### Individual commands
 
-`predev` builds `@resume-builder/shared` first (the backend imports its built
-output). Ctrl+C stops all four, including the Typesense container.
+| Command | What it does |
+|---|---|
+| `npm run setup` | One-time install (safe to re-run) |
+| `npm run doctor` | Check the installation, change nothing |
+| `npm run dev` / `npm start` | Everything at once |
+| `npm run infra:up` · `infra:down` · `infra:status` | Typesense (+ MongoDB when needed) in Docker. `infra:up -- --mongo` forces the MongoDB container |
+| `npm run dev:backend` | NestJS API only (needs infra) |
+| `npm run dev:frontend` | Vite UI only |
+| `npm run dev:service` | Job collector only (needs infra) |
+| `npm run service:setup` | (Re)create the collector's Python virtualenv |
+| `npm run service:once` | Scan the job boards that are due now, then exit |
+| `npm run dev:extension` | Browser extension dev build |
+| `npm run build` · `test` · `lint` | Build / test / lint all workspaces |
 
-Or run individually:
+### Configuration
 
-```bash
-npm run dev:backend
-npm run dev:frontend
-```
+`apps/backend/.env` is shared by the backend and the job collector (see
+`apps/backend/.env.example`). Collector tuning lives in
+`apps/service/.env.example`. The frontend needs no `.env` for local
+development (Vite proxies `/api` and `/socket.io` to the backend); see
+`apps/frontend/.env.example` for overrides.
 
-Frontend only with host:
-
-```bash
-npm run dev -w resume-builder-frontend
-```
-
-- Backend API: http://localhost:3001/api
-- Frontend: http://localhost:5173 (network-accessible via `--host`)
-- Typesense: http://localhost:8118 (`npm run infra:up` / `npm run infra:down`)
-
-Job collector helpers: `npm run service:once` (one cycle, then exit) and
-`npm run dev:service`. See [docs/jobs/workflow.md](./docs/jobs/workflow.md).
+Docker inside WSL: if Windows' `localhost` forwarding to WSL breaks (it can
+after sleep), setup detects it and points the backend and collector at the WSL
+IP automatically. `wsl --shutdown` restores normal forwarding.
 
 ## Build
 

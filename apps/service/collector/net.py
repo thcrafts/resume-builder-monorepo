@@ -98,6 +98,14 @@ def get_json(url: str, payload=None):
     return json.loads(fetch(url, payload=payload))
 
 
+def fetch_html(url: str, max_bytes: int = 2_000_000) -> str:
+    """Public job page HTML (used once per board to read the company name)."""
+    _throttle(url)
+    req = Request(url, headers={"User-Agent": USER_AGENT, "Accept": "text/html,application/xhtml+xml"})
+    with urlopen(req, timeout=15, context=SSL_CONTEXT) as response:
+        return response.read(max_bytes).decode("utf-8", errors="replace")
+
+
 def is_dead_board_error(error: str) -> bool:
     """Errors meaning the board no longer exists (vs. transient failures)."""
     return bool(

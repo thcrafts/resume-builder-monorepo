@@ -48,7 +48,9 @@ class MakeRecordTests(TestCase):
         self.assertLessEqual(r["posted_at"], datetime.now(UTC))
 
     def test_date_only(self):
-        r = adapters.make_record(window(), "X", "A", "a", self.job(date=TODAY))
+        # Yesterday: today's 12:00 UTC can still be in the future and get clamped.
+        yesterday = (NOW - timedelta(days=1)).date().isoformat()
+        r = adapters.make_record(window(), "X", "A", "a", self.job(date=yesterday))
         self.assertTrue(r["date_only"])
         self.assertEqual(r["posted_at"].hour, 12)
 
@@ -170,11 +172,12 @@ class AdapterFixtureTests(TestCase):
             calls.append(url)
             return listing if url.endswith("/board/acme/jobs") else detail
 
+        ctx = adapters.ScanContext(settings=window())
         with patch.object(adapters, "_get_json", side_effect=fake):
-            rows, err = adapters.process_board(window(), ("rippling", "acme", "acme"))
+            rows, err = adapters.process_board(ctx, ("rippling", "acme", "acme"))
         self.assertIsNone(err)
         self.assertEqual(len(rows), 1)
-        self.assertEqual(rows[0]["company"], "Acme Inc")
+        self.assertEqual(ctx.ats_name, "Acme Inc")  # display name is resolved by the runner
         self.assertEqual(len(calls), 2)  # list + one detail; non-software title never fetched
 
     def test_workable_global_feed_streaming(self):
@@ -199,14 +202,51 @@ class AdapterFixtureTests(TestCase):
         self.assertIn("unexpected RuntimeError", err)
 
 
-class CompanyNameTests(TestCase):
-    def test_slug_names_are_prettified(self):
-        self.assertEqual(adapters.display_company("activate-group-limited", "activate-group-limited"), "Activate Group Limited")
-        self.assertEqual(adapters.display_company("acme_inc", "acme_inc"), "Acme INC")
-        self.assertEqual(adapters.display_company("Stripe", "stripe"), "Stripe")
-        self.assertEqual(adapters.display_company("", "3y-health"), "3y Health")
-        url = "https://acme.wd5.myworkdayjobs.com/External"
-        self.assertEqual(adapters.display_company(url, url), url)
+class DetailSkippingTests(TestCase):
+    """Known jobs and already-rejected ids never trigger a second detail call."""
+
+    def setUp(self):
+        self.listing = dict(jobs=[
+            dict(id=1, title="Backend Engineer", location={"name": "Remote, US"}, absolute_url="https://x/1"),
+            dict(id=2, title="Frontend Engineer", location={"name": "Remote, US"}, absolute_url="https://x/2"),
+            dict(id=3, title="Platform Engineer", location={"name": "Remote, US"}, absolute_url="https://x/3"),
+        ])
+        self.details = {
+            "1": dict(id=1, title="Backend Engineer", location={"name": "Remote, US"},
+                      first_published=NOW_ISO, absolute_url="https://x/1", content="<p>Remote role</p>"),
+            "3": dict(id=3, title="Platform Engineer", location={"name": "Remote, US"},
+                      first_published=(NOW - timedelta(days=40)).isoformat(), absolute_url="https://x/3"),
+        }
+        self.calls = []
+
+    def fake(self, url, payload=None):
+        self.calls.append(url)
+        if "/jobs/" in url:
+            return self.details[url.split("/jobs/")[1].split("?")[0]]
+        return self.listing
+
+    def test_known_and_rejected_skip_detail(self):
+        ctx = adapters.ScanContext(settings=window(), known={"2": "stored-2"})
+        with patch.object(adapters, "_get_json", side_effect=self.fake):
+            rows, err = adapters.process_board(ctx, ("greenhouse", "Acme", "acme"))
+        self.assertIsNone(err)
+        self.assertEqual([r["job_id"] for r in rows], ["1"])
+        self.assertEqual(ctx.seen_known, {"stored-2"})
+        self.assertEqual(ctx.new_rejected, {"3"})  # 40 days old: never fetch its detail again
+        self.assertEqual(len(self.calls), 3)  # list + details for 1 and 3
+
+        self.calls.clear()
+        again = adapters.ScanContext(settings=window(), known={"1": "stored-1", "2": "stored-2"}, rejected={"3"})
+        with patch.object(adapters, "_get_json", side_effect=self.fake):
+            rows, err = adapters.process_board(again, ("greenhouse", "Acme", "acme"))
+        self.assertEqual(rows, [])
+        self.assertEqual(len(self.calls), 1)  # list only: zero detail calls
+        self.assertEqual(again.details_skipped, 3)
+
+    def test_context_proxies_settings(self):
+        ctx = adapters.ScanContext(settings=Settings(roles="all"))
+        self.assertEqual(ctx.roles, "all")
+        self.assertEqual(ctx.workplace, "remote")
 
 
 class StoreHelperTests(TestCase):

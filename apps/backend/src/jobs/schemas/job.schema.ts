@@ -18,6 +18,10 @@ export class Job {
   @Prop() boardSlug: string;
   @Prop() externalId: string;
   @Prop() company: string;
+  /** Raw board/directory slug the display name was derived from. */
+  @Prop() companySlug: string;
+  /** ats | jsonld | directory | heuristic — how `company` was resolved. */
+  @Prop({ type: String }) companySource: string;
   @Prop() title: string;
   @Prop() location: string;
   @Prop({ type: [String], default: [] }) regions: string[];

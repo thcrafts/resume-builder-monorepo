@@ -82,12 +82,14 @@ export interface JobDetail {
 
 export interface CollectorStatus {
   typesenseUp: boolean;
+  running: boolean;
+  lastActivityAt: string | null;
   stale: boolean;
   lastRun: {
     startedAt?: string;
     finishedAt?: string | null;
+    lastProgressAt?: string;
     status?: string;
-    boards?: number;
     boardsChecked?: number;
   } | null;
 }

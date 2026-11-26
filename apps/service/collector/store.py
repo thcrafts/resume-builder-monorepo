@@ -3,23 +3,31 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import re
+import socket
 from datetime import UTC, datetime, timedelta
 
-from pymongo import ASCENDING, DESCENDING, MongoClient, UpdateOne
-from pymongo.errors import PyMongoError
+from pymongo import ASCENDING, DESCENDING, MongoClient, ReturnDocument, UpdateOne
+from pymongo.errors import DuplicateKeyError, PyMongoError
 
+from .company_names import is_slug_like, prettify_slug
 from .config import RunnerConfig
 
 JOBS = "jobs"
 RUNS = "collector_runs"
 STATE = "collector_state"
 BOARDS = "collector_boards"
-DEAD_BOARD_SKIP_DAYS = 7
+COMPANY_NAMES = "company_names"
 TYPESENSE_COLLECTION = "jobs"
 INDEX_BATCH = 500
-# Bump when the shape of indexed documents changes: every recent job is re-pushed.
-INDEX_VERSION = 2
+REJECTED_IDS_CAP = 1500
+LEASE_TTL = timedelta(minutes=3)
+# Bump when the shape or content of indexed documents changes: recent jobs are re-pushed.
+INDEX_VERSION = 3
+COMPANY_MIGRATION = "company_names_v2"
+# Fields shown in search results: re-index only when one of these changes.
+INDEXED_FIELDS = ("title", "company", "location", "regions", "salary", "employmentType", "postedAt", "url")
 
 TYPESENSE_SCHEMA = {
     "name": TYPESENSE_COLLECTION,
@@ -61,6 +69,10 @@ def platform_key(platform: str) -> str:
     return "breezy" if key in ("breezyhr", "breezy") else key
 
 
+def board_key(board) -> str:
+    return f"{platform_key(board[0])}|{board[2].lower()}"
+
+
 def canonical_url(url: str) -> str:
     return (url or "").strip().lower().rstrip("/")
 
@@ -70,8 +82,36 @@ def fingerprint(row: dict) -> str:
     return hashlib.sha1(f"{norm(row['company'])}|{norm(row['title'])}|{day}".encode()).hexdigest()
 
 
+def pid_alive(pid: int) -> bool:
+    if os.name == "nt":
+        # os.kill(pid, 0) on Windows sends CTRL+C; query the process instead.
+        import ctypes
+
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not handle:
+            return False
+        code = ctypes.c_ulong()
+        kernel32.GetExitCodeProcess(handle, ctypes.byref(code))
+        kernel32.CloseHandle(handle)
+        return code.value == 259  # STILL_ACTIVE
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
 def _epoch(dt: datetime | None) -> int:
     return int(dt.timestamp()) if dt else 0
+
+
+def _same(a, b) -> bool:
+    if isinstance(a, datetime) and isinstance(b, datetime):
+        return int(a.timestamp()) == int(b.timestamp())
+    return a == b
 
 
 class Store:
@@ -86,18 +126,22 @@ class Store:
         self.runs = self.db[RUNS]
         self.state = self.db[STATE]
         self.boards = self.db[BOARDS]
+        self.company_names = self.db[COMPANY_NAMES]
         self.typesense = None
         self._typesense_ready = False
+        self.instance_id = f"{socket.gethostname()}:{os.getpid()}"
 
     # --- setup -----------------------------------------------------------
 
     def ensure_indexes(self) -> None:
         self.jobs.create_index([("postedAt", DESCENDING)])
         self.jobs.create_index([("platform", ASCENDING), ("boardSlug", ASCENDING), ("postedAt", DESCENDING)])
+        self.jobs.create_index([("platformKey", ASCENDING), ("boardSlug", ASCENDING), ("postedAt", DESCENDING)])
         self.jobs.create_index("fingerprint")
         self.jobs.create_index("canonicalUrl")
         self.jobs.create_index([("indexed", ASCENDING)], partialFilterExpression={"indexed": False})
         self.runs.create_index([("startedAt", DESCENDING)])
+        self.boards.create_index([("nextDueAt", ASCENDING)])
 
     def connect_typesense(self) -> bool:
         """Create the collection if needed. Failure is non-fatal: Mongo keeps the
@@ -121,13 +165,10 @@ class Store:
                 self.typesense.collections[TYPESENSE_COLLECTION].retrieve()
             except ObjectNotFound:
                 self.typesense.collections.create(TYPESENSE_SCHEMA)
-                # Fresh index (e.g. volume wiped): re-index everything recent.
-                since = datetime.now(UTC) - timedelta(days=45)
-                self.jobs.update_many({"postedAt": {"$gte": since}, "duplicateOf": None}, {"$set": {"indexed": False}})
+                self._mark_recent_unindexed()
                 print("[store] created Typesense collection 'jobs'", flush=True)
             if self.get_state("typesense_index_version") != INDEX_VERSION:
-                since = datetime.now(UTC) - timedelta(days=45)
-                self.jobs.update_many({"postedAt": {"$gte": since}, "duplicateOf": None}, {"$set": {"indexed": False}})
+                self._mark_recent_unindexed()
                 self.set_state("typesense_index_version", INDEX_VERSION)
                 print(f"[store] search index format v{INDEX_VERSION}: re-indexing recent jobs", flush=True)
             self._typesense_ready = True
@@ -138,16 +179,104 @@ class Store:
             self._typesense_ready = False
         return self._typesense_ready
 
+    def _mark_recent_unindexed(self) -> None:
+        since = datetime.now(UTC) - timedelta(days=45)
+        self.jobs.update_many({"postedAt": {"$gte": since}, "duplicateOf": None}, {"$set": {"indexed": False}})
+
+    # --- single instance -------------------------------------------------
+
+    def acquire_lease(self) -> bool:
+        """Only one collector may run at a time (e.g. `npm run dev` in two terminals)."""
+        now = datetime.now(UTC)
+        stale_owner = self._dead_local_owner()
+        owners = [self.instance_id] + ([stale_owner] if stale_owner else [])
+        try:
+            doc = self.state.find_one_and_update(
+                {"_id": "lease", "$or": [{"expiresAt": {"$lt": now}}, {"owner": {"$in": owners}}]},
+                {"$set": {"owner": self.instance_id, "expiresAt": now + LEASE_TTL, "renewedAt": now}},
+                upsert=True, return_document=ReturnDocument.AFTER,
+            )
+            return bool(doc and doc.get("owner") == self.instance_id)
+        except DuplicateKeyError:
+            return False  # another live instance holds it
+
+    def _dead_local_owner(self) -> str | None:
+        """A lease held by a killed process on this machine can be taken over at once."""
+        holder = self.lease_holder()
+        if not holder or holder == self.instance_id:
+            return None
+        host, _, pid = holder.rpartition(":")
+        if host != socket.gethostname() or not pid.isdigit():
+            return None
+        return None if pid_alive(int(pid)) else holder
+
+    def release_lease(self) -> None:
+        self.state.delete_one({"_id": "lease", "owner": self.instance_id})
+
+    def lease_holder(self) -> str | None:
+        doc = self.state.find_one({"_id": "lease"})
+        return doc.get("owner") if doc else None
+
+    # --- per-board checkpoints -------------------------------------------
+
+    def load_checkpoints(self) -> dict[str, dict]:
+        """Lightweight scheduling state for every board (rejected ids excluded)."""
+        projection = {"rejectedIds": 0}
+        out = {}
+        for doc in self.boards.find({}, projection):
+            # Legacy dead-board docs only had failures/skipUntil.
+            if "nextDueAt" not in doc and doc.get("skipUntil"):
+                doc["nextDueAt"] = doc["skipUntil"]
+            out[doc["_id"]] = doc
+        return out
+
+    def board_scan_state(self, board, since: datetime) -> tuple[dict[str, str], set[str]]:
+        """Jobs already stored for this board (externalId/url -> _id) and ids
+        whose detail call already proved them irrelevant."""
+        known: dict[str, str] = {}
+        query = {"platformKey": platform_key(board[0]), "boardSlug": board[2], "postedAt": {"$gte": since}}
+        for doc in self.jobs.find(query, {"_id": 1, "externalId": 1, "canonicalUrl": 1}):
+            if doc.get("externalId"):
+                known[str(doc["externalId"])] = doc["_id"]
+            if doc.get("canonicalUrl"):
+                known[doc["canonicalUrl"]] = doc["_id"]
+        cp = self.boards.find_one({"_id": board_key(board)}, {"rejectedIds": 1}) or {}
+        return known, set(cp.get("rejectedIds") or [])
+
+    def save_checkpoints(self, updates: list[tuple[str, dict, list[str]]]) -> None:
+        """Bulk-write (key, fields, newly rejected ids) after a batch of boards."""
+        if not updates:
+            return
+        ops = []
+        for key, fields, rejected in updates:
+            update: dict = {"$set": fields, "$unset": {"skipUntil": ""}}
+            if rejected:
+                update["$push"] = {"rejectedIds": {"$each": rejected[-REJECTED_IDS_CAP:], "$slice": -REJECTED_IDS_CAP}}
+            ops.append(UpdateOne({"_id": key}, update, upsert=True))
+        self.boards.bulk_write(ops, ordered=False)
+
+    def touch_seen(self, ids: set[str]) -> None:
+        """Known jobs seen again: refresh lastSeenAt; reopen ones flagged closed."""
+        if not ids:
+            return
+        now = datetime.now(UTC)
+        ids = list(ids)
+        self.jobs.update_many({"_id": {"$in": ids}}, {"$set": {"lastSeenAt": now}})
+        self.jobs.update_many({"_id": {"$in": ids}, "closedAt": {"$ne": None}},
+                              {"$set": {"closedAt": None, "indexed": False}})
+
     # --- writes ----------------------------------------------------------
 
-    def save_board(self, board, rows: list[dict], scanned_ok: bool, since: datetime) -> int:
+    def save_board(self, board, rows: list[dict], scanned_ok: bool, since: datetime,
+                   seen_ids: set[str] | None = None) -> int:
         """Upsert one board's matches, then flag vanished postings as closed."""
         platform, _company, slug = board
         saved = self.upsert(rows)
+        present = {job_id_for(r) for r in rows} | (seen_ids or set())
+        self.touch_seen(seen_ids or set())
         if scanned_ok:
-            ids = [job_id_for(r) for r in rows]
             query = {"platformKey": platform_key(platform), "boardSlug": slug,
-                     "postedAt": {"$gte": since}, "closedAt": None, "_id": {"$nin": ids}}
+                     "postedAt": {"$gte": since}, "closedAt": None, "_id": {"$nin": list(present)}}
             closed_ids = [d["_id"] for d in self.jobs.find(query, {"_id": 1}).limit(500)]
             if closed_ids:
                 self.jobs.update_many({"_id": {"$in": closed_ids}},
@@ -168,6 +297,8 @@ class Store:
                 "boardSlug": row["board_slug"],
                 "externalId": row["job_id"],
                 "company": row["company"],
+                "companySlug": row.get("company_slug") or row["board_slug"],
+                "companySource": row.get("company_source") or "ats",
                 "title": row["title"],
                 "location": row["location"],
                 "regions": row["regions"],
@@ -181,6 +312,11 @@ class Store:
                 "employmentType": row["employment_type"],
                 "fingerprint": fingerprint(row),
             }
+
+        existing = {d["_id"]: d for d in self.jobs.find(
+            {"_id": {"$in": list(docs)}},
+            {**{f: 1 for f in INDEXED_FIELDS}, "closedAt": 1, "duplicateOf": 1, "indexed": 1, "companySource": 1},
+        )}
 
         # Cross-board duplicates: the same posting on another board (or the
         # Workable global feed) keeps the first-seen document as primary.
@@ -202,12 +338,24 @@ class Store:
             if not duplicate_of:
                 primaries.setdefault("fp:" + doc["fingerprint"], _id)
                 primaries.setdefault("url:" + doc["canonicalUrl"], _id)
+            old = existing.get(_id)
+            if old and old.get("companySource") in ("jsonld", "ats") and doc["companySource"] == "heuristic":
+                # Never downgrade a verified name (e.g. one the backend learned from JSON-LD).
+                doc["company"] = old.get("company", doc["company"])
+                doc["companySource"] = old["companySource"]
+            changed = (
+                old is None
+                or old.get("closedAt") is not None
+                or old.get("duplicateOf") != duplicate_of
+                or any(not _same(old.get(f), doc.get(f)) for f in INDEXED_FIELDS)
+            )
             description = doc.pop("description")
             update = {
-                "$set": {**doc, "lastSeenAt": now, "closedAt": None, "duplicateOf": duplicate_of,
-                         "indexed": False},
+                "$set": {**doc, "lastSeenAt": now, "closedAt": None, "duplicateOf": duplicate_of},
                 "$setOnInsert": {"firstSeenAt": now},
             }
+            if changed:
+                update["$set"]["indexed"] = False
             if description:
                 # Never overwrite an AI-enriched description with an empty one.
                 update["$set"]["description"] = description
@@ -218,6 +366,51 @@ class Store:
             ops.append(UpdateOne({"_id": _id}, update, upsert=True))
         self.jobs.bulk_write(ops, ordered=False)
         return len(ops)
+
+    # --- one-time migrations ---------------------------------------------
+
+    def migrate_company_names(self, names) -> int:
+        """Rewrite slug-style company names stored before name resolution existed."""
+        if self.get_state(COMPANY_MIGRATION):
+            return 0
+        changed = 0
+        ops = []
+
+        def old_display(text: str) -> str:
+            # What the previous collector produced from a slug ("aamc" -> "Aamc").
+            return " ".join(w.capitalize() for w in re.split(r"[-_.]+", text.lower()) if w)
+
+        for doc in self.jobs.find({"$or": [{"companySource": {"$exists": False}}, {"companySource": "directory"}]},
+                                  {"company": 1, "platformKey": 1, "boardSlug": 1, "companySource": 1}):
+            raw = doc.get("company") or ""
+            slug = doc.get("boardSlug") or raw
+            if doc.get("companySource") == "directory" and raw != old_display(raw):
+                continue  # a real directory name
+            cached = names.cached(doc.get("platformKey") or "", slug)
+            if cached:
+                name, source = cached["name"], cached.get("source", "heuristic")
+            elif is_slug_like(raw) or raw == old_display(slug) or raw == old_display(raw):
+                name, source = prettify_slug(raw or slug), "heuristic"
+            else:
+                name, source = raw, "directory"
+            fields = {"companySlug": slug, "companySource": source}
+            if name != raw:
+                fields.update(company=name, indexed=False)
+                changed += 1
+            ops.append(UpdateOne({"_id": doc["_id"]}, {"$set": fields}))
+            if len(ops) >= 1000:
+                self.jobs.bulk_write(ops, ordered=False)
+                ops = []
+        if ops:
+            self.jobs.bulk_write(ops, ordered=False)
+        self.set_state(COMPANY_MIGRATION, datetime.now(UTC))
+        return changed
+
+    def apply_company_name(self, board, name: str, source: str) -> None:
+        """Propagate a newly resolved name to jobs already stored for the board."""
+        query = {"platformKey": platform_key(board[0]), "boardSlug": board[2], "company": {"$ne": name},
+                 "companySource": {"$nin": ["ats", "jsonld"]} if source == "heuristic" else {"$exists": True}}
+        self.jobs.update_many(query, {"$set": {"company": name, "companySource": source, "indexed": False}})
 
     # --- search index ----------------------------------------------------
 
@@ -256,11 +449,9 @@ class Store:
                 if upserts:
                     results = collection.documents.import_(upserts, {"action": "upsert"})
                     for doc, res in zip(upserts, results, strict=False):
-                        if res.get("success"):
-                            ok_ids.add(doc["id"])
-                        else:
+                        if not res.get("success"):
                             print(f"[store] index error {doc['id']}: {res.get('error')}", flush=True)
-                            ok_ids.add(doc["id"])  # do not retry malformed docs forever
+                        ok_ids.add(doc["id"])  # do not retry malformed docs forever
                 for _id in deletes:
                     try:
                         collection.documents[_id].delete()
@@ -274,40 +465,37 @@ class Store:
             pushed += len(batch)
         return pushed
 
-    # --- health ----------------------------------------------------------
+    # --- run records -----------------------------------------------------
 
-    def start_run(self, boards: int) -> object:
+    def mark_interrupted_runs(self) -> int:
+        """Runs left 'running' by a killed process become 'interrupted'."""
+        count = 0
+        for run in self.runs.find({"status": "running"}, {"lastProgressAt": 1, "startedAt": 1, "instance": 1}):
+            if run.get("instance") == self.instance_id:
+                continue
+            self.runs.update_one({"_id": run["_id"]}, {"$set": {
+                "status": "interrupted",
+                "finishedAt": run.get("lastProgressAt") or run.get("startedAt"),
+            }})
+            count += 1
+        return count
+
+    def start_run(self, **fields) -> object:
+        now = datetime.now(UTC)
         return self.runs.insert_one({
-            "startedAt": datetime.now(UTC), "finishedAt": None, "status": "running",
-            "boards": boards, "boardsChecked": 0, "jobsUpserted": 0, "errors": 0, "errorSamples": [],
+            "startedAt": now, "finishedAt": None, "status": "running", "instance": self.instance_id,
+            "lastProgressAt": now, "boards": 0, "boardsChecked": 0, "jobsUpserted": 0,
+            "detailsSkipped": 0, "errors": 0, "errorSamples": [], **fields,
         }).inserted_id
 
     def update_run(self, run_id, **fields) -> None:
         try:
-            self.runs.update_one({"_id": run_id}, {"$set": fields})
+            self.runs.update_one({"_id": run_id}, {"$set": {**fields, "lastProgressAt": datetime.now(UTC)}})
+            self.set_state("last_active_at", datetime.now(UTC))
         except PyMongoError as exc:
             print(f"[store] run update failed: {exc}", flush=True)
 
-    # --- board health ----------------------------------------------------
-
-    @staticmethod
-    def board_key(board) -> str:
-        return f"{platform_key(board[0])}|{board[2].lower()}"
-
-    def board_failures(self) -> dict[str, dict]:
-        """Boards with recorded dead-board failures (small: only failing boards are stored)."""
-        return {d["_id"]: d for d in self.boards.find({}, {"failures": 1, "skipUntil": 1})}
-
-    def record_board(self, board, dead_error: str | None, known: dict[str, dict]) -> None:
-        """Back off boards that repeatedly 404 / return non-JSON; clear on success."""
-        key = self.board_key(board)
-        if dead_error:
-            failures = known.get(key, {}).get("failures", 0) + 1
-            skip_until = datetime.now(UTC) + timedelta(days=DEAD_BOARD_SKIP_DAYS) if failures >= 2 else None
-            self.boards.update_one({"_id": key}, {"$set": {"failures": failures, "skipUntil": skip_until,
-                                                         "lastError": dead_error[:200]}}, upsert=True)
-        elif key in known:
-            self.boards.delete_one({"_id": key})
+    # --- key/value state -------------------------------------------------
 
     def get_state(self, key: str):
         doc = self.state.find_one({"_id": key})

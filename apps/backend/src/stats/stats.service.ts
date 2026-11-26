@@ -32,9 +32,44 @@ interface ResumeDayRow {
 export interface CollectorRunDoc {
   startedAt?: Date;
   finishedAt?: Date | null;
-  status?: string;
+  lastProgressAt?: Date;
+  status?: 'running' | 'completed' | 'stopped' | 'interrupted' | 'crashed';
+  mode?: string;
   boards?: number;
   boardsChecked?: number;
+  jobsUpserted?: number;
+  detailsSkipped?: number;
+  errors?: number;
+  durationSec?: number;
+  coverage?: {
+    boardsTotal?: number;
+    boardsScannedEver?: number;
+    boardsDue?: number;
+    hotBoards?: number;
+    oldestCheckpoint?: Date | null;
+  };
+}
+
+/** A session is live while it keeps writing progress (every ~20s). */
+const LIVE_WINDOW_MS = 5 * 60 * 1000;
+const STALE_AFTER_MS = 3 * 3600 * 1000;
+
+export function collectorLiveness(
+  run: CollectorRunDoc | null,
+  now = Date.now(),
+) {
+  if (!run) return { running: false, lastActivityAt: null, stale: true };
+  const progress = run.lastProgressAt ?? run.startedAt ?? null;
+  const running =
+    run.status === 'running' &&
+    !!progress &&
+    now - new Date(progress).getTime() < LIVE_WINDOW_MS;
+  const lastActivityAt = running ? progress : (run.finishedAt ?? progress);
+  const stale =
+    !running &&
+    (!lastActivityAt ||
+      now - new Date(lastActivityAt).getTime() > STALE_AFTER_MS);
+  return { running, lastActivityAt, stale };
 }
 
 interface AppDayRow {
@@ -326,7 +361,7 @@ export class StatsService {
         { sort: { startedAt: -1 }, projection: { errorSamples: 0 } },
       ),
       runs.findOne(
-        { status: 'completed' },
+        { status: { $in: ['completed', 'stopped'] } },
         { sort: { startedAt: -1 }, projection: { errorSamples: 0 } },
       ),
       this.typesense.health(),
@@ -353,17 +388,13 @@ export class StatsService {
         { $count: 'n' },
       ])
       .exec();
-    const staleAfterMs = 3 * 3600 * 1000;
-    const lastActivity = lastRun?.finishedAt ?? lastRun?.startedAt ?? null;
     return {
       lastRun,
       lastCompleted,
       jobsToday: jobsToday[0]?.n ?? 0,
       totalJobs: await this.jobModel.estimatedDocumentCount().exec(),
       typesenseUp,
-      stale:
-        !lastActivity ||
-        Date.now() - new Date(lastActivity).getTime() > staleAfterMs,
+      ...collectorLiveness(lastRun),
     };
   }
 
@@ -379,18 +410,15 @@ export class StatsService {
           finishedAt: 1,
           status: 1,
           boardsChecked: 1,
-          boards: 1,
+          lastProgressAt: 1,
         },
       },
     );
     const typesenseUp = await this.typesense.health();
-    const lastActivity = last?.finishedAt ?? last?.startedAt ?? null;
     return {
       typesenseUp,
       lastRun: last ?? null,
-      stale:
-        !lastActivity ||
-        Date.now() - new Date(lastActivity).getTime() > 3 * 3600 * 1000,
+      ...collectorLiveness(last),
     };
   }
 }

@@ -19,9 +19,29 @@ import { BUILD_SERIES, buildSeries, useStatsRange } from "../overview/statsHelpe
 
 type SortKey = "today" | "total" | "lastBuildAt" | "failureRate" | "applied";
 
+const STATUS_LABEL: Record<string, string> = {
+  running: "Running",
+  completed: "Finished",
+  stopped: "Stopped",
+  interrupted: "Interrupted",
+  crashed: "Crashed",
+};
+
 function CollectorCard({ c }: { c: AdminOverview["collector"] }) {
   const run = c.lastRun;
-  const healthy = c.typesenseUp && !c.stale;
+  const cov = run?.coverage;
+  const badge = !c.typesenseUp
+    ? { text: "Search offline", tone: "warn" }
+    : c.running
+      ? { text: "Running", tone: "ok" }
+      : c.stale
+        ? { text: "Not running", tone: "warn" }
+        : { text: "Idle", tone: "muted" };
+  const session = run?.startedAt
+    ? `${STATUS_LABEL[run.status ?? ""] ?? run.status} · started ${relativeTime(run.startedAt)}${
+        run.finishedAt && !c.running ? `, ended ${relativeTime(run.finishedAt)}` : ""
+      }`
+    : "never";
   return (
     <div className="rounded-lg border border-border bg-card p-4">
       <div className="mb-2 flex items-center gap-2 text-sm font-semibold">
@@ -30,11 +50,13 @@ function CollectorCard({ c }: { c: AdminOverview["collector"] }) {
         <span
           className={cn(
             "ml-auto inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold",
-            healthy ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : "bg-amber-500/15 text-amber-700 dark:text-amber-300",
+            badge.tone === "ok" && "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
+            badge.tone === "warn" && "bg-amber-500/15 text-amber-700 dark:text-amber-300",
+            badge.tone === "muted" && "bg-muted text-muted-foreground",
           )}
         >
           <Activity className="h-3 w-3" />
-          {healthy ? "Healthy" : !c.typesenseUp ? "Search offline" : "Stale"}
+          {badge.text}
         </span>
       </div>
       <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
@@ -42,20 +64,26 @@ function CollectorCard({ c }: { c: AdminOverview["collector"] }) {
         <dd className="text-right font-semibold tabular-nums">{c.jobsToday}</dd>
         <dt className="text-muted-foreground">Jobs stored</dt>
         <dd className="text-right font-semibold tabular-nums">{c.totalJobs.toLocaleString()}</dd>
-        <dt className="text-muted-foreground">Last cycle</dt>
-        <dd className="text-right">
-          {run?.startedAt ? `${run.status} · ${relativeTime(run.startedAt)}` : "never"}
+        <dt className="text-muted-foreground">Last session</dt>
+        <dd className="text-right">{session}</dd>
+        <dt className="text-muted-foreground">Boards scanned (session)</dt>
+        <dd className="text-right tabular-nums">{(run?.boardsChecked ?? 0).toLocaleString()}</dd>
+        <dt className="text-muted-foreground">Detail calls skipped</dt>
+        <dd className="text-right tabular-nums" title="Jobs already stored are not fetched again">
+          {(run?.detailsSkipped ?? 0).toLocaleString()}
         </dd>
-        <dt className="text-muted-foreground">Boards checked</dt>
+        <dt className="text-muted-foreground">Coverage</dt>
+        <dd className="text-right tabular-nums" title="Boards scanned at least once / all boards">
+          {cov ? `${(cov.boardsScannedEver ?? 0).toLocaleString()} / ${(cov.boardsTotal ?? 0).toLocaleString()}` : "—"}
+        </dd>
+        <dt className="text-muted-foreground">Due now · hot boards</dt>
         <dd className="text-right tabular-nums">
-          {run ? `${(run.boardsChecked ?? 0).toLocaleString()} / ${(run.boards ?? 0).toLocaleString()}` : "—"}
+          {cov ? `${(cov.boardsDue ?? 0).toLocaleString()} · ${(cov.hotBoards ?? 0).toLocaleString()}` : "—"}
         </dd>
-        <dt className="text-muted-foreground">Errors (last cycle)</dt>
+        <dt className="text-muted-foreground">Oldest checkpoint</dt>
+        <dd className="text-right">{cov?.oldestCheckpoint ? relativeTime(cov.oldestCheckpoint) : "—"}</dd>
+        <dt className="text-muted-foreground">Errors (session)</dt>
         <dd className="text-right tabular-nums">{run?.errors ?? 0}</dd>
-        <dt className="text-muted-foreground">Last full cycle</dt>
-        <dd className="text-right">
-          {c.lastCompleted?.durationSec ? `${Math.round(c.lastCompleted.durationSec / 60)} min` : "—"}
-        </dd>
       </dl>
     </div>
   );

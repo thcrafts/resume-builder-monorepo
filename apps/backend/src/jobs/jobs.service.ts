@@ -1,7 +1,7 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { InjectConnection, InjectModel } from '@nestjs/mongoose';
+import { Connection, Model } from 'mongoose';
 
 import { AiService } from '../ai/ai.service';
 import { UsersService } from '../users/users.service';
@@ -114,6 +114,7 @@ export class JobsService {
     private usersService: UsersService,
     private aiService: AiService,
     config: ConfigService,
+    @InjectConnection() private connection: Connection,
   ) {
     this.enrichModel = config.get<string>('jobs.enrichModel')!;
   }
@@ -276,6 +277,36 @@ export class JobsService {
   }
 
   /**
+   * The collector guessed this board's name from its slug ("3y-health" ->
+   * "3Y Health"); the posting's schema.org data has the real one. Fix every
+   * job of the board and cache it for the collector (company_names).
+   */
+  private async upgradeCompanyName(job: Job, name: string): Promise<void> {
+    const clean = name.trim();
+    if (!clean || job.companySource === 'ats' || job.companySource === 'jsonld')
+      return;
+    const key = `${job.platformKey}|${job.boardSlug.toLowerCase()}`;
+    await this.connection
+      .collection<{ _id: string }>('company_names')
+      .updateOne(
+        { _id: key },
+        { $set: { name: clean, source: 'jsonld', resolvedAt: new Date() } },
+        { upsert: true },
+      );
+    // indexed:false -> the collector pushes the new name to Typesense on its next flush.
+    await this.jobModel
+      .updateMany(
+        {
+          platformKey: job.platformKey,
+          boardSlug: job.boardSlug,
+          companySource: { $nin: ['ats', 'jsonld'] },
+        },
+        { $set: { company: clean, companySource: 'jsonld', indexed: false } },
+      )
+      .exec();
+  }
+
+  /**
    * Fill a missing description, cheapest source first:
    * 1. schema.org JobPosting JSON-LD on the job page (free, exact)
    * 2. the user's OpenRouter key with the cheap JOB_ENRICH_MODEL
@@ -289,6 +320,7 @@ export class JobsService {
       if (jsonLd) {
         update.description = jsonLd.description.slice(0, 40_000);
         update.descriptionSource = 'jsonld';
+        if (jsonLd.company) await this.upgradeCompanyName(job, jsonLd.company);
       } else {
         const { title, text } = pageText(html);
         const keys = await this.usersService.getApiKeysForUser(userId);

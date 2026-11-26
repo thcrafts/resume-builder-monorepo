@@ -16,26 +16,64 @@ flowchart LR
 
 ## Collector service (`apps/service`)
 
-- Vendored from `remote-job-collector`; runs as a loop (`npm run dev` starts it).
-- Each cycle: refresh the public board directory (daily), scan every board with
-  32 workers and a per-host delay, keep remote software/AI postings published in
-  the last 3 days, upsert into Mongo, push changes to Typesense.
-- **Regions:** `Worldwide` (explicit "worldwide/anywhere" wording wins), `US`,
-  `UK`, `Europe`, `Americas`, `LATAM`, `APAC`, else `Unspecified`.
-- **Remote check:** the ATS workplace field, title/location wording, the opening
-  of the description; a `Location: … hybrid/on-site` line overrides a remote flag.
-- **Dedup:** stable id per `platform|board|job`; the same posting on another
-  board (same company+title+day, or same URL) is stored as `duplicateOf` and not
-  indexed.
-- **Closed:** a posting that disappears from a successfully scanned board gets
-  `closedAt` (shown as "Closed", hidden with *Hide closed*).
-- **Dead boards** (404 / non-JSON twice) are skipped for 7 days.
-- Health is written to `collector_runs`; the sidebar warns when Typesense is down
-  or no cycle has reported for 3 hours.
+There is **no "new job posted" push API**: ATS webhooks (Greenhouse, Lever,
+Ashby, …) only reach the company that owns the board. The service therefore
+polls, but adaptively and without repeating work.
 
-Commands: `npm run service:setup` (venv), `npm run service:once` (one cycle),
-`npm run test -w resume-builder-service`, `npm run lint -w resume-builder-service`.
-Tuning: `apps/service/.env.example`.
+**Schedule** (per board, stored in `collector_boards`):
+
+| Board state | Re-checked every |
+|---|---|
+| Matched a remote software/AI job in the last 7 days ("hot") | 30 min |
+| Matched in the last 30 days | 4 h |
+| No match in 30 days / never | 12 h |
+| Transient error | 1 h → 2 h → 4 h |
+| Gone (404 / non-JSON twice) | 7 days |
+
+Tune with `HOT_INTERVAL_MIN`, `WARM_INTERVAL_MIN`, `COLD_INTERVAL_MIN`.
+
+**The service does not have to run all the time.**
+- Each board keeps a checkpoint (`lastStartedAt`, `lastSucceededAt`,
+  `lastMatchAt`, `nextDueAt`). On start, never-scanned boards go first, then the
+  most overdue — a restart resumes, it never starts over.
+- Each scan fetches postings published since that board's last successful scan
+  (minus a 6 h overlap), capped at `MAX_CATCH_UP_DAYS` (7) after long downtime.
+  First scan of a board: `COLLECT_DAYS` (3).
+- No repeated fetching: jobs already stored skip their detail call (only
+  `lastSeenAt` is refreshed), detail calls that proved a posting irrelevant
+  (too old, hybrid) are remembered per board, and Typesense is only updated when
+  a visible field changed.
+- One record per service session in `collector_runs`: `startedAt`,
+  `finishedAt`, `status` (`running`, `completed`, `stopped`, `interrupted`,
+  `crashed`), counts and coverage. Progress is written every ~20 s; a session
+  that was killed is marked `interrupted` on the next start.
+- Only one collector runs at a time (a lease in `collector_state`); a lease left
+  by a killed process on the same machine is taken over immediately.
+
+**Company names.** Board directories often only know a slug (`3y-health`).
+Names are resolved once per board and cached in `company_names`:
+1. the name in the ATS response (Workable, SmartRecruiters, Recruitee, Breezy,
+   Rippling, Greenhouse board info);
+2. schema.org `hiringOrganization.name` from one job page of the board;
+3. the directory name when it is a real name;
+4. otherwise the slug is prettified — no dashes, words capitalized, `3y` → `3Y`,
+   acronyms (`AI`, `IO`, …) and legal suffixes (`Inc.`, `LLC`, `GmbH`, `Ltd`)
+   normalized, trailing `careers`/`jobs` dropped — and retried after 30 days.
+
+When the backend later reads a posting page with schema.org data, it upgrades
+a guessed name for the whole board.
+
+**Other rules.**
+- Regions: `Worldwide` (explicit "worldwide/anywhere" wording wins), `US`, `UK`,
+  `Europe`, `Americas`, `LATAM`, `APAC`, else `Unspecified`.
+- Remote check: ATS workplace field, title/location wording, the opening of the
+  description; a `Location: … hybrid/on-site` line overrides a remote flag.
+- Dedup: stable id per `platform|board|job`; the same posting on another board
+  is stored as `duplicateOf` and not indexed. Vanished postings get `closedAt`.
+
+Commands: `npm run service:setup` (venv), `npm run service:once` (scan what is
+due, then exit), `npm run test -w resume-builder-service`,
+`npm run lint -w resume-builder-service`. Tuning: `apps/service/.env.example`.
 
 ## API
 

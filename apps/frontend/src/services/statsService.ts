@@ -57,21 +57,33 @@ export interface AdminUserRow {
   daily: number[];
 }
 
+export type CollectorRunStatus = "running" | "completed" | "stopped" | "interrupted" | "crashed";
+
 export interface CollectorHealth {
   lastRun: {
     startedAt?: string;
     finishedAt?: string | null;
-    status?: string;
-    boards?: number;
+    lastProgressAt?: string;
+    status?: CollectorRunStatus;
     boardsChecked?: number;
     jobsUpserted?: number;
+    detailsSkipped?: number;
     errors?: number;
-    durationSec?: number;
+    coverage?: {
+      boardsTotal?: number;
+      boardsScannedEver?: number;
+      boardsDue?: number;
+      hotBoards?: number;
+      oldestCheckpoint?: string | null;
+    };
   } | null;
-  lastCompleted: { startedAt?: string; finishedAt?: string | null; durationSec?: number } | null;
+  lastCompleted: { startedAt?: string; finishedAt?: string | null } | null;
   jobsToday: number;
   totalJobs: number;
   typesenseUp: boolean;
+  /** A session is writing progress right now. */
+  running: boolean;
+  lastActivityAt: string | null;
   stale: boolean;
 }
 

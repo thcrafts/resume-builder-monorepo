@@ -12,9 +12,9 @@ every source applies identical rules.
 
 from __future__ import annotations
 
-import re
 import xml.etree.ElementTree as ET
 from contextlib import closing
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from urllib.error import HTTPError, URLError
@@ -60,17 +60,63 @@ def text_location(location) -> str:
     return ""
 
 
-_SLUG_LIKE = re.compile(r"^[a-z0-9]+(?:[-_.][a-z0-9]+)*$")
-_LEGAL_SUFFIX = {"inc", "llc", "ltd", "gmbh", "bv", "sa", "ag", "plc", "co", "corp"}
+@dataclass
+class ScanContext:
+    """Per-board scan state. Proxies Settings attributes (roles, since, ...)
+    so adapters and filters can take it wherever they take Settings.
+
+    - ``known``: externalId / canonical URL -> stored job _id. Known jobs skip
+      their (expensive) detail call; they are only marked as seen.
+    - ``rejected``: ids/URLs whose detail was already fetched and failed the
+      filters (old, hybrid, ...). Postings do not change date, so skip them.
+    """
+
+    settings: Settings
+    known: dict[str, str] = field(default_factory=dict)
+    rejected: set[str] = field(default_factory=set)
+    seen_known: set[str] = field(default_factory=set)
+    new_rejected: set[str] = field(default_factory=set)
+    ats_name: str | None = None
+    sample_url: str | None = None
+    details_skipped: int = 0
+
+    def __getattr__(self, name):
+        return getattr(self.settings, name)
+
+    def known_id(self, *keys) -> str | None:
+        """Return the stored _id when any key (id or url) is known; mark it seen."""
+        for key in keys:
+            if key is None or key == "":
+                continue
+            k = str(key)
+            hit = self.known.get(k) or self.known.get(k.strip().lower().rstrip("/"))
+            if hit:
+                self.seen_known.add(hit)
+                self.details_skipped += 1
+                return hit
+        return None
+
+    def skip_detail(self, *keys) -> bool:
+        """True when the detail call can be skipped (already stored or rejected)."""
+        if self.known_id(*keys):
+            return True
+        for key in keys:
+            if key is not None and key != "" and str(key) in self.rejected:
+                self.details_skipped += 1
+                return True
+        return False
+
+    def reject(self, key) -> None:
+        if key is not None and key != "":
+            self.new_rejected.add(str(key))
+
+    def note_ats_name(self, name) -> None:
+        if isinstance(name, str) and name.strip() and not self.ats_name:
+            self.ats_name = name.strip()
 
 
-def display_company(company, slug) -> str:
-    """Board directories often only know the slug: 'activate-group-limited' -> 'Activate Group Limited'."""
-    name = str(company or slug or "").strip()
-    if name and (_SLUG_LIKE.match(name) or name == slug) and not name.startswith("http"):
-        words = re.split(r"[-_.]+", name)
-        return " ".join(w.upper() if w in _LEGAL_SUFFIX and len(w) <= 3 else w.capitalize() for w in words if w)
-    return name
+def as_context(settings) -> ScanContext:
+    return settings if isinstance(settings, ScanContext) else ScanContext(settings=settings)
 
 
 def make_record(settings: Settings, platform: str, company: str, slug: str, job: dict) -> dict | None:
@@ -103,9 +149,12 @@ def make_record(settings: Settings, platform: str, company: str, slug: str, job:
         if posted_at > now:  # some boards pre-date postings into the future
             posted_at = now
     url = str(job.get("url") or "")
+    if isinstance(settings, ScanContext) and url and not settings.sample_url:
+        settings.sample_url = url
     return {
         "platform": platform,
-        "company": display_company(company, slug),
+        # Display name is resolved per board by the runner (company_names.py).
+        "company": str(company or slug).strip(),
         "title": title,
         "regions": regions([location, str(job.get("other_locations") or "")], flat),
         "location": location,
@@ -132,6 +181,7 @@ def _keep(rows: list, record: dict | None) -> None:
 def jobs_greenhouse(settings, company, slug):
     """List endpoint lacks a reliable ``first_published``; read detail for candidates only."""
     base = f"https://boards-api.greenhouse.io/v1/boards/{quote(slug)}/jobs"
+    settings = as_context(settings)
     listings = _get_json(base + "?content=true").get("jobs", [])
     rows = []
     for listing in listings:
@@ -142,20 +192,24 @@ def jobs_greenhouse(settings, company, slug):
         ):
             continue
         jid = listing.get("id")
-        if not jid:
+        if not jid or settings.skip_detail(jid, listing.get("absolute_url")):
             continue
         try:
             detail = _get_json(base + f"/{quote(str(jid))}?content=true")
         except DETAIL_ERRORS as exc:
             print(f"WARNING: Greenhouse detail {slug}/{jid}: {str(exc)[:120]}", flush=True)
             continue
-        _keep(rows, make_record(settings, "Greenhouse", company, slug, dict(
+        record = make_record(settings, "Greenhouse", company, slug, dict(
             title=detail.get("title"),
             location=(detail.get("location") or {}).get("name", ""),
             description=detail.get("content", ""),
             date=detail.get("first_published"), date_source="first_published",
             url=detail.get("absolute_url", ""), id=detail.get("id"),
-        )))
+        ))
+        if record:
+            rows.append(record)
+        else:
+            settings.reject(jid)
     return rows
 
 
@@ -194,7 +248,9 @@ def jobs_ashby(settings, company, slug):
 
 
 def jobs_workable(settings, company, slug):
+    settings = as_context(settings)
     data = _get_json(f"https://apply.workable.com/api/v1/widget/accounts/{quote(slug)}?details=true")
+    settings.note_ats_name(data.get("name"))
     rows = []
     for j in data.get("jobs", []):
         location = text_location(j.get("locations") or []) or text_location(
@@ -264,11 +320,13 @@ def _smartrecruiters_description(slug, jid) -> str:
 
 
 def jobs_smartrecruiters(settings, company, slug):
+    settings = as_context(settings)
     rows, offset = [], 0
     for _ in range(100):  # 10,000 postings cap per board
         data = _get_json(f"https://api.smartrecruiters.com/v1/companies/{quote(slug)}/postings?limit=100&offset={offset}")
         jobs = data.get("content") or []
         for j in jobs:
+            settings.note_ats_name((j.get("company") or {}).get("name"))
             loc = j.get("location") or {}
             remote = loc.get("remote") is True or str(loc.get("locationType") or "").upper() == "REMOTE"
             job = dict(
@@ -279,6 +337,8 @@ def jobs_smartrecruiters(settings, company, slug):
                 employment_type=(j.get("typeOfEmployment") or {}).get("label"),
             )
             record = make_record(settings, "SmartRecruiters", company, slug, job)
+            if record and settings.known_id(j.get("id"), job["url"]):
+                continue  # already stored: no detail call, just mark seen
             if record:
                 # The list has no description: fetch detail only for matches.
                 job["description"] = _smartrecruiters_description(slug, j.get("id"))
@@ -294,9 +354,11 @@ def jobs_smartrecruiters(settings, company, slug):
 
 
 def jobs_recruitee(settings, company, slug):
+    settings = as_context(settings)
     data = _get_json(f"https://{slug}.recruitee.com/api/offers/")
     rows = []
     for j in data.get("offers", []):
+        settings.note_ats_name(j.get("company_name"))
         loc = text_location(j.get("locations") or []) or text_location({k: j.get(k) for k in ("city", "country")})
         remote = j.get("remote") is True
         salary = j.get("salary") or {}
@@ -318,9 +380,12 @@ def jobs_recruitee(settings, company, slug):
 def jobs_breezy(settings, company, slug):
     """Breezy's JSON feed has no description; the backend fills it on demand."""
     data = _get_json(f"https://{slug}.breezy.hr/json")
+    settings = as_context(settings)
     jobs = data if isinstance(data, list) else data.get("jobs", [])
     rows = []
     for j in jobs:
+        company_info = j.get("company")
+        settings.note_ats_name(company_info.get("name") if isinstance(company_info, dict) else None)
         loc = j.get("location") or {}
         remote = isinstance(loc, dict) and loc.get("is_remote") is True
         _keep(rows, make_record(settings, "Breezy HR", company, slug, dict(
@@ -335,6 +400,7 @@ def jobs_breezy(settings, company, slug):
 
 
 def jobs_bamboohr(settings, company, slug):
+    settings = as_context(settings)
     data = _get_json(f"https://{slug}.bamboohr.com/careers/list")
     jobs = data.get("result", [])
     if isinstance(jobs, dict):
@@ -345,6 +411,8 @@ def jobs_bamboohr(settings, company, slug):
         jid = j.get("id")
         if not title or jid is None or not role_ok(title, settings):
             continue
+        if settings.skip_detail(jid, f"https://{slug}.bamboohr.com/careers/{jid}"):
+            continue
         location = text_location(j.get("location") or j.get("atsLocation"))
         try:
             detail = _get_json(f"https://{slug}.bamboohr.com/careers/{quote(str(jid))}/detail")
@@ -354,14 +422,18 @@ def jobs_bamboohr(settings, company, slug):
         if "jobOpening" in d:
             d = d["jobOpening"]
         remote = j.get("isRemote") is True or d.get("isRemote") is True or bool(REMOTE_RE.search(f"{title} {location}"))
-        _keep(rows, make_record(settings, "BambooHR", company, slug, dict(
+        record = make_record(settings, "BambooHR", company, slug, dict(
             title=title, location=location or text_location(d.get("location")),
             description=d.get("description") or "", remote=remote,
             date=d.get("datePosted"), date_source="datePosted",
             url=f"https://{slug}.bamboohr.com/careers/{jid}", id=jid,
             employment_type=d.get("employmentStatusLabel"),
             salary=d.get("compensation") if isinstance(d.get("compensation"), str) else None,
-        )))
+        ))
+        if record:
+            rows.append(record)
+        else:
+            settings.reject(jid)
     return rows
 
 
@@ -382,7 +454,9 @@ def workday_endpoint(slug):
 
 
 def jobs_workday(settings, company, slug):
+    settings = as_context(settings)
     base, site = workday_endpoint(slug)
+    public_base = base.split("/wday/cxs/")[0]
     rows, offset = [], 0
     for _ in range(200):  # max 4000 postings per board
         data = _get_json(base + "/jobs", payload={"appliedFacets": {}, "limit": 20, "offset": offset, "searchText": ""})
@@ -392,6 +466,9 @@ def jobs_workday(settings, company, slug):
             path = j.get("externalPath") or ""
             if not role_ok(title, settings) or not path.startswith("/"):
                 continue
+            url = f"{public_base}/{site}{path}"
+            if settings.skip_detail(url, path):
+                continue
             try:
                 detail = _get_json(base + path)
             except DETAIL_ERRORS:
@@ -400,19 +477,24 @@ def jobs_workday(settings, company, slug):
             # postedOn is relative ("Posted 3 days ago"); never turn it into a date.
             posted = info.get("startDate") or info.get("postedDate")
             if not posted:
+                settings.reject(path)
                 continue
             location = " | ".join(filter(None, [
                 text_location(j.get("locationsText")),
                 text_location(info.get("location")),
                 text_location(info.get("additionalLocations") or []),
             ]))
-            _keep(rows, make_record(settings, "Workday", company, slug, dict(
+            record = make_record(settings, "Workday", company, slug, dict(
                 title=title, location=location, description=info.get("jobDescription") or "",
                 workplace=str(info.get("workplaceType") or ""),
                 date=posted, date_source="jobPostingInfo.startDate",
-                url=f"{base.split('/wday/cxs/')[0]}/{site}{path}",
+                url=url,
                 id=info.get("jobReqId") or path, employment_type=info.get("timeType"),
-            )))
+            ))
+            if record:
+                rows.append(record)
+            else:
+                settings.reject(path)
         offset += len(jobs)
         if not jobs or offset >= data.get("total", offset):
             break
@@ -479,6 +561,7 @@ RIPPLING_API = "https://api.rippling.com/platform/api/ats/v1/board"
 
 def jobs_rippling(settings, company, slug):
     """List rows are per-location without dates; group by uuid, read detail for matches."""
+    settings = as_context(settings)
     base = f"{RIPPLING_API}/{quote(slug)}/jobs"
     listings = _get_json(base)
     if not isinstance(listings, list):
@@ -489,6 +572,8 @@ def jobs_rippling(settings, company, slug):
         if not jid or jid in seen or not role_ok(listing.get("name") or "", settings):
             continue
         seen.add(jid)
+        if settings.skip_detail(jid, listing.get("url")):
+            continue
         try:
             detail = _get_json(f"{base}/{quote(str(jid))}")
         except DETAIL_ERRORS as exc:
@@ -499,14 +584,19 @@ def jobs_rippling(settings, company, slug):
             # Role text first: remote_ok only reads the opening of the description.
             desc = " ".join(str(desc.get(k) or "") for k in ("role", "company"))
         locations = detail.get("workLocations") or [(listing.get("workLocation") or {}).get("label", "")]
-        _keep(rows, make_record(settings, "Rippling", detail.get("companyName") or company, slug, dict(
+        settings.note_ats_name(detail.get("companyName"))
+        record = make_record(settings, "Rippling", company, slug, dict(
             title=detail.get("name") or listing.get("name"),
             location=" | ".join(text_location(x) for x in locations if x),
             description=desc, date=detail.get("createdOn"), date_source="createdOn",
             url=detail.get("url") or listing.get("url") or f"https://ats.rippling.com/{slug}/jobs/{jid}",
             id=jid, employment_type=(detail.get("employmentType") or {}).get("label")
             if isinstance(detail.get("employmentType"), dict) else detail.get("employmentType"),
-        )))
+        ))
+        if record:
+            rows.append(record)
+        else:
+            settings.reject(jid)
     return rows
 
 
@@ -529,7 +619,7 @@ def process_board(settings: Settings, board):
     """Return (rows, error). One misbehaving board never aborts a cycle."""
     platform, company, slug = board
     try:
-        return ADAPTERS[platform](settings, company, slug), None
+        return ADAPTERS[platform](as_context(settings), company, slug), None
     except (ValueError, KeyError, TypeError, HTTPError, URLError, TimeoutError) as exc:
         return [], f"{platform}/{slug}: {str(exc)[:180]}"
     except Exception as exc:  # noqa: BLE001

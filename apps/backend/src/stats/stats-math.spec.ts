@@ -1,3 +1,4 @@
+import { collectorLiveness } from './stats.service';
 import { safeTimeZone, statsQuerySchema } from './stats.dto';
 import {
   addDays,
@@ -63,5 +64,48 @@ describe('stats query', () => {
     expect(() =>
       statsQuerySchema.parse({ from: '2024-01-01', to: '2026-01-01' }),
     ).toThrow();
+  });
+});
+
+describe('collectorLiveness', () => {
+  const now = Date.parse('2026-11-25T12:00:00Z');
+  const ago = (ms: number) => new Date(now - ms);
+
+  it('is running while progress heartbeats are fresh', () => {
+    const r = collectorLiveness(
+      {
+        status: 'running',
+        startedAt: ago(3_600_000),
+        lastProgressAt: ago(30_000),
+      },
+      now,
+    );
+    expect(r).toMatchObject({ running: true, stale: false });
+  });
+
+  it('treats a silent "running" session as not running (killed process)', () => {
+    const r = collectorLiveness(
+      {
+        status: 'running',
+        startedAt: ago(9e6),
+        lastProgressAt: ago(4 * 3600_000),
+      },
+      now,
+    );
+    expect(r).toMatchObject({ running: false, stale: true });
+  });
+
+  it('a recently stopped service is not stale; an old one is', () => {
+    expect(
+      collectorLiveness({ status: 'stopped', finishedAt: ago(3600_000) }, now)
+        .stale,
+    ).toBe(false);
+    expect(
+      collectorLiveness(
+        { status: 'interrupted', finishedAt: ago(5 * 3600_000) },
+        now,
+      ).stale,
+    ).toBe(true);
+    expect(collectorLiveness(null, now).stale).toBe(true);
   });
 });

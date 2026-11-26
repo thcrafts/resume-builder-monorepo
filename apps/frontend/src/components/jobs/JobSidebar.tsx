@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { readStored, writeStored } from "@/lib/storage";
-import { dayLabel } from "@/lib/time";
+import { dayLabel, relativeTime } from "@/lib/time";
 import {
   getCollectorStatus,
   localDayString,
@@ -411,7 +411,9 @@ export function JobSidebar({ onNavigate, onClose }: { onNavigate?: () => void; o
           <span>
             {!status.typesenseUp
               ? "Search index is offline — start Docker/Typesense (npm run infra:up)."
-              : "The job collector hasn't reported in 3h — is the service running (npm run dev)?"}
+              : `The job collector is not running${
+                  status.lastActivityAt ? ` (last active ${relativeTime(status.lastActivityAt)})` : ""
+                }. Start it with npm run dev; it catches up on missed postings (up to 7 days).`}
           </span>
         </div>
       ) : null}

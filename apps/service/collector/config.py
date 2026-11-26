@@ -40,9 +40,12 @@ class RunnerConfig:
     typesense_port: int
     typesense_protocol: str
     typesense_api_key: str
-    interval_min: int
     workers: int
     days: int
+    max_catch_up_days: int
+    hot_interval_min: int
+    warm_interval_min: int
+    cold_interval_min: int
     roles: str
     workable_global_hours: int
     discover_hours: int
@@ -58,9 +61,13 @@ class RunnerConfig:
             typesense_port=_int("TYPESENSE_PORT", 8118),
             typesense_protocol=os.environ.get("TYPESENSE_PROTOCOL", "http"),
             typesense_api_key=os.environ.get("TYPESENSE_API_KEY", "dev-typesense-key"),
-            interval_min=max(5, _int("COLLECT_INTERVAL_MIN", 60)),
             workers=min(64, max(1, _int("COLLECT_WORKERS", 32))),
             days=max(1, _int("COLLECT_DAYS", 3)),
+            # After downtime each board catches up since its last scan, capped here.
+            max_catch_up_days=max(1, _int("MAX_CATCH_UP_DAYS", 7)),
+            hot_interval_min=max(5, _int("HOT_INTERVAL_MIN", 30)),
+            warm_interval_min=max(15, _int("WARM_INTERVAL_MIN", 240)),
+            cold_interval_min=max(30, _int("COLD_INTERVAL_MIN", 720)),
             roles=os.environ.get("COLLECT_ROLES", "software-ai"),
             workable_global_hours=max(1, _int("WORKABLE_GLOBAL_INTERVAL_H", 6)),
             discover_hours=max(1, _int("DISCOVER_INTERVAL_H", 24)),

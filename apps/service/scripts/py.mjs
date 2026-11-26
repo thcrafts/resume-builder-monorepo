@@ -63,7 +63,8 @@ function setup({ dev = false } = {}) {
   }
   const req = dev ? 'requirements-dev.txt' : 'requirements.txt';
   console.log(`[service] installing ${req}`);
-  if (run(VENV_PY, ['-m', 'pip', 'install', '-q', '--disable-pip-version-check', '-r', req]) !== 0) {
+  // --retries/--timeout: survive slow or flaky connections to PyPI.
+  if (run(VENV_PY, ['-m', 'pip', 'install', '-q', '--disable-pip-version-check', '--retries', '10', '--timeout', '60', '-r', req]) !== 0) {
     console.error('[service] pip install failed');
     process.exit(1);
   }

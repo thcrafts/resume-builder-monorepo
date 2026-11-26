@@ -81,7 +81,12 @@ function checkDeps() {
   if (!stale) return ok('npm dependencies installed');
   if (CHECK) return fail('npm dependencies are missing or out of date', 'npm install');
   say('installing npm dependencies…');
-  if (!run('npm', ['install', '--no-audit', '--no-fund'])) fail('npm install failed');
+  // Slow / flaky networks: let npm retry each download, then retry the whole
+  // install once more (npm resumes from its cache).
+  const npmArgs = ['install', '--no-audit', '--no-fund', '--fetch-retries=5', '--fetch-retry-mintimeout=20000', '--fetch-retry-maxtimeout=120000'];
+  if (!run('npm', npmArgs) && !(say('npm install failed — retrying once…'), run('npm', npmArgs))) {
+    fail('npm install failed', 'check the network connection, then run: npm run setup');
+  }
   else ok('npm dependencies installed');
 }
 

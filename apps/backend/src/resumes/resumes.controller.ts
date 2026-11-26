@@ -48,7 +48,16 @@ export class ResumesController {
   @Get()
   @UsePipes(new ZodValidationPipe(filterResumeSchema))
   async findAll(@Request() req: AuthedRequest, @Query() filters: FilterResumeDto) {
-    return this.resumesService.findAllByUserId(req.user._id, filters);
+    const resumes = await this.resumesService.findAllByUserId(req.user._id, filters);
+    // Resumes built from a collected job carry its posting link and applied/failed state.
+    const jobs = await this.jobApplications.linksFor(
+      req.user._id,
+      resumes.map((r) => r.jobId).filter((id): id is string => !!id),
+    );
+    return resumes.map((r) => ({
+      ...r,
+      job: r.jobId ? (jobs.get(r.jobId) ?? null) : null,
+    }));
   }
 
   @UseGuards(JwtAuthGuard)

@@ -170,7 +170,7 @@ function Skeleton() {
 export function JobSidebar({ onNavigate, onClose }: { onNavigate?: () => void; onClose?: () => void }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const { refreshKey } = useJobBoard();
+  const { refreshKey, refresh } = useJobBoard();
   const today = useToday();
   const [pickedDay, setPickedDay] = React.useState<string | null>(null);
   const day = pickedDay ?? today;
@@ -253,12 +253,13 @@ export function JobSidebar({ onNavigate, onClose }: { onNavigate?: () => void; o
         updateLocal(job.id, optimistic);
         try {
           updateLocal(job.id, await setJobApplied(job.id, !previous));
+          refresh(); // keep the resumes list in sync
         } catch {
           updateLocal(job.id, previous);
           toast.error("Could not update applied state");
         }
       }),
-    [updateLocal, withBusy],
+    [updateLocal, withBusy, refresh],
   );
 
   const handleToggleFailed = React.useCallback(
@@ -274,12 +275,13 @@ export function JobSidebar({ onNavigate, onClose }: { onNavigate?: () => void; o
         });
         try {
           updateLocal(job.id, await setJobFailed(job.id, failed));
+          refresh(); // keep the resumes list in sync
         } catch {
           updateLocal(job.id, previous);
           toast.error("Could not update failed state");
         }
       }),
-    [updateLocal, withBusy],
+    [updateLocal, withBusy, refresh],
   );
 
   const filtersActive =

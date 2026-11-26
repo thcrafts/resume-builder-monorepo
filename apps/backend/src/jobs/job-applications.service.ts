@@ -12,6 +12,16 @@ export interface ApplicationState {
   resumeId: string | null;
 }
 
+export interface ResumeJobLink {
+  id: string;
+  url: string;
+  title: string;
+  company: string;
+  closed: boolean;
+  appliedAt: Date | null;
+  failedAt: Date | null;
+}
+
 export function toState(
   app: Pick<JobApplication, 'appliedAt' | 'failedAt' | 'source' | 'resumeId'>,
 ): ApplicationState {
@@ -55,6 +65,49 @@ export class JobApplicationsService {
       .lean()
       .exec();
     return new Map(apps.map((a) => [a.jobId, toState(a)]));
+  }
+
+  /** Posting link + this user's applied/failed state for jobs referenced by resumes. */
+  async linksFor(
+    userId: string,
+    jobIds: string[],
+  ): Promise<Map<string, ResumeJobLink>> {
+    const ids = [...new Set(jobIds)];
+    if (!ids.length) return new Map();
+    const [jobs, apps] = await Promise.all([
+      this.jobModel
+        .find(
+          { _id: { $in: ids } },
+          { url: 1, title: 1, company: 1, closedAt: 1 },
+        )
+        .lean()
+        .exec(),
+      this.applicationModel
+        .find(
+          { userId: new Types.ObjectId(userId), jobId: { $in: ids } },
+          { jobId: 1, appliedAt: 1, failedAt: 1 },
+        )
+        .lean()
+        .exec(),
+    ]);
+    const appByJob = new Map(apps.map((a) => [a.jobId, a]));
+    return new Map(
+      jobs.map((j) => {
+        const app = appByJob.get(j._id);
+        return [
+          j._id,
+          {
+            id: j._id,
+            url: j.url,
+            title: j.title,
+            company: j.company,
+            closed: !!j.closedAt,
+            appliedAt: app?.appliedAt ?? null,
+            failedAt: app?.failedAt ?? null,
+          },
+        ];
+      }),
+    );
   }
 
   async forJob(

@@ -12,6 +12,8 @@ import {
   Copy,
   Pencil,
   RefreshCw,
+  ExternalLink,
+  X as XIcon,
 } from "lucide-react";
 import { Link, useNavigate } from "react-router";
 import {
@@ -74,6 +76,8 @@ import {
   Spinner,
 } from "../../components/ui/misc";
 import { cn } from "../../lib/utils";
+import { setJobFailed } from "../../services/jobService";
+import { useJobBoard } from "../../components/jobs/JobBoardContext";
 
 
 const Resumes: React.FC = () => {
@@ -542,6 +546,42 @@ const Resumes: React.FC = () => {
     }
   };
 
+  const { refreshKey: jobBoardKey, refresh: refreshJobBoard } = useJobBoard();
+  const [jobBusyIds, setJobBusyIds] = React.useState<Set<string>>(new Set());
+
+  // Applied/failed changed in the job board sidebar: refresh rows quietly.
+  React.useEffect(() => {
+    if (jobBoardKey > 0) void loadResumesRef.current(filtersRef.current, { silent: true });
+  }, [jobBoardKey]);
+
+  const handleToggleJobFailed = async (resume: ResumeResponse) => {
+    const job = resume.job;
+    if (!job) return;
+    const failed = !job.failedAt;
+    const patch = (failedAt: string | null) =>
+      setResumes((prev) =>
+        prev.map((r) =>
+          r.job?.id === job.id && r.job ? { ...r, job: { ...r.job, failedAt } } : r,
+        ),
+      );
+    setJobBusyIds((s) => new Set(s).add(job.id));
+    patch(failed ? new Date().toISOString() : null);
+    try {
+      const application = await setJobFailed(job.id, failed);
+      patch(application?.failedAt ?? null);
+      refreshJobBoard();
+    } catch {
+      patch(job.failedAt);
+      toast.error("Could not update the job's failed state");
+    } finally {
+      setJobBusyIds((s) => {
+        const next = new Set(s);
+        next.delete(job.id);
+        return next;
+      });
+    }
+  };
+
   const handleOpenMetadataEdit = (resume: ResumeResponse) => {
     setMetadataResume(resume);
     setMetadataCompanyName(resume.companyName);
@@ -940,8 +980,12 @@ const Resumes: React.FC = () => {
                 const progressLabel = formatProgressLabel(
                   generateProgressById[resume._id],
                 );
+                const jobFailed = !!resume.job?.failedAt;
                 return (
-                  <TableRow key={resume._id}>
+                  <TableRow
+                    key={resume._id}
+                    className={cn(jobFailed && "bg-rose-500/[0.06] hover:bg-rose-500/10")}
+                  >
                     <TableCell>
                       <Checkbox
                         checked={selectedResumes.has(resume._id)}
@@ -958,6 +1002,40 @@ const Resumes: React.FC = () => {
                       >
                         {resume.companyName}
                       </button>
+                      {resume.job ? (
+                        <div className="mt-1 flex flex-wrap items-center justify-center gap-1.5 text-[11px]">
+                          {resume.job.url ? (
+                            <a
+                              href={resume.job.url}
+                              target="_blank"
+                              rel="noreferrer noopener"
+                              className="inline-flex items-center gap-0.5 font-medium text-sky-700 underline-offset-2 hover:underline dark:text-sky-300"
+                              title={`${resume.job.title} — open the original posting`}
+                            >
+                              Posting
+                              <ExternalLink className="h-3 w-3" />
+                            </a>
+                          ) : null}
+                          {resume.job.closed ? (
+                            <span className="rounded bg-muted px-1 text-muted-foreground">Closed</span>
+                          ) : null}
+                          <button
+                            type="button"
+                            disabled={jobBusyIds.has(resume.job.id)}
+                            onClick={() => void handleToggleJobFailed(resume)}
+                            title={jobFailed ? "Undo failed" : "Mark this application as failed"}
+                            className={cn(
+                              "inline-flex items-center gap-0.5 rounded px-1.5 py-px font-semibold transition-colors disabled:opacity-50",
+                              jobFailed
+                                ? "bg-rose-500 text-white hover:bg-rose-600"
+                                : "border border-rose-500/40 text-rose-600 hover:bg-rose-500 hover:text-white dark:text-rose-400",
+                            )}
+                          >
+                            <XIcon className="h-3 w-3" strokeWidth={2.5} />
+                            {jobFailed ? "Failed" : "Fail"}
+                          </button>
+                        </div>
+                      ) : null}
                     </TableCell>
                     <TableCell className="text-center">
                       <button

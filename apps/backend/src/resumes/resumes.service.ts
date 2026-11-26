@@ -514,7 +514,7 @@ export class ResumesService {
       startDate?: Date;
       endDate?: Date;
     },
-  ): Promise<Resume[]> {
+  ) {
     const query: any = { userId };
 
     // Apply filters if provided
@@ -544,7 +544,7 @@ export class ResumesService {
       }
     }
 
-    return this.resumeModel.find(query).sort({ createdAt: -1 }).exec();
+    return this.resumeModel.find(query).sort({ createdAt: -1 }).lean().exec();
   }
 
   async findOne(id: string, userId: string): Promise<Resume | null> {

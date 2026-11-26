@@ -32,6 +32,18 @@ export interface ResumeResponse {
   answers?: Array<{ question: string; answer: string }>;
   createdAt?: string;
   updatedAt?: string;
+  /** Collected job this resume was built from (job board), with this user's applied/failed state. */
+  job?: ResumeJobLink | null;
+}
+
+export interface ResumeJobLink {
+  id: string;
+  url: string;
+  title: string;
+  company: string;
+  closed: boolean;
+  appliedAt: string | null;
+  failedAt: string | null;
 }
 
 const api = ApiClient.getInstance();

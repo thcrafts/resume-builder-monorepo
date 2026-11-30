@@ -155,6 +155,8 @@ export class JobApplicationsService {
         failed: a.failedAt != null,
         failedAt: a.failedAt ?? null,
         jobId: a.jobId,
+        // The resume sent with that application (extension reuses it).
+        ...(a.resumeId ? { resumeId: String(a.resumeId) } : {}),
       });
     }
     for (const r of resumes) {

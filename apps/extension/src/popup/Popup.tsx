@@ -9,6 +9,7 @@ import {
   type ApplyDefaults,
   type JobMatch,
   type PageContext,
+  type ProfileResponse,
   type ResumeListItem,
   type SessionUser,
   type StepName,
@@ -83,20 +84,63 @@ function captureIsFor(capture: ApplyCapture | null, page: PageContext | null, ma
   return tokenOverlap(capture.companyName, company) >= 0.72;
 }
 
-/** A finished resume already built for this company + role. */
-function existingResumeFor(resumes: ResumeListItem[], company: string, role: string): ResumeListItem | null {
-  if (!company) return null;
-  let best: ResumeListItem | null = null;
-  let bestScore = 0;
-  for (const r of resumes) {
-    const c = tokenOverlap(company, r.companyName);
-    const t = role ? tokenOverlap(role, r.roleType) : 0.6;
-    if (c >= 0.72 && t >= 0.6 && c + t > bestScore) {
-      best = r;
-      bestScore = c + t;
+/** `applied`: sent with an application; `latest`: newest built for the role. */
+type Preferred = { resume: ResumeListItem; reason: string; tag: 'applied' | 'latest' };
+
+const newestFirst = (list: ResumeListItem[]) =>
+  [...list].sort((a, b) => Date.parse(b.createdAt ?? '') - Date.parse(a.createdAt ?? ''));
+
+/**
+ * The resume to use without tailoring again, newest application first:
+ * 1. the one sent with your application to this exact board job,
+ * 2. the one from your latest earlier application to the same company + role,
+ * 3. the latest one you built for that company + role.
+ */
+function preferredResumeFor(
+  resumes: ResumeListItem[],
+  match: JobMatch | null,
+  company: string,
+  role: string,
+): Preferred | null {
+  const ready = new Map(resumes.map((r) => [r._id, r]));
+  const app = match?.job?.application;
+  if (app?.resumeId && ready.has(app.resumeId)) {
+    return { resume: ready.get(app.resumeId)!, reason: `Sent with your application on ${shortDate(app.appliedAt)}`, tag: 'applied' };
+  }
+  // appliedBefore is newest first.
+  for (const entry of match?.appliedBefore ?? []) {
+    const r = entry.resumeId ? ready.get(entry.resumeId) : undefined;
+    if (r) {
+      return {
+        resume: r,
+        reason:
+          entry.kind === 'application'
+            ? `From your application on ${shortDate(entry.at)}`
+            : `Built ${shortDate(r.createdAt)} for this role`,
+        tag: entry.kind === 'application' ? 'applied' : 'latest',
+      };
     }
   }
-  return best;
+  if (!company) return null;
+  for (const r of newestFirst(resumes)) {
+    const c = tokenOverlap(company, r.companyName);
+    const t = role ? tokenOverlap(role, r.roleType) : 0.6;
+    if (c >= 0.72 && t >= 0.6) return { resume: r, reason: `Built ${shortDate(r.createdAt)} for this role`, tag: 'latest' };
+  }
+  return null;
+}
+
+/** Contact details forms get filled with (mirrors buildApplicant). */
+function fillDetails(profile: ProfileResponse | null) {
+  if (!profile) return null;
+  const contact = profile.contacts?.find((c) => c.isPrimary) ?? profile.contacts?.[0];
+  return {
+    name: profile.name || '',
+    email: contact?.email || profile.email || '',
+    phone: contact?.phone || '',
+    linkedin: contact?.linkedin || '',
+    address: contact?.address || '',
+  };
 }
 
 function Logo() {
@@ -164,6 +208,7 @@ export function Popup() {
   const [picking, setPicking] = useState(false);
   const [pickQuery, setPickQuery] = useState('');
   const [markedApplied, setMarkedApplied] = useState(false);
+  const [profile, setProfile] = useState<ProfileResponse | null>(null);
 
   // settings
   const [defaults, setDefaults] = useState<ApplyDefaults>(DEFAULT_APPLY_DEFAULTS);
@@ -187,6 +232,9 @@ export function Popup() {
       ]);
       setTab(state);
       setResumes(listed.resumes ?? []);
+      void send<{ profile?: ProfileResponse }>({ type: 'GET_PROFILE' }, 10000)
+        .then((r) => setProfile(r.profile ?? null))
+        .catch(() => undefined);
       await refreshCapture();
     } catch (e) {
       setError(friendly(e));
@@ -231,15 +279,19 @@ export function Popup() {
   const busy = !!(fresh && BUSY.includes(relevant.status)) || !!tab.running;
   const company = match?.job?.company || relevant?.companyName || page?.companyGuess || '';
   const role = match?.job?.title || relevant?.roleType || page?.roleGuess || '';
-  const existing = useMemo(() => existingResumeFor(resumes, company, role), [resumes, company, role]);
+  const preferred = useMemo(() => preferredResumeFor(resumes, match, company, role), [resumes, match, company, role]);
+  const details = fillDetails(profile);
+  const missing = details
+    ? (['email', 'phone', 'linkedin'] as const).filter((k) => !details[k])
+    : [];
   const onWebPage = !!page?.url && /^https?:/.test(page.url);
 
   // Default resume: this job's tailored one, else an earlier one for it.
   useEffect(() => {
     if (relevant?.resumeId && relevant.status !== 'generating' && relevant.status !== 'extracting') {
       setResumeId(relevant.resumeId);
-    } else if (existing) setResumeId((cur) => cur || existing._id);
-  }, [relevant?.resumeId, relevant?.status, existing]);
+    } else if (preferred) setResumeId((cur) => cur || preferred.resume._id);
+  }, [relevant?.resumeId, relevant?.status, preferred]);
 
   // While something runs, poll too (the broadcast is lost if the popup reopened).
   useEffect(() => {
@@ -415,6 +467,26 @@ export function Popup() {
       <div className="wrap">
         {header}
         <div className="card">
+          <h2>Your details</h2>
+          <p className="muted small">Typed into every form. Edit them in Rolefit → Settings → Candidate (primary contact).</p>
+          {details ? (
+            <dl className="details">
+              <dt>Name</dt>
+              <dd>{details.name || <em>missing</em>}</dd>
+              <dt>Email</dt>
+              <dd>{details.email || <em>missing</em>}</dd>
+              <dt>Phone</dt>
+              <dd>{details.phone || <em>missing</em>}</dd>
+              <dt>LinkedIn</dt>
+              <dd className="ellipsis">{details.linkedin || <em>missing</em>}</dd>
+              <dt>Address</dt>
+              <dd className="ellipsis">{details.address || <em>missing</em>}</dd>
+            </dl>
+          ) : (
+            <div className="muted small">Loading…</div>
+          )}
+        </div>
+        <div className="card">
           <h2>Answers for common questions</h2>
           <p className="muted small">Used when a form asks these. Leave blank to skip.</p>
           <label>
@@ -546,9 +618,11 @@ export function Popup() {
                 ? relevant?.stage || 'Working…'
                 : tailored
                   ? `Ready: ${relevant?.companyName} — ${relevant?.roleType}`
-                  : existing
-                    ? `You already have one for this job (${shortDate(existing.createdAt)}).`
-                    : 'A resume written for this exact job, in about a minute.'
+                  : selected && preferred?.resume._id === selected._id
+                    ? `${preferred.reason} — ready to use.`
+                    : selected
+                      ? `Using a resume you picked (built ${shortDate(selected.createdAt)}).`
+                      : 'A resume written for this exact job, in about a minute.'
             }
             state={runningStep === 'tailor' ? 'running' : haveResume ? 'done' : 'next'}
           >
@@ -586,7 +660,10 @@ export function Popup() {
                       <span className="ellipsis">
                         <strong>{r.companyName}</strong> — {r.roleType}
                       </span>
-                      <span className="muted small">{shortDate(r.createdAt)}</span>
+                      <span className="muted small nowrap">
+                        {preferred?.resume._id === r._id ? <span className="tag">{preferred.tag}</span> : null}
+                        {shortDate(r.createdAt)}
+                      </span>
                     </button>
                   </li>
                 ))}
@@ -635,6 +712,21 @@ export function Popup() {
               >
                 {filled ? 'Fill again' : 'Fill form'}
               </button>
+            ) : null}
+            {details && runningStep !== 'fill' ? (
+              <div className="fills-as small muted" title="From Rolefit → Settings → Candidate → primary contact">
+                Fills as {details.name || 'you'}
+                {details.email ? ` · ${details.email}` : ''}
+                {details.phone ? ` · ${details.phone}` : ''}
+                {details.linkedin ? ' · LinkedIn ✓' : ''}
+              </div>
+            ) : null}
+            {missing.length ? (
+              <div className="alert warn small">
+                No {missing.map((k) => ({ email: 'email', phone: 'phone number', linkedin: 'LinkedIn URL' })[k]).join(', ')} in
+                your Rolefit profile — those fields stay empty. Add them in Rolefit → Settings →
+                Candidate → Contacts.
+              </div>
             ) : null}
             {filled && match?.job ? (
               applied ? (

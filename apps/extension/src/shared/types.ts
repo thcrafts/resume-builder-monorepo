@@ -252,7 +252,7 @@ export interface JobMatch {
     company: string;
     url: string;
     closed: boolean;
-    application: { appliedAt: string; failedAt: string | null } | null;
+    application: { appliedAt: string; failedAt: string | null; resumeId: string | null } | null;
   } | null;
   appliedBefore: AppliedBeforeEntry[];
 }

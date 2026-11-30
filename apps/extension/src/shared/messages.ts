@@ -24,6 +24,8 @@ export type ExtensionMessage =
   | { type: 'GET_CAPTURE' }
   /** Page context + job-board match for the active tab (popup). */
   | { type: 'GET_TAB_STATE' }
+  /** The signed-in user's profile (what forms get filled with). */
+  | { type: 'GET_PROFILE' }
   /** Run one step from the popup; progress arrives as CAPTURE_PROGRESS. */
   | { type: 'RUN_STEP'; step: StepName; resumeId?: string }
   | { type: 'MARK_APPLIED'; jobId: string }

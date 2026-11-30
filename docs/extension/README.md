@@ -20,9 +20,23 @@
 | **2. Draft answers** (optional) | Reads the questions on the application form and drafts answers from the resume. |
 | **3. Fill form** | Types your details like a person and uploads the resume (and cover letter if one exists). Fields it is unsure about stay for you. **Never clicks Submit.** After submitting, *Mark as applied* (board jobs). |
 
-Before step 1 the popup shows the job, whether it is on your board, a red
+Before step 1 the popup shows the job, whether it is on your board and a red
 **"You applied to this role before"** warning (same company + title as an
-earlier resume or application), and the resume you already built for it.
+earlier resume or application).
+
+If you applied before, step 1 is already done: the popup selects, in order,
+the resume sent with your application to this job, the one from your latest
+earlier application to the same company + role, or the latest resume you
+built for it. *Tailor a new one* and *pick one you built* stay available.
+
+### Your details
+
+Forms get your name (account), and from your **primary contact** in Rolefit →
+Settings → Candidate: email (falls back to the account email), phone, address
+and LinkedIn; GitHub and website come from the resume. The popup shows
+*Fills as …* above step 3, warns when email, phone or LinkedIn is missing, and
+lists everything under ⚙ → *Your details*. Nothing is stored in the
+extension: the profile is read from the server on every fill.
 
 Hotkeys run the same steps on the active tab: `Alt+Shift+1` / `2` / `3`
 (change at `chrome://extensions/shortcuts`).

@@ -127,6 +127,8 @@ describe('JobApplicationsService.appliedBefore', () => {
       failed: true,
       failedAt: new Date('2026-11-22'),
       url: 'https://stripe.com/jobs/1',
+      // The resume sent with that application, for reuse.
+      resumeId: String(resumeLinked),
     });
     expect(result[1]).toMatchObject({
       resumeId: String(resumeManual),
@@ -142,7 +144,9 @@ describe('JobApplicationsService.appliedBefore', () => {
       'Backend Engineer',
     );
     expect(
-      result.filter((r) => r.resumeId === String(resumeLinked)),
+      result.filter(
+        (r) => r.kind === 'resume' && r.resumeId === String(resumeLinked),
+      ),
     ).toHaveLength(0);
   });
 

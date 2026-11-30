@@ -1,6 +1,6 @@
 import type { ExtensionMessage } from '../shared/messages';
 import type { PageContext } from '../shared/types';
-import { answerQuestions, listResumes, login, markJobApplied, matchJob, probeNestApi } from './api';
+import { answerQuestions, getProfile, listResumes, login, markJobApplied, matchJob, probeNestApi } from './api';
 import { runCommand, runStep, runningStep } from './commands';
 import {
   fillActiveTab,
@@ -165,6 +165,10 @@ async function handle(
         title: page.roleGuess,
       }).catch(() => null);
       return { page, match, running: runningStep() };
+    }
+    case 'GET_PROFILE': {
+      await persistNestBase().catch(() => undefined);
+      return { profile: await getProfile() };
     }
     case 'RUN_STEP': {
       // Long-running: answer now, report progress via CAPTURE_PROGRESS so the

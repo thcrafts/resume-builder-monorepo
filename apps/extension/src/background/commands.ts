@@ -123,6 +123,42 @@ async function stage(patch: Partial<ApplyCapture> & { stage: string }): Promise<
   return capture;
 }
 
+/** Same posting: same host and path, ignoring an /apply or /application suffix. */
+function sameJobPage(a: string, b: string): boolean {
+  try {
+    const x = new URL(a);
+    const y = new URL(b);
+    const path = (u: URL) => u.pathname.replace(/\/(apply|application)\/?$/i, '').replace(/\/$/, '');
+    return x.host === y.host && path(x) === path(y);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Steps 2 / 3 started on a page step 1 never saw (a resume you picked): move
+ * the saved status to this page so the popup shows its progress and errors.
+ */
+async function adoptTab(tab: chrome.tabs.Tab, resumeId: string | undefined): Promise<ApplyCapture | null> {
+  const capture = await getCapture();
+  if (tab.url && (!capture?.sourceUrl || !sameJobPage(capture.sourceUrl, tab.url))) {
+    return upsertCapture({
+      sourceUrl: tab.url,
+      jobId: null,
+      companyName: '',
+      roleType: '',
+      jobDescription: '',
+      questions: [],
+      answers: [],
+      resumeId: resumeId ?? capture?.resumeId ?? null,
+      status: 'ready',
+      stage: undefined,
+      failureMessage: undefined,
+    });
+  }
+  return capture;
+}
+
 async function safeMatch(page: PageCapture): Promise<JobMatch | null> {
   try {
     return await matchJob({ url: page.pageUrl, company: page.companyGuess, title: page.roleGuess });
@@ -204,7 +240,7 @@ async function draftAnswers(resumeId?: string): Promise<void> {
   const tab = await activeTab();
   await requireLogin(tab.id!);
   await persistNestBase();
-  let capture = await getCapture();
+  let capture = await adoptTab(tab, resumeId);
   const id = resumeId || capture?.resumeId;
   if (!id) throw new Error('Tailor or pick a resume first (step 1).');
   if (resumeId && resumeId !== capture?.resumeId) capture = await upsertCapture({ resumeId });
@@ -240,7 +276,7 @@ async function fillForm(resumeId?: string): Promise<void> {
   const tab = await activeTab();
   await requireLogin(tab.id!);
   await persistNestBase();
-  const capture = await getCapture();
+  const capture = await adoptTab(tab, resumeId);
   const id = resumeId || capture?.resumeId;
   if (!id) throw new Error('Tailor or pick a resume first (step 1).');
   if (resumeId && resumeId !== capture?.resumeId) await upsertCapture({ resumeId });
@@ -275,6 +311,8 @@ export async function runStep(step: StepName, resumeId?: string): Promise<void> 
   }
   running = step;
   try {
+    // A new attempt: forget the previous step's error.
+    await upsertCapture({ failureMessage: undefined });
     if (step === 'tailor') await tailorResume();
     else if (step === 'answer') await draftAnswers(resumeId);
     else await fillForm(resumeId);

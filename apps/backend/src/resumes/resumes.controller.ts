@@ -14,6 +14,7 @@ import {
   Query,
   NotFoundException,
   BadRequestException,
+  HttpException,
 } from '@nestjs/common';
 import { type Response } from 'express';
 
@@ -278,15 +279,25 @@ export class ResumesController {
       req.user._id,
     );
 
-    // Parse questions from text and answer them in a single AI call
-    const qaPairs = await this.resumesService.parseAndAnswerQuestions(
-      answerQuestionsDto.questions,
-      resumeJson,
-      resume.jobDescription,
-      req.user._id,
-      resume.aiModel,
-      resume.aiVersion,
-    );
+    // Same clear 400 as Generate when no OpenRouter key is set.
+    await this.resumesService.validateApiKeyForGeneration(req.user._id);
+
+    // Parse questions from text and answer them in a single AI call. AI /
+    // provider failures become a readable 400, not "Internal server error".
+    let qaPairs: Array<{ question: string; answer: string }>;
+    try {
+      qaPairs = await this.resumesService.parseAndAnswerQuestions(
+        answerQuestionsDto.questions,
+        resumeJson,
+        resume.jobDescription,
+        req.user._id,
+        resume.aiModel,
+        resume.aiVersion,
+      );
+    } catch (error) {
+      if (error instanceof HttpException) throw error;
+      throw new BadRequestException(formatAiProviderError(error));
+    }
 
     if (qaPairs.length === 0) {
       throw new NotFoundException(

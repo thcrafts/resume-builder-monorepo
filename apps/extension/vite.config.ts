@@ -31,6 +31,9 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     emptyOutDir: true,
+    // The preload helper injects <link> tags via `document`, which does not
+    // exist in the background service worker.
+    modulePreload: false,
     rollupOptions: {
       // Extra extension page (opened on install and from Settings).
       input: { welcome: path.resolve(root, 'welcome.html') },

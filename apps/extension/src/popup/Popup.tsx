@@ -69,7 +69,7 @@ const shortDate = (iso?: string | null) =>
 
 /** Same job: board id, same posting path, or same company + role. */
 function captureIsFor(capture: ApplyCapture | null, page: PageContext | null, match: JobMatch | null): boolean {
-  if (!capture || !capture.companyName) return false;
+  if (!capture) return false;
   if (match?.job && capture.jobId) return capture.jobId === match.job.id;
   if (!page?.url) return false;
   try {
@@ -81,7 +81,7 @@ function captureIsFor(capture: ApplyCapture | null, page: PageContext | null, ma
     /* compare by name below */
   }
   const company = match?.job?.company || page.companyGuess;
-  return tokenOverlap(capture.companyName, company) >= 0.72;
+  return !!capture.companyName && tokenOverlap(capture.companyName, company) >= 0.72;
 }
 
 /** `applied`: sent with an application; `latest`: newest built for the role. */
@@ -301,7 +301,11 @@ export function Popup() {
   }, [busy, refreshCapture]);
 
   const selected = resumes.find((r) => r._id === resumeId) ?? null;
-  const tailored = !!relevant?.resumeId && ['ready', 'answering', 'answered', 'filling', 'filled'].includes(relevant.status);
+  // Tailored by step 1 for this job (a picked resume has no job name here).
+  const tailored =
+    !!relevant?.resumeId &&
+    !!relevant.companyName &&
+    ['ready', 'answering', 'answered', 'filling', 'filled'].includes(relevant.status);
   const haveResume = !!selected || tailored;
   const answered = relevant?.status === 'answered' || (relevant?.answers.length ?? 0) > 0;
   const filled = relevant?.status === 'filled';

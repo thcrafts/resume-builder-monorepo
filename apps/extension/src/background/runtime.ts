@@ -8,6 +8,9 @@ import {
   tryDownloadCoverLetterPdf,
 } from './api';
 import { getApiBaseUrl, getDefaults, saveSettings } from './storage';
+// Static on purpose: a dynamic import() in the service worker goes through
+// Vite's preload helper, which uses `document` ("document is not defined").
+import { buildApplicant } from '../shared/applicant';
 
 export async function persistNestBase(
   preferred?: string,
@@ -76,7 +79,6 @@ export async function fillActiveTab(resumeId: string): Promise<{
     getDefaults(),
   ]);
   const cover = await tryDownloadCoverLetterPdf(resumeId);
-  const { buildApplicant } = await import('../shared/applicant');
   const applicant = buildApplicant({
     profile,
     resume,

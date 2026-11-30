@@ -2,6 +2,8 @@ import type { ExtensionMessage } from '../shared/messages';
 import type { PageContext } from '../shared/types';
 import { answerQuestions, getProfile, listResumes, login, markJobApplied, matchJob, probeNestApi } from './api';
 import { runCommand, runStep, runningStep } from './commands';
+// Static: see runtime.ts (no dynamic import() in the service worker).
+import { detectAdapter } from '../adapters';
 import {
   fillActiveTab,
   injectContentScript,
@@ -68,7 +70,6 @@ async function pageContext(): Promise<PageContext> {
   const withForm = contexts.find((c) => c?.isApplyPage);
   if (withForm) return { ...withForm, url: tab.url };
   if (contexts[0]) return { ...contexts[0], url: tab.url };
-  const { detectAdapter } = await import('../adapters');
   return {
     url: tab.url,
     title: tab.title || '',

@@ -50,6 +50,23 @@ export class JobsController {
     return this.jobsService.list(req.user._id, query);
   }
 
+  /** The collected job a URL belongs to (browser extension). */
+  @Get('match')
+  match(
+    @Request() req: AuthedRequest,
+    @Query('url') url?: string,
+    @Query('company') company?: string,
+    @Query('title') title?: string,
+  ) {
+    const clip = (v?: string, n = 2000) =>
+      typeof v === 'string' ? v.slice(0, n) : undefined;
+    return this.jobsService.match(req.user._id, {
+      url: clip(url),
+      company: clip(company, 200),
+      title: clip(title, 200),
+    });
+  }
+
   @Get(':id')
   detail(@Request() req: AuthedRequest, @Param('id', JobIdPipe) id: string) {
     return this.jobsService.detail(req.user._id, id);

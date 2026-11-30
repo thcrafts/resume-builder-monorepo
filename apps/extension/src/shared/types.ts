@@ -163,6 +163,7 @@ export interface ProfileResponse {
   }>;
   defaultAiModel?: string;
   defaultAiVersion?: string;
+  generationMode?: 'normal' | 'optimized';
 }
 
 export interface ResumeListItem {
@@ -226,7 +227,37 @@ export type CaptureStatus =
   | 'ready'
   | 'answering'
   | 'answered'
+  | 'filling'
+  | 'filled'
   | 'failed';
+
+/** An earlier application to the same company + title (from the web app). */
+export interface AppliedBeforeEntry {
+  kind: 'resume' | 'application';
+  company: string;
+  title: string;
+  at: string;
+  status?: string;
+  failed?: boolean;
+  failedAt?: string | null;
+  url?: string | null;
+  resumeId?: string;
+}
+
+/** The Rolefit job-board posting the current tab belongs to, if any. */
+export interface JobMatch {
+  job: {
+    id: string;
+    title: string;
+    company: string;
+    url: string;
+    closed: boolean;
+    application: { appliedAt: string; failedAt: string | null } | null;
+  } | null;
+  appliedBefore: AppliedBeforeEntry[];
+}
+
+export type StepName = 'tailor' | 'answer' | 'fill';
 
 export interface ApplyCapture {
   sourceUrl: string;
@@ -234,7 +265,11 @@ export interface ApplyCapture {
   roleType: string;
   jobDescription: string;
   resumeId: string | null;
+  /** Job-board posting this capture is for (marks it applied on completion). */
+  jobId?: string | null;
   status: CaptureStatus;
+  /** Human-readable current step, shown in the popup. */
+  stage?: string;
   questions: string[];
   answers: QaPair[];
   failureMessage?: string;

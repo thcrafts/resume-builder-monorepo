@@ -31,5 +31,9 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     emptyOutDir: true,
+    rollupOptions: {
+      // Extra extension page (opened on install and from Settings).
+      input: { welcome: path.resolve(root, 'welcome.html') },
+    },
   },
 });

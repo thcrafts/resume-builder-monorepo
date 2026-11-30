@@ -32,19 +32,23 @@ Auth header for protected routes: `Authorization: Bearer <access_token>`.
 | `PUT` | `/api/users/:id` | JWT + Admin | Update user |
 | `DELETE` | `/api/users/:id` | JWT + Admin | Delete user |
 
-## Resumes (13)
+## Resumes (17)
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
-| `GET` | `/api/resumes` | JWT | List resumes; query: `companyName`, `roleType`, `startDate`, `endDate` |
+| `GET` | `/api/resumes` | JWT | Slim list (no JSON/JD/cover letter); optional query: `companyName`, `roleType`, `startDate`, `endDate` |
+| `GET` | `/api/resumes/search?q=` | JWT | `{ ids }` matching company or role (Typesense, typo-tolerant); `ids: null` = search offline |
 | `GET` | `/api/resumes/templates/:template/preview` | JWT | Sample template PDF |
 | `POST` | `/api/resumes/generate` | JWT | SSE: `{ type:'started', resumeId }` then background AI |
+| `POST` | `/api/resumes/extract-job-posting` | JWT | Company, title and description from page text (extension) |
 | `POST` | `/api/resumes/from-json` | JWT | Manual resume; returns PDF |
 | `POST` | `/api/resumes/answer-questions` | JWT | Body `{ resumeId, questions }` |
 | `GET` | `/api/resumes/:id` | JWT | Get resume |
+| `PUT` | `/api/resumes/:id` | JWT | Rename: `{ companyName, roleType }` |
 | `GET` | `/api/resumes/:id/download` | JWT | Resume PDF |
 | `GET` | `/api/resumes/:id/download-json` | JWT | Resume JSON file |
 | `POST` | `/api/resumes/:id/retry` | JWT | Restart failed AI generation |
+| `POST` | `/api/resumes/:id/regenerate` | JWT | Generate a completed resume again |
 | `POST` | `/api/resumes/:id/generate-cover-letter` | JWT | Cover letter PDF |
 | `GET` | `/api/resumes/:id/download-cover-letter` | JWT | Download cover letter PDF |
 | `DELETE` | `/api/resumes/bulk/delete` | JWT | Body `{ ids: string[] }` |
@@ -82,7 +86,26 @@ SSE error shape: `data: {"type":"error","message":"..."}`.
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
-| `GET` | `/api/ai/models` | JWT | `{ providers, defaults }` model catalog |
+| `GET` | `/api/ai/models` | JWT | `{ providers, defaults, economyModel }` catalog with prices (USD / 1M tokens) |
+
+## Jobs (5)
+
+| Method | Path | Auth | Description |
+|--------|------|------|-------------|
+| `GET` | `/api/jobs` | JWT | Job board for a date window: not applied / applied sections, facets |
+| `GET` | `/api/jobs/match?url=&company=&title=` | JWT | Board job a tab URL belongs to (posting or its application form) + `appliedBefore` (extension) |
+| `GET` | `/api/jobs/:id` | JWT | Job detail with description, application state, `appliedBefore` |
+| `PUT` | `/api/jobs/:id/application` | JWT | `{ applied }` |
+| `PUT` | `/api/jobs/:id/application/failed` | JWT | `{ failed }` (rejected) |
+
+## Stats (4)
+
+| Method | Path | Auth | Description |
+|--------|------|------|-------------|
+| `GET` | `/api/stats/me?from=&to=&tz=` | JWT | Daily counts, KPIs and the OpenRouter financial report |
+| `GET` | `/api/jobs-status` | JWT | Collector / search health for the sidebar |
+| `GET` | `/api/admin/stats` | Super admin | All users: activity, AI cost, collector health |
+| `GET` | `/api/admin/stats/users/:id` | Super admin | One user's stats |
 
 ## Route count
 
@@ -91,9 +114,11 @@ SSE error shape: `data: {"type":"error","message":"..."}`.
 | Health | 1 |
 | Auth | 2 |
 | Users | 9 |
-| Resumes | 13 |
+| Resumes | 17 |
 | AI | 1 |
-| **REST total** | **26** |
+| Jobs | 5 |
+| Stats | 4 |
+| **REST total** | **39** |
 
 ## WebSocket (Socket.IO)
 

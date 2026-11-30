@@ -1,6 +1,7 @@
 import {
   NEST_UNREACHABLE_HINT,
   isViteDevProxyUrl,
+  type JobMatch,
   type ProfileResponse,
   type ResumeListItem,
   type SessionUser,
@@ -45,8 +46,9 @@ export async function probeNestApi(
   lanBases: string[] = [],
 ): Promise<string> {
   const extra = preferred?.replace(/\/$/, '') || '';
-  const candidates: string[] = [...NEST_PROBE_ORDER];
-  for (const base of [...lanBases, extra]) {
+  // The address the user typed (or last used) wins; then the defaults, then LAN.
+  const candidates: string[] = [];
+  for (const base of [extra, ...NEST_PROBE_ORDER, ...lanBases]) {
     const trimmed = base.replace(/\/$/, '');
     if (!trimmed || isViteDevProxyUrl(trimmed) || candidates.includes(trimmed)) {
       continue;
@@ -109,12 +111,14 @@ export async function getProfile(): Promise<ProfileResponse> {
   return res.json() as Promise<ProfileResponse>;
 }
 
+/** Ready resumes only (the list also holds failed / generating ones). */
 export async function listResumes(): Promise<ResumeListItem[]> {
   const res = await fetch(await apiUrl('/api/resumes'), {
     headers: await authHeaders({ 'Content-Type': 'application/json' }),
   });
   if (!res.ok) throw new Error(await readError(res));
-  return res.json() as Promise<ResumeListItem[]>;
+  const all = (await res.json()) as ResumeListItem[];
+  return all.filter((r) => !r.status || r.status === 'completed');
 }
 
 export async function getResume(id: string): Promise<ResumeListItem> {
@@ -193,12 +197,63 @@ export async function extractJobPosting(input: {
   }>;
 }
 
+/** The job-board posting a tab URL belongs to + earlier applications. */
+export async function matchJob(input: {
+  url: string;
+  company?: string;
+  title?: string;
+}): Promise<JobMatch> {
+  const params = new URLSearchParams({ url: input.url });
+  if (input.company) params.set('company', input.company);
+  if (input.title) params.set('title', input.title);
+  const res = await fetch(await apiUrl(`/api/jobs/match?${params}`), {
+    headers: await authHeaders(),
+  });
+  if (!res.ok) throw new Error(await readError(res));
+  return res.json() as Promise<JobMatch>;
+}
+
+/** A collected job with its description (the server fills it in if missing). */
+export async function getJob(id: string): Promise<{
+  id: string;
+  title: string;
+  company: string;
+  description: string;
+  descriptionMissing: boolean;
+}> {
+  const res = await fetch(await apiUrl(`/api/jobs/${encodeURIComponent(id)}`), {
+    headers: await authHeaders(),
+  });
+  if (!res.ok) throw new Error(await readError(res));
+  return res.json() as Promise<{
+    id: string;
+    title: string;
+    company: string;
+    description: string;
+    descriptionMissing: boolean;
+  }>;
+}
+
+export async function markJobApplied(id: string): Promise<void> {
+  const res = await fetch(
+    await apiUrl(`/api/jobs/${encodeURIComponent(id)}/application`),
+    {
+      method: 'PUT',
+      headers: await authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ applied: true }),
+    },
+  );
+  if (!res.ok) throw new Error(await readError(res));
+}
+
 export async function startResumeGeneration(input: {
   companyName: string;
   roleType: string;
   jobDescription: string;
   aiModel?: string;
   aiVersion?: string;
+  /** Job-board posting: the server marks it applied when the resume is done. */
+  jobId?: string;
 }): Promise<string> {
   const res = await fetch(await apiUrl('/api/resumes/generate'), {
     method: 'POST',

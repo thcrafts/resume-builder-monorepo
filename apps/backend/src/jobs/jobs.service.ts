@@ -16,6 +16,7 @@ import {
   pageText,
 } from './job-page';
 import { Job } from './schemas/job.schema';
+import { urlMatchCandidates } from './url-match';
 import { withAiUsage } from '../openrouter/usage-context';
 import {
   TypesenseJobDoc,
@@ -226,6 +227,65 @@ export class JobsService {
       applied: section(byIndex[1], dto.appliedPage),
       facets: { regions: facetOf('regions'), platforms: facetOf('platform') },
       totalInWindow: byIndex[2]?.found ?? 0,
+    };
+  }
+
+  /**
+   * Which collected job a browser tab is (the extension asks), plus earlier
+   * applications to the same company + title. Matches the posting or its
+   * application form URL; without a match, the company/title the extension
+   * read from the page still drive the "applied before" check.
+   */
+  async match(
+    userId: string,
+    input: { url?: string; company?: string; title?: string },
+  ) {
+    const keys = input.url ? urlMatchCandidates(input.url) : [];
+    const hits = keys.length
+      ? await this.jobModel
+          .find(
+            { canonicalUrl: { $in: keys } },
+            { title: 1, company: 1, url: 1, closedAt: 1, duplicateOf: 1 },
+          )
+          .limit(5)
+          .lean()
+          .exec()
+      : [];
+    // Prefer the original over a stored duplicate of it.
+    let job = hits.find((h) => !h.duplicateOf) ?? hits[0] ?? null;
+    if (job?.duplicateOf) {
+      job =
+        (await this.jobModel
+          .findById(job.duplicateOf, {
+            title: 1,
+            company: 1,
+            url: 1,
+            closedAt: 1,
+            duplicateOf: 1,
+          })
+          .lean()
+          .exec()) ?? job;
+    }
+    const company = job?.company ?? input.company?.trim() ?? '';
+    const title = job?.title ?? input.title?.trim() ?? '';
+    const [application, appliedBefore] = await Promise.all([
+      job ? this.applications.forJob(userId, job._id) : null,
+      company && title
+        ? this.applications.appliedBefore(userId, company, title)
+        : [],
+    ]);
+    return {
+      job: job
+        ? {
+            id: job._id,
+            title: job.title,
+            company: job.company,
+            url: job.url,
+            closed: !!job.closedAt,
+            application,
+          }
+        : null,
+      appliedBefore,
     };
   }
 

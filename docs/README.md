@@ -10,6 +10,7 @@ AI-powered resume tailor: NestJS backend + React (Vite) frontend, MongoDB storag
 | Frontend | `apps/frontend` (`resume-builder-frontend`) | Auth UI, resume list/generate, profile settings, admin users |
 | Shared | `packages/shared` (`@resume-builder/shared`) | Templates, AI defaults, resume settings, messages, filename sanitize |
 | Service | `apps/service` (`resume-builder-service`) | Python loop collecting remote jobs into MongoDB + Typesense — see [jobs/workflow.md](./jobs/workflow.md) |
+| Extension | `apps/extension` (`resume-builder-extension`) | Rolefit Apply: tailor, answer and fill applications from any job tab — see [extension/README.md](./extension/README.md) |
 
 ```mermaid
 flowchart LR

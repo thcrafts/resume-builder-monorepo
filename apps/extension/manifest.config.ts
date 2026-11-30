@@ -16,21 +16,21 @@ const atsMatches = [
 export default defineManifest({
   manifest_version: 3,
   name: 'Rolefit Apply',
-  version: '1.1.0',
+  version: '1.2.0',
   description:
-    'Fill ATS job applications from your Rolefit profile and tailored resume. Stops before submit.',
+    'Tailor a resume to the job you are viewing, draft the application answers and fill the form. Never submits.',
   commands: {
     'capture-job': {
       suggested_key: { default: 'Alt+Shift+1' },
-      description: 'Capture job title, company, and description',
+      description: 'Tailor a resume for the job on this tab',
     },
     'capture-questions': {
       suggested_key: { default: 'Alt+Shift+2' },
-      description: 'Capture application questions and generate answers',
+      description: 'Draft answers for the questions on this form',
     },
     'fill-application': {
       suggested_key: { default: 'Alt+Shift+3' },
-      description: 'Fill the application with captured data (does not submit)',
+      description: 'Fill this application form (never submits)',
     },
   },
   action: {

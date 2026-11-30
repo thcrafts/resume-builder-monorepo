@@ -5,8 +5,11 @@ import type {
   FillProgress,
   PageCapture,
   QuestionCapture,
+  JobMatch,
+  PageContext,
   ResumeListItem,
   SessionUser,
+  StepName,
 } from './types';
 
 export type ExtensionMessage =
@@ -19,6 +22,12 @@ export type ExtensionMessage =
   | { type: 'LIST_RESUMES'; lanBases?: string[] }
   | { type: 'GET_PAGE_CONTEXT' }
   | { type: 'GET_CAPTURE' }
+  /** Page context + job-board match for the active tab (popup). */
+  | { type: 'GET_TAB_STATE' }
+  /** Run one step from the popup; progress arrives as CAPTURE_PROGRESS. */
+  | { type: 'RUN_STEP'; step: StepName; resumeId?: string }
+  | { type: 'MARK_APPLIED'; jobId: string }
+  | { type: 'RESET_CAPTURE' }
   | { type: 'FILL_ACTIVE_TAB'; resumeId: string }
   | { type: 'TAB_GET_PAGE_CONTEXT' }
   | { type: 'TAB_CAPTURE_JOB' }
@@ -35,6 +44,11 @@ export type SessionResponse = {
   token: string | null;
   user: SessionUser | null;
   defaults: ApplyDefaults;
+};
+
+export type TabStateResponse = {
+  page: PageContext | null;
+  match: JobMatch | null;
 };
 
 export type CaptureResponse = {

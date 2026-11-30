@@ -1,7 +1,7 @@
 import type { ExtensionMessage } from '../shared/messages';
 import type { PageContext } from '../shared/types';
-import { answerQuestions, listResumes, login, probeNestApi } from './api';
-import { runCommand } from './commands';
+import { answerQuestions, listResumes, login, markJobApplied, matchJob, probeNestApi } from './api';
+import { runCommand, runStep, runningStep } from './commands';
 import {
   fillActiveTab,
   injectContentScript,
@@ -9,6 +9,7 @@ import {
   sendToFrames,
 } from './runtime';
 import {
+  clearCapture,
   clearSession,
   getApiBaseUrl,
   getCapture,
@@ -49,6 +50,34 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, sender, sendRes
     });
   return true;
 });
+
+// First install: open the short welcome guide (pin the icon, the 3 steps).
+chrome.runtime.onInstalled.addListener((details) => {
+  if (details.reason === 'install') {
+    void chrome.tabs.create({ url: chrome.runtime.getURL('welcome.html') });
+  }
+});
+
+async function pageContext(): Promise<PageContext> {
+  const tab = await activeTab();
+  if (!tab.id || !tab.url || !/^https?:/.test(tab.url)) {
+    return { url: tab.url || '', title: tab.title || '', ats: 'generic', companyGuess: '', roleGuess: '', isApplyPage: false };
+  }
+  await injectContentScript(tab.id);
+  const contexts = await sendToFrames<PageContext>(tab.id, { type: 'TAB_GET_PAGE_CONTEXT' });
+  const withForm = contexts.find((c) => c?.isApplyPage);
+  if (withForm) return { ...withForm, url: tab.url };
+  if (contexts[0]) return { ...contexts[0], url: tab.url };
+  const { detectAdapter } = await import('../adapters');
+  return {
+    url: tab.url,
+    title: tab.title || '',
+    ats: detectAdapter(tab.url).id,
+    companyGuess: tab.title?.split(/[-|]/)[0]?.trim() || '',
+    roleGuess: tab.title || '',
+    isApplyPage: /apply|application/i.test(tab.url),
+  };
+}
 
 chrome.commands.onCommand.addListener((command) => {
   void runCommand(command).catch((error: unknown) => {
@@ -122,34 +151,40 @@ async function handle(
       };
     }
     case 'GET_PAGE_CONTEXT': {
-      const tab = await activeTab();
-      if (!tab.id || !tab.url) {
-        return {
-          url: '',
-          title: tab.title || '',
-          ats: 'generic',
-          companyGuess: '',
-          roleGuess: '',
-          isApplyPage: false,
-        } satisfies PageContext;
+      return pageContext();
+    }
+    case 'GET_TAB_STATE': {
+      const page = await pageContext().catch(() => null);
+      if (!page?.url || !/^https?:/.test(page.url) || !(await getToken())) {
+        return { page, match: null, running: runningStep() };
       }
-      await injectContentScript(tab.id);
-      const contexts = await sendToFrames<PageContext>(tab.id, {
-        type: 'TAB_GET_PAGE_CONTEXT',
-      });
-      const withForm = contexts.find((c) => c?.isApplyPage);
-      if (withForm) return withForm;
-      if (contexts[0]) return contexts[0];
-      const { detectAdapter } = await import('../adapters');
-      const adapter = detectAdapter(tab.url);
-      return {
-        url: tab.url,
-        title: tab.title || '',
-        ats: adapter.id,
-        companyGuess: tab.title?.split(/[-|]/)[0]?.trim() || '',
-        roleGuess: tab.title || '',
-        isApplyPage: /apply|application/i.test(tab.url),
-      } satisfies PageContext;
+      await persistNestBase().catch(() => undefined);
+      const match = await matchJob({
+        url: page.url,
+        company: page.companyGuess,
+        title: page.roleGuess,
+      }).catch(() => null);
+      return { page, match, running: runningStep() };
+    }
+    case 'RUN_STEP': {
+      // Long-running: answer now, report progress via CAPTURE_PROGRESS so the
+      // popup can close and reopen without losing anything.
+      if (runningStep()) return { error: 'Still working on the previous step.' };
+      void runStep(message.step, message.resumeId).catch(() => undefined);
+      return { started: true };
+    }
+    case 'MARK_APPLIED': {
+      await markJobApplied(message.jobId);
+      return { ok: true };
+    }
+    case 'RESET_CAPTURE': {
+      await clearCapture();
+      try {
+        await chrome.action.setBadgeText({ text: '' });
+      } catch {
+        /* ignore */
+      }
+      return { ok: true };
     }
     case 'ANSWER_QUESTIONS': {
       const payload = message.questions

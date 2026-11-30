@@ -102,6 +102,28 @@ Docker inside WSL: if Windows' `localhost` forwarding to WSL breaks (it can
 after sleep), setup detects it and points the backend and collector at the WSL
 IP automatically. `wsl --shutdown` restores normal forwarding.
 
+## Browser extension (Rolefit Apply)
+
+Tailors a resume to the job in your current tab, drafts the application
+answers and fills the form. It never clicks Submit.
+
+**Install (Chrome, Edge, Brave):**
+
+1. `npm run build:extension`
+2. Open `chrome://extensions` (Edge: `edge://extensions`) and turn on **Developer mode**.
+3. Click **Load unpacked** and pick `apps/extension/dist`.
+4. A welcome page opens. Pin the orange icon (puzzle piece → pin).
+
+**Use:** with Rolefit running (`npm run dev`), open a job posting, click the
+icon, sign in once, then follow the three steps: **Tailor resume →
+Draft answers → Fill form**. Hotkeys do the same without the popup:
+`Alt+Shift+1` / `2` / `3`. Jobs from your Rolefit board are recognized and
+move to *Applied*; a red warning appears if you applied to the same role
+before. Details: [docs/extension/README.md](docs/extension/README.md).
+
+After pulling changes, run `npm run build:extension` again and click the
+reload icon on the extension card.
+
 ## Build
 
 ```bash

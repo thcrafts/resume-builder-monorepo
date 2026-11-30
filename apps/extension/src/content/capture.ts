@@ -1,9 +1,12 @@
 import { detectAdapter } from '../adapters';
 import type { PageCapture, QuestionCapture } from '../shared/types';
-import { discoverFields } from './discover';
+import { discoverFields, isQuestionField } from './discover';
 import { shouldLeaveField } from './skip';
 
 const PAGE_TEXT_LIMIT = 20000;
+/** Education / work-history row fields: filled from the profile, not answered. */
+const PROFILE_ROW =
+  /^(school|degree|discipline|major|field of study|university|institution|company( name)?|employer|job title|title|start date|end date|from|to|escola|universidade|faculdade|curso|gradua[çc][ãa]o|escuela|universidad|carrera|t[íi]tulo)$/i;
 const MAX_QUESTIONS = 40;
 
 const JOB_BODY_SELECTORS = [
@@ -71,21 +74,37 @@ export function scrapeJobPage(): PageCapture {
   };
 }
 
+/** Options worth listing for the AI (skip placeholders like "Select..."). */
+function optionList(options: string[]): string[] {
+  return options
+    .map((o) => collapse(o))
+    .filter((o) => o && !/^(select|choose|please select|--)/i.test(o))
+    .slice(0, 12);
+}
+
+/**
+ * One entry per application question, in page order, using the question's
+ * <label> / legend. Contact fields (name, email, phone, LinkedIn…) are left
+ * to the profile; choice questions carry their options so answers match one.
+ */
 export function captureQuestions(): QuestionCapture {
   const adapter = detectAdapter();
-  const fields = discoverFields(adapter);
+  const fields = discoverFields(adapter).sort((a, b) =>
+    a.el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1,
+  );
   const seen = new Set<string>();
   const questions: string[] = [];
 
   for (const field of fields) {
-    if (field.kind === 'file' || field.semantic) continue;
+    if (!isQuestionField(field)) continue;
     if (shouldLeaveField(field.label, field.name)) continue;
     const label = collapse(field.label);
-    if (label.length < 8) continue;
+    if (label.length < 2 || PROFILE_ROW.test(label)) continue;
     const key = label.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
-    questions.push(label);
+    const options = field.kind === 'select' || field.kind === 'radio' || field.kind === 'checkbox' ? optionList(field.options) : [];
+    questions.push(options.length > 1 ? `${label} [Options: ${options.join(' | ')}]` : label);
     if (questions.length >= MAX_QUESTIONS) break;
   }
 

@@ -41,8 +41,28 @@ extension: the profile is read from the server on every fill.
 Hotkeys run the same steps on the active tab: `Alt+Shift+1` / `2` / `3`
 (change at `chrome://extensions/shortcuts`).
 
-Never filled: passwords, CAPTCHAs, SSNs, salary, demographic (EEO) questions
-and legal consents.
+Never filled: passwords, CAPTCHAs, SSNs / national IDs (CPF, DNI…), salary,
+demographic (EEO) questions and legal consents — in English, Portuguese and
+Spanish.
+
+### How questions are read
+
+Each form field's question is taken, in order, from:
+
+1. its own `<label>` (`for=` or wrapping) — text only, without the nested
+   input, buttons, dropdown status text or the `*` / `✱` required mark;
+2. `aria-labelledby` / `aria-label`;
+3. for radio / checkbox groups, the group's question: `<fieldset><legend>`,
+   `role="group"` labels, Greenhouse's `label[for="question_1[]"]`;
+4. otherwise the question block above the field (Lever's
+   `.application-label`): the nearest label-like text in the smallest block
+   that holds only this question, skipping hint text and option labels.
+
+Choice questions are sent with their options (`[Options: Yes | No]`) so the
+drafted answer is one of them. Contact fields (name, email, phone, LinkedIn,
+address, school…) come from your profile and are not sent to the AI. A
+question your saved defaults cannot answer (e.g. visa sponsorship) is
+answered by the AI instead of being left blank.
 
 ## For developers
 

@@ -8,7 +8,7 @@ import {
 } from '../shared/constants';
 import { bestMatch } from '../shared/fuzzy';
 import type { ApplicantPayload, FillProgress, PageContext } from '../shared/types';
-import { discoverFields, hasFillableForm, type DiscoveredField } from './discover';
+import { discoverFields, hasFillableForm, isQuestionField, type DiscoveredField } from './discover';
 import {
   fileFromBase64,
   fillChoice,
@@ -29,6 +29,16 @@ function report(progress: FillProgress): void {
 
 function shouldLeave(field: DiscoveredField): boolean {
   return shouldLeaveField(field.label, field.name);
+}
+
+/** The inputs of a radio / checkbox question (a lone checkbox is its own group). */
+function choiceInputs(field: DiscoveredField): HTMLInputElement[] {
+  return field.radios.length ? field.radios : [field.el as HTMLInputElement];
+}
+
+/** "Question [Options: Yes | No]" → "Question" (how it was asked → the label). */
+function questionText(q: string): string {
+  return q.replace(/\s*\[Options:[^\]]*\]\s*$/i, '').trim();
 }
 
 function yesNoValue(value: string | boolean | null): string | boolean | null {
@@ -58,10 +68,7 @@ async function applySemantic(
   }
   if (field.kind === 'radio' || field.kind === 'checkbox') {
     const coerced = yesNoValue(raw);
-    const ok = await fillChoice(
-      field.kind === 'radio' ? field.radios : [field.el as HTMLInputElement],
-      coerced ?? String(raw),
-    );
+    const ok = await fillChoice(choiceInputs(field), coerced ?? String(raw));
     return ok ? 'filled' : 'skipped';
   }
   if (field.kind === 'combobox') {
@@ -132,10 +139,7 @@ async function fillRepeating(
       const value = rows[i][matchers[m].key];
       if (!field || value === undefined || value === '') continue;
       if (typeof value === 'boolean' || field.kind === 'checkbox' || field.kind === 'radio') {
-        const ok = await fillChoice(
-          field.kind === 'radio' ? field.radios : [field.el as HTMLInputElement],
-          value,
-        );
+        const ok = await fillChoice(choiceInputs(field), value);
         markField(field.el, ok ? 'filled' : 'skipped');
         if (ok) filled += 1;
         continue;
@@ -181,10 +185,7 @@ async function fillQuestionField(
     return fillSelect(field.el, option);
   }
   if (field.kind === 'radio' || field.kind === 'checkbox') {
-    return fillChoice(
-      field.kind === 'radio' ? field.radios : [field.el as HTMLInputElement],
-      answer,
-    );
+    return fillChoice(choiceInputs(field), answer);
   }
   if (field.kind === 'combobox') {
     return fillCombobox(field.el, answer);
@@ -207,7 +208,7 @@ async function fillQuestions(
       skipped += 1;
       continue;
     }
-    const known = bestMatch(field.label, applicant.answers, (p) => p.question, 0.58);
+    const known = bestMatch(field.label, applicant.answers, (p) => questionText(p.question), 0.58);
     if (known) {
       const ok = await fillQuestionField(field, known.answer);
       markField(field.el, ok ? 'filled' : 'skipped');
@@ -220,11 +221,14 @@ async function fillQuestions(
 
   const generated = await answerFromBackground(
     applicant.resumeId,
-    unmatched.map((f) => f.label),
+    unmatched.map((f) => {
+      const opts = f.options.filter((o) => o && !/^(select|choose|please select|--)/i.test(o)).slice(0, 12);
+      return opts.length > 1 ? `${f.label} [Options: ${opts.join(' | ')}]` : f.label;
+    }),
   );
 
   for (const field of unmatched) {
-    const pair = bestMatch(field.label, generated, (p) => p.question, 0.4);
+    const pair = bestMatch(field.label, generated, (p) => questionText(p.question), 0.4);
     if (!pair) {
       markField(field.el, 'skipped');
       skipped += 1;
@@ -260,23 +264,28 @@ async function fillVisibleStep(
     fields = discoverFields(adapter);
   }
 
-  const used = new Set<DiscoveredField>();
+  const used = new Set<HTMLElement>();
   for (const field of fields) {
     if (shouldLeave(field)) {
       markField(field.el, 'skipped');
       skipped += 1;
-      used.add(field);
+      used.add(field.el);
       continue;
     }
     if (!field.semantic || field.kind === 'file') continue;
     const status = await applySemantic(field, applicant);
+    if (status === 'skipped' && isQuestionField(field)) {
+      // No saved default for e.g. "Will you require sponsorship?": answer it
+      // as a question below instead of leaving it blank.
+      continue;
+    }
     markField(field.el, status);
-    used.add(field);
+    used.add(field.el);
     if (status === 'skipped') skipped += 1;
     else filled += 1;
   }
 
-  const unused = fields.filter((f) => !used.has(f) && f.kind !== 'file');
+  const unused = fields.filter((f) => !used.has(f.el) && f.kind !== 'file');
   filled += await fillRepeating(
     unused,
     applicant.workHistory.map((row) => ({
@@ -317,12 +326,12 @@ async function fillVisibleStep(
       await fillText(certField.el, applicant.certifications.join('\n'));
       markField(certField.el, 'filled');
       filled += 1;
-      used.add(certField);
+      used.add(certField.el);
     }
   }
 
   const leftover = discoverFields(adapter).filter((f) => {
-    if (used.has(f) || f.kind === 'file' || f.semantic) return false;
+    if (used.has(f.el) || !isQuestionField(f)) return false;
     if (shouldLeave(f)) return false;
     const filledAlready = /rb-mark-filled|rb-mark-guessed/.test(f.el.className);
     return !filledAlready;

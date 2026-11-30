@@ -16,7 +16,7 @@ const PATTERNS: Array<[SemanticKey, RegExp[]]> = [
   ['city', [/^city$/]],
   ['state', [/^state$/, /province/]],
   ['zip', [/zip/, /postal/]],
-  ['country', [/^country$/]],
+  ['country', [/^country$/, /^pa[ií]s$/]],
   ['resume', [/\b(resume|cv)\b/]],
   ['cover_letter', [/cover letter/]],
   ['cover_letter_text', [/cover letter/]],
@@ -61,9 +61,12 @@ export function inferSemantic(
   if (type === 'file' && /resume|cv/i.test(`${label} ${name}`)) return 'resume';
   if (type === 'file') return 'resume';
 
-  const hay = normalizeText(`${label} ${name}`);
-  for (const [key, regs] of PATTERNS) {
-    if (regs.some((re) => re.test(hay))) return key;
+  // The label alone first: "Country" with name="country" must still be ^country$.
+  for (const hay of [normalizeText(label), normalizeText(`${label} ${name}`)]) {
+    if (!hay) continue;
+    for (const [key, regs] of PATTERNS) {
+      if (regs.some((re) => re.test(hay))) return key;
+    }
   }
   return null;
 }

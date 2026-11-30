@@ -255,6 +255,15 @@ async function draftAnswers(resumeId?: string): Promise<void> {
   await overlay(tab.id, 'Drafting answers', 'Reading the questions on this form…');
   await stage({ status: 'answering', stage: 'Reading the questions on this form…' });
   const scraped = await scrapeQuestions(tab.id!);
+  if (!scraped.questions.length && scraped.hasForm) {
+    // A form with only contact fields (name, email, resume…): nothing to ask
+    // the AI — don't send the whole page as "questions".
+    await stage({ status: 'answered', questions: [], answers: [], stage: 'No extra questions on this form — go straight to Fill.' });
+    await setBadge('✓', '#059669');
+    await overlay(tab.id, 'No questions to answer', 'This form only asks for your details. Fill it next — Rolefit never submits.');
+    return;
+  }
+  // No form detected (questions pasted in an email / plain page): send the text.
   const fallback = scraped.pageText ? [scraped.pageText.slice(0, 8000)] : [];
   if (!scraped.questions.length && !fallback.length) {
     throw new Error('No questions found here. Open the application form and try again.');

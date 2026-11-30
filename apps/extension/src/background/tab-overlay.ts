@@ -1,7 +1,12 @@
-const STYLE_ID = 'rb-apply-style';
-const ROOT_ID = 'rb-apply-overlay';
-
+/**
+ * Runs INSIDE the page via chrome.scripting.executeScript, which sends only
+ * this function's source: it must not use anything defined outside it (a
+ * module constant becomes a minified name like `L` that does not exist in
+ * the page — "ReferenceError: L is not defined").
+ */
 export function injectTabOverlay(title: string, detail: string): void {
+  const STYLE_ID = 'rb-apply-style';
+  const ROOT_ID = 'rb-apply-overlay';
   const escape = (text: string) =>
     text
       .replace(/&/g, '&amp;')

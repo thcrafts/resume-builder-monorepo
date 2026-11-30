@@ -683,7 +683,9 @@ export function Popup() {
               runningStep === 'answer'
                 ? relevant?.stage || 'Working…'
                 : answered
-                  ? `${relevant?.answers.length} answer(s) ready — they are typed in when you fill.`
+                  ? relevant?.answers.length
+                    ? `${relevant.answers.length} answer(s) ready — they are typed in when you fill.`
+                    : relevant?.stage || 'No extra questions on this form — go straight to Fill.'
                   : 'Reads the questions on the form and drafts answers from your resume.'
             }
             state={runningStep === 'answer' ? 'running' : answered ? 'done' : haveResume ? 'todo' : 'locked'}

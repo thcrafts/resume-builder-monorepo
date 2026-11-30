@@ -19,8 +19,15 @@ class WindowTests(TestCase):
         last = NOW - timedelta(days=2)
         self.assertEqual(board_window(NOW, last, IV), last - timedelta(hours=6))
 
-    def test_long_outage_is_capped_at_seven_days(self):
-        self.assertEqual(board_window(NOW, NOW - timedelta(days=10), IV), NOW - timedelta(days=7))
+    def test_gap_over_three_days_fetches_only_the_last_three_days(self):
+        self.assertEqual(board_window(NOW, NOW - timedelta(days=10), IV), NOW - timedelta(days=3))
+        self.assertEqual(board_window(NOW, NOW - timedelta(days=3, hours=1), IV), NOW - timedelta(days=3))
+
+    def test_gap_under_three_days_fetches_everything_since_last_scan(self):
+        last = NOW - timedelta(hours=30)
+        self.assertEqual(board_window(NOW, last, IV), last - timedelta(hours=6))
+        # The overlap never reaches past the 3-day limit.
+        self.assertEqual(board_window(NOW, NOW - timedelta(days=2, hours=20), IV), NOW - timedelta(days=3))
 
 
 class IntervalTests(TestCase):

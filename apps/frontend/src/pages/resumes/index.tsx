@@ -563,7 +563,8 @@ const Resumes: React.FC = () => {
         <div
           className={cn(
             ROW_GRID,
-            "border-b border-border bg-muted/40 px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground",
+            // Same scrollbar gutter as the list below, so columns line up.
+            "overflow-y-hidden border-b border-border bg-muted/40 px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground [scrollbar-gutter:stable]",
           )}
         >
           <Checkbox
@@ -633,7 +634,7 @@ const Resumes: React.FC = () => {
             </Button>
           </div>
         ) : (
-          <div ref={scrollRef} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain" role="list" aria-label="Resumes">
+          <div ref={scrollRef} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]" role="list" aria-label="Resumes">
             <div style={{ height: virtualizer.getTotalSize() }} className="relative w-full">
               {virtualizer.getVirtualItems().map((v) => {
                 const item = items[v.index];

@@ -197,4 +197,14 @@ export function progressFraction(progress?: GenerateProgress): number {
  * sidebar takes a third of the screen.
  */
 export const ROW_GRID =
-  "grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-x-3 @3xl:grid-cols-[28px_minmax(0,1fr)_164px_150px_auto] @6xl:grid-cols-[28px_minmax(0,1fr)_164px_150px_160px_80px_auto]";
+  [
+  "grid items-center gap-x-3",
+  // Actions get a FIXED width (never auto): header and rows are separate
+  // grids, so an auto column would size to "Actions" in one and to the
+  // buttons in the other, shifting every column. 108px = PDF + menu;
+  // 176px adds the cover-letter and answers buttons (shown from @lg).
+  "grid-cols-[28px_minmax(0,1fr)_108px]",
+  "@lg:grid-cols-[28px_minmax(0,1fr)_176px]",
+  "@3xl:grid-cols-[28px_minmax(0,1fr)_164px_150px_176px]",
+  "@6xl:grid-cols-[28px_minmax(0,1fr)_164px_150px_160px_80px_176px]",
+].join(" ");

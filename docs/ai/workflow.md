@@ -34,33 +34,43 @@ Call OpenRouter for **chunked** resume generation (title, summary, skills, per-c
 
 ## Chunked resume steps
 
+| Step | Normal mode model | What it does |
+|------|-------------------|--------------|
+| Headline | none (rule) | The job's cleaned title (`cleanJobTitle`) when it is the same kind of role as the profile title (`isHeadlineCompatible`); otherwise the profile title. Past job titles never change. |
+| JD requirements | `openai/gpt-4o-mini` | Required languages/skills, **preferred** skills, themes, experience requirements. Exact names kept (e.g. "AWS Lambda"). |
+| Summary | `anthropic/claude-sonnet-4.6` | Sees the job's requirements section (`jdFocus`, up to 4,000 chars). |
+| Experience × N | `openai/gpt-5.4-mini` (fallback `gpt-4o-mini`) | Title-matching roles (and always the most recent role, for skills the profile backs) get assigned job skills and the job's requirements section. Concurrency 2. |
+| Skills | `openai/gpt-4o-mini` | Job skills + baseline + skills proven in bullets. |
+| ATS pass | experience model | Scores the resume, adds supported missing keywords to Skills, then one edit call works missing required keywords into ≤3 bullets / the summary (`DEFAULT_ATS_FIX_PROMPT`). Edits are applied only if facts, numbers and length are kept. |
 
+Optimization mode runs every AI step on the cheapest economy model.
+Prompts keep their line breaks (`cleanText`); temperature is 0.2–0.5 per step
+and is not sent to reasoning models.
 
-| Step | Default model | max_tokens |
+## ATS score
 
-|------|---------------|------------|
+`packages/shared/src/ats-score.ts` (no AI) scores a resume against its job,
+0–100:
 
-| Title match | `openai/gpt-4o-mini` | 256 |
+| Part | Points |
+|------|--------|
+| Required job keywords found anywhere | 50 |
+| Headline matches the job title | 15 |
+| Required keywords used in the summary or bullets (not only in Skills) | 15 |
+| Preferred keywords found | 10 |
+| Format: standard sections, summary 60–140 words, email and phone | 10 |
 
-| Summary | `anthropic/claude-sonnet-4.6` | 512 |
+Keywords come from the job text (a tech + practices vocabulary, split into
+required/preferred by section headings and "nice to have" / "a plus"
+wording) plus the model's extraction; matching handles aliases (NodeJS =
+Node.js, k8s = Kubernetes), plurals and word boundaries. A keyword is
+"supported" only if the candidate's profile backs it (listed skill, implied
+by a listed tool, or a general practice); unsupported ones are never added
+and are listed as "You may be missing" in the badge tooltip.
 
-| Skills | `openai/gpt-4o-mini` | 1024 |
-
-| Experience × N | `openai/gpt-5.4-mini` (fallback `gpt-4o-mini`) | 1024 |
-
-
-
-- Title kept if similarity ≥ **0.8** vs professional title; else use inferred `rootTitle`.
-
-- Most recent company `experience.title` equals final root title after assembly.
-
-- Experience runs in parallel with concurrency limit **3**.
-
-- Company experience system prompt: `DEFAULT_COMPANY_EXPERIENCE_PROMPT` + optional `user.experiencePrompt` + mandatory rules + optional industry overlay.
-
-- Product/mission facts are passed in the **user** message, not invented by the model.
-
-
+The score is stored in `resume.generationMeta.ats`, shown as a badge in the
+resume list, and available at `GET /api/resumes/:id/ats`. Older resumes are
+scored in the background when the backend starts.
 
 ## Sequence diagram
 

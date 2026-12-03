@@ -5,6 +5,12 @@ Monorepo for the AI resume tailor application: a remote job board on the left
 right. Click a job → the builder opens prefilled → generate → the job moves to
 **Applied**; one click marks it **Failed** later.
 
+## New here?
+
+**[Getting started](./docs/getting-started.md)** — step-by-step from a computer
+with nothing installed: tools, setup, first resume, the browser extension,
+sharing on your local network, and troubleshooting.
+
 ## Documentation
 
 Full system docs live under **[docs/](./docs/README.md)** (workflows, API reference, architecture, smoke checklist).

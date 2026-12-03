@@ -2,6 +2,8 @@
 
 AI-powered resume tailor: NestJS backend + React (Vite) frontend, MongoDB storage, OpenRouter for model inference.
 
+**New here?** Start with **[Getting started](./getting-started.md)** — install from scratch and use Rolefit step by step.
+
 ## System overview
 
 | Layer | Package | Role |

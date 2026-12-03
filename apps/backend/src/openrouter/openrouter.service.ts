@@ -53,6 +53,20 @@ type OpenRouterErrorBody = {
   };
 };
 
+/**
+ * Sampling temperature for a request. Reasoning models (OpenAI o-series and
+ * GPT-5) reject anything but the default, so they get none.
+ */
+export function temperatureFor(
+  model: string,
+  temperature: number | undefined,
+): { temperature?: number } {
+  if (temperature == null || /(^|\/)(o\d|gpt-5)/i.test(model)) {
+    return {};
+  }
+  return { temperature };
+}
+
 @Injectable()
 export class OpenRouterService {
   constructor(@Optional() private readonly usage?: AiUsageService) {}
@@ -234,12 +248,14 @@ export class OpenRouterService {
     maxTokens: number,
     apiKeys?: UserApiKeys,
     strictRetry = true,
+    options: { temperature?: number } = {},
   ): Promise<{ data: T; responseId: string }> {
     const keys = apiKeys ?? {};
     systemPrompt = withUntrustedInputRule(systemPrompt);
     const baseRequest = {
       model,
       max_completion_tokens: maxTokens,
+      ...temperatureFor(model, options.temperature),
       messages: [
         { role: 'system', content: cleanText(systemPrompt) },
         { role: 'user', content: cleanText(userPrompt) },

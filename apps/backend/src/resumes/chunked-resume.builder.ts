@@ -8,21 +8,31 @@ import {
   EXPERIENCE_MODEL_FALLBACK,
   DEFAULT_EXPERIENCE_SKILLS_MODEL,
   EXPERIENCE_CONCURRENCY_LIMIT,
-  JD_SUMMARY_EXCERPT_CHARS,
   sortCompaniesByOrder,
   getMostRecentCompany,
   computeYearsOfExperienceFromEducation,
   buildCompactJdContextForPrompt,
-  formatJdAlignmentForPrompt,
   collectJdTechStackSkills,
   collectKeyModernBaselineSkills,
   collectMandatoryJdExperience,
   planJdTechStackPerCompany,
   isTitleSimilarToJd,
   computeSoftwareEngineeringCareerYears,
+  chooseResumeHeadline,
+  extractJdKeywords,
+  jdFocus,
+  normalizeSkillCategories,
+  profileSupportsKeyword,
+  scoreResume,
+  type AtsScore,
   type CompanyEntry,
 } from '@resume-builder/shared';
-import { AiService } from '../ai/ai.service';
+import { AiService, JD_FOCUS_CHARS } from '../ai/ai.service';
+import {
+  addSupportedKeywordsToSkills,
+  applyAtsFix,
+  selectFixKeywords,
+} from '../ai/apply-ats-fix';
 import { OpenRouterModelsService } from '../ai/openrouter-models.service';
 import { assembleResumeJson } from '../ai/assemble-resume-json';
 import { normalizeResumeExperienceBullets } from '../ai/normalize-resume-json';
@@ -49,7 +59,69 @@ export interface ChunkedGenerationResult {
     chunked: true;
     mode: GenerationMode;
     steps: GenerationStepMeta[];
+    ats: StoredAtsScore;
   };
+}
+
+/** What a resume keeps of its ATS check (shown in the list and after generating). */
+export interface StoredAtsScore {
+  score: number;
+  /** Score before the ATS pass (Skills additions + AI edits). */
+  before: number;
+  titleMatch: number;
+  required: AtsScore['required'];
+  preferred: AtsScore['preferred'];
+  breakdown: AtsScore['breakdown'];
+  /** Keywords the ATS pass added to Skills or worked into the text. */
+  added: string[];
+  /** Required keywords the profile does not back — never added. */
+  unsupported: string[];
+}
+
+export function toStoredAts(
+  score: AtsScore,
+  before: number,
+  added: string[],
+  unsupported: string[],
+): StoredAtsScore {
+  return {
+    score: score.score,
+    before,
+    titleMatch: score.titleMatch,
+    required: score.required,
+    preferred: score.preferred,
+    breakdown: score.breakdown,
+    added,
+    unsupported,
+  };
+}
+
+/** Text of everything the candidate entered — what can back a keyword. */
+export function profileEvidence(user: {
+  candidateProfile: {
+    professionalTitle?: string;
+    baselineSkills?: Array<{ category?: string; items?: string[] }>;
+    certifications?: unknown[];
+  };
+  companies: Array<Partial<CompanyEntry>>;
+}): string {
+  return [
+    user.candidateProfile.professionalTitle ?? '',
+    ...(user.candidateProfile.baselineSkills ?? []).flatMap(
+      (c) => c.items ?? [],
+    ),
+    ...(user.candidateProfile.certifications ?? []).map((c) =>
+      typeof c === 'string' ? c : JSON.stringify(c),
+    ),
+    ...user.companies.flatMap((c) => [
+      c.title,
+      c.product,
+      c.mission,
+      c.context,
+    ]),
+  ]
+    .filter(Boolean)
+    .join('\n');
 }
 
 /** Per-step models for one run. */
@@ -198,8 +270,15 @@ export class ChunkedResumeBuilder {
     } = models;
 
     this.gateway.emitProgress(options.resumeId, { step: 'title' });
-    const finalTitle = options.user.candidateProfile.professionalTitle.trim();
-    steps.push({ step: 'title', model: 'profile' });
+    // Headline: the job's own title when it is the same kind of role as the
+    // candidate's (ATS scanners weight a title match heavily); past job
+    // titles in Experience are never changed.
+    const profileTitle = options.user.candidateProfile.professionalTitle.trim();
+    const finalTitle = chooseResumeHeadline(profileTitle, options.roleType);
+    steps.push({
+      step: 'title',
+      model: finalTitle === profileTitle ? 'profile' : 'job title',
+    });
 
     this.gateway.emitProgress(options.resumeId, { step: 'jd-requirements' });
 
@@ -225,11 +304,16 @@ export class ChunkedResumeBuilder {
       computeYearsOfExperienceFromEducation(
         options.user.candidateProfile.education,
       );
+    // The part of the posting that matters (role, requirements), not just its start.
+    const focusedJd = jdFocus(cleanedJd, JD_FOCUS_CHARS);
     const summaryJobContext = buildCompactJdContextForPrompt(
       jdAlignment,
-      cleanedJd.slice(0, JD_SUMMARY_EXCERPT_CHARS),
+      focusedJd,
     );
-    const skillsJobContext = formatJdAlignmentForPrompt(jdAlignment);
+    const skillsJobContext = buildCompactJdContextForPrompt(
+      jdAlignment,
+      focusedJd,
+    );
 
     const industryOverlay = this.promptRegistry.getIndustryOverlay(
       options.industry,
@@ -252,9 +336,24 @@ export class ChunkedResumeBuilder {
       { jdRoleTitle },
     );
 
-    const eligibleCompanies = sortedCompanies.filter((company) =>
-      isTitleSimilarToJd(company.title, jdRoleTitle),
+    // The most recent role always carries the job skills the candidate
+    // really has, even when its title is in another family.
+    const evidence = profileEvidence(options.user);
+    const supportedJdSkills = jdTechStackSkills.filter((skill) =>
+      profileSupportsKeyword(skill, evidence),
     );
+    const isJdEligible = (company: CompanyEntry) =>
+      isTitleSimilarToJd(company.title, jdRoleTitle) ||
+      (company.id === mostRecentCompany?.id && supportedJdSkills.length > 0);
+    if (
+      mostRecentCompany &&
+      !isTitleSimilarToJd(mostRecentCompany.title, jdRoleTitle) &&
+      supportedJdSkills.length > 0
+    ) {
+      jdSkillsByCompanyId.set(mostRecentCompany.id, supportedJdSkills);
+    }
+
+    const eligibleCompanies = sortedCompanies.filter(isJdEligible);
     const mostRecentEligibleCompany = eligibleCompanies[0] ?? null;
     const eligibleRecencyById = new Map(
       eligibleCompanies.map((company, index) => [company.id, index]),
@@ -293,7 +392,7 @@ export class ChunkedResumeBuilder {
             total,
           });
 
-          const jdEligible = isTitleSimilarToJd(company.title, jdRoleTitle);
+          const jdEligible = isJdEligible(company);
           const eligibleRecency = eligibleRecencyById.get(company.id);
 
           try {
@@ -375,17 +474,116 @@ export class ChunkedResumeBuilder {
       experienceByCompanyId,
     });
 
-    const resumeJson = normalizeResumeExperienceBullets(
+    const normalized = normalizeResumeExperienceBullets(
       assembled,
       options.resumeSettings.achievementsCount,
       options.resumeSettings.companySkillsCount,
     );
 
+    this.gateway.emitProgress(options.resumeId, { step: 'ats' });
+    const { resumeJson, ats } = await this.atsPass({
+      resumeJson: normalized,
+      jobDescription: cleanedJd,
+      jobTitle: jdRoleTitle,
+      jdAlignment,
+      evidence,
+      resumeSettings: options.resumeSettings,
+      apiKeys: options.apiKeys,
+      model: experienceModel,
+      steps,
+    });
+
     return {
       resumeJson,
       threadId: `chunked-${options.resumeId}`,
       primaryModel: summaryModel,
-      generationMeta: { chunked: true, mode, steps },
+      generationMeta: { chunked: true, mode, steps, ats },
+    };
+  }
+
+  /**
+   * Score the resume against the job, put supported missing keywords into
+   * Skills, and — when required keywords are still missing from the summary
+   * and bullets — let one AI edit pass work them in. Never fails the run.
+   */
+  private async atsPass(input: {
+    resumeJson: ChunkedGenerationResult['resumeJson'];
+    jobDescription: string;
+    jobTitle: string;
+    jdAlignment: Awaited<ReturnType<AiService['extractJdRequirements']>>;
+    evidence: string;
+    resumeSettings: ResumeSettings;
+    apiKeys: UserApiKeys;
+    model: string;
+    steps: GenerationStepMeta[];
+  }): Promise<{
+    resumeJson: ChunkedGenerationResult['resumeJson'];
+    ats: StoredAtsScore;
+  }> {
+    const keywords = extractJdKeywords(input.jobDescription, {
+      required: [
+        ...input.jdAlignment.languages,
+        ...input.jdAlignment.requiredSkills,
+      ],
+      preferred: input.jdAlignment.preferredSkills ?? [],
+    });
+    const before = scoreResume(input.resumeJson, input.jobTitle, keywords);
+    let resumeJson = input.resumeJson;
+    const added: string[] = [];
+
+    const withSkills = addSupportedKeywordsToSkills(
+      resumeJson.skills ?? [],
+      [...keywords.required, ...keywords.preferred],
+      {
+        evidence: input.evidence,
+        resumeText: JSON.stringify(resumeJson),
+        enabled: normalizeSkillCategories(input.resumeSettings.skillCategories),
+      },
+    );
+    resumeJson = { ...resumeJson, skills: withSkills.skills };
+    added.push(...withSkills.added);
+
+    const midScore = scoreResume(resumeJson, input.jobTitle, keywords);
+    const targets = selectFixKeywords(midScore, input.evidence);
+    if (targets.length > 0) {
+      try {
+        const roles = (resumeJson.experience ?? []).slice(0, 3);
+        const fix = await withAiUsage({ step: 'ats-fix' }, () =>
+          this.aiService.improveAtsCoverage(
+            {
+              keywords: targets,
+              summary: resumeJson.summary ?? '',
+              roles: roles.map((r) => ({
+                title: r.title ?? '',
+                bullets: r.achievements ?? [],
+              })),
+            },
+            input.apiKeys,
+            input.model,
+          ),
+        );
+        const result = applyAtsFix(resumeJson, fix, {
+          keywords: targets,
+          roleMap: roles.map((_, i) => i),
+        });
+        resumeJson = result.resume;
+        added.push(...result.applied);
+        input.steps.push({ step: 'ats-fix', model: input.model });
+      } catch (error) {
+        console.warn(
+          'ATS keyword pass failed; keeping the resume as generated.',
+          error instanceof Error ? error.message : error,
+        );
+      }
+    }
+
+    const after = scoreResume(resumeJson, input.jobTitle, keywords);
+    const unsupported = after.required.missing.filter(
+      (k) => !profileSupportsKeyword(k, input.evidence),
+    );
+    return {
+      resumeJson,
+      ats: toStoredAts(after, before.score, [...new Set(added)], unsupported),
     };
   }
 }

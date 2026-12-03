@@ -20,7 +20,8 @@ type ProgressStep =
   | 'jd-requirements'
   | 'summary'
   | 'skills'
-  | 'experience';
+  | 'experience'
+  | 'ats';
 const OWNER_CACHE_LIMIT = 500;
 
 export const userRoom = (userId: string) => `user:${userId}`;

@@ -2,7 +2,7 @@ import type { ResumeResponse } from "../../services/resumeService";
 import { localDayString } from "../../services/jobService";
 import { dayLabel } from "@/lib/time";
 
-export type GenerateProgressStep = "title" | "jd-requirements" | "summary" | "skills" | "experience";
+export type GenerateProgressStep = "title" | "jd-requirements" | "summary" | "skills" | "experience" | "ats";
 
 export type GenerateProgress = {
   step: GenerateProgressStep;
@@ -163,7 +163,9 @@ export function formatProgressLabel(progress?: GenerateProgress): string | null 
   const stepLabel =
     progress.step === "jd-requirements"
       ? "JD requirements"
-      : progress.step === "experience"
+      : progress.step === "ats"
+        ? "ATS check"
+        : progress.step === "experience"
         ? "Experience"
         : progress.step.charAt(0).toUpperCase() + progress.step.slice(1);
   if (progress.step === "experience" && progress.index != null && progress.total != null) {
@@ -185,7 +187,9 @@ export function progressFraction(progress?: GenerateProgress): number {
     case "experience":
       return progress.index && progress.total ? 0.3 + 0.55 * (progress.index / progress.total) : 0.45;
     case "skills":
-      return 0.92;
+      return 0.9;
+    case "ats":
+      return 0.96;
     default:
       return 0.1;
   }

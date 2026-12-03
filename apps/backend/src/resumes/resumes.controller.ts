@@ -22,6 +22,7 @@ import { JwtAuthGuard } from 'src/auth/jwt-auth.guard';
 import { ZodValidationPipe } from 'src/validation.pipe';
 import { ResumesService } from './resumes.service';
 import { ResumeGenerationService } from './resume-generation.service';
+import { ResumeAtsService } from './resume-ats.service';
 import {
   type BulkDeleteResumeDto,
   bulkDeleteResumeSchema,
@@ -58,6 +59,7 @@ export class ResumesController {
     private resumesService: ResumesService,
     private resumeGenerationService: ResumeGenerationService,
     private jobApplications: JobApplicationsService,
+    private resumeAts: ResumeAtsService,
   ) {}
 
   @UseGuards(JwtAuthGuard)
@@ -453,6 +455,13 @@ export class ResumesController {
       `${sanitizeFilename(userName)}_Cover_Letter.pdf`,
       pdfBuffer,
     );
+  }
+
+  /** ATS match score against the resume's job (computed once for older resumes). */
+  @UseGuards(JwtAuthGuard)
+  @Get(':id/ats')
+  async ats(@Request() req: AuthedRequest, @Param('id') id: string) {
+    return this.resumeAts.getAts(id, req.user._id);
   }
 
   @UseGuards(JwtAuthGuard)

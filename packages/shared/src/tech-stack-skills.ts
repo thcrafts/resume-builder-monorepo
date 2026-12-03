@@ -213,9 +213,15 @@ export function techStackSkillsMatch(skill: string, candidate: string): boolean 
 }
 
 /**
- * Keep only concrete tech-stack names; collapse AWS/Azure/GCP services to the platform.
+ * Keep only concrete tech-stack names; collapse AWS/Azure/GCP services to the
+ * platform unless `collapseCloudServices` is false (job keywords keep the
+ * job's exact service names — ATS scanners match them literally).
  */
-export function normalizeTechStackSkills(skills: string[]): string[] {
+export function normalizeTechStackSkills(
+  skills: string[],
+  options: { collapseCloudServices?: boolean } = {},
+): string[] {
+  const collapse = options.collapseCloudServices !== false;
   let hasAws = false;
   let hasAzure = false;
   let hasGcp = false;
@@ -227,6 +233,10 @@ export function normalizeTechStackSkills(skills: string[]): string[] {
       continue;
     }
 
+    if (!collapse) {
+      result.push(trimmed);
+      continue;
+    }
     if (isAwsFamilySkill(trimmed)) {
       hasAws = true;
       continue;
@@ -264,8 +274,9 @@ export function sanitizeJdAlignmentTechStacks(
 ): JdAlignmentRequirements {
   return {
     ...alignment,
-    languages: normalizeTechStackSkills(alignment.languages),
-    requiredSkills: normalizeTechStackSkills(alignment.requiredSkills),
+    languages: normalizeTechStackSkills(alignment.languages, { collapseCloudServices: false }),
+    requiredSkills: normalizeTechStackSkills(alignment.requiredSkills, { collapseCloudServices: false }),
+    preferredSkills: normalizeTechStackSkills(alignment.preferredSkills ?? [], { collapseCloudServices: false }),
     // experienceThemes / experienceRequirements stay for achievement bullets only
   };
 }

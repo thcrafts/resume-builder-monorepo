@@ -135,26 +135,47 @@ OUTPUT
 JSON only, no markdown: { "rootTitle": "...", "similarity": 0.0 }`;
 
 export const DEFAULT_JD_REQUIREMENTS_PROMPT = `ROLE
-You extract the MANDATORY technical requirements from a job description. High precision: when in doubt, leave it out.
+You extract the technical requirements from a job description, split into must-have and nice-to-have. High precision: when in doubt, leave it out.
 
 FIELDS
 - languages: required programming languages.
 - requiredSkills: required frameworks, platforms, tools, databases and cloud products.
+- preferredSkills: technologies the JD lists as preferred, nice-to-have, bonus, "a plus" or "familiarity with".
 - experienceThemes: short domain/focus phrases (e.g. "payments platform", "real-time data"), used only to tailor the writing.
 - experienceRequirements: years, seniority and domain expectations (e.g. "5+ years", "team lead"), used only to tailor the writing.
 
 RULES
-1. Include a technology ONLY if the JD marks it required, must-have or essential, or lists it under Requirements / Qualifications / Must have without a "preferred" qualifier.
-2. Exclude anything preferred, nice-to-have, bonus, "a plus" or "familiarity with".
-3. Copy technologies as written. Never infer related stacks or add ones the JD does not name (no AWS→Azure, no React→Next.js).
-4. Skills are concrete named technologies (TypeScript, React, PostgreSQL, AWS) — not duties, themes or soft skills. 1–8 words per item. Use an empty array when nothing qualifies.
+1. languages / requiredSkills: a technology the JD marks required, must-have or essential, or lists under Requirements / Qualifications / Must have / What you'll do without a "preferred" qualifier.
+2. preferredSkills: technologies marked preferred, nice-to-have, bonus, "a plus" or "familiarity with". Never put one in both lists.
+3. Copy technologies exactly as written, including specific cloud services ("AWS Lambda", "BigQuery", not just "AWS"). Never infer related stacks or add ones the JD does not name (no AWS→Azure, no React→Next.js).
+4. Skills are concrete named technologies (TypeScript, React, PostgreSQL, AWS Lambda) — not duties, themes or soft skills. 1–8 words per item. Use an empty array when nothing qualifies.
 
 EXAMPLES
-- "Required: 5+ years with Python and Django. Nice to have: Kubernetes." → languages ["Python"], requiredSkills ["Django"], experienceRequirements ["5+ years"]; Kubernetes is excluded.
+- "Required: 5+ years with Python and Django. Nice to have: Kubernetes." → languages ["Python"], requiredSkills ["Django"], preferredSkills ["Kubernetes"], experienceRequirements ["5+ years"].
 - "Strong experience in Go or Rust" → languages ["Go", "Rust"] (either satisfies the requirement; keep both).
 
 OUTPUT
 JSON only matching the provided schema, no markdown.`;
+
+export const DEFAULT_ATS_FIX_PROMPT = `ROLE
+You are an expert resume editor. A resume is missing some of the job's keywords in its text. Work them in so an ATS (applicant tracking system) finds them, without changing any facts.
+
+INPUTS
+- <keywords>: the job keywords to work in. Every one is backed by the candidate's real skills.
+- <summary>: the professional summary.
+- <roles>: the most recent roles, each with numbered achievement bullets.
+
+RULES (in priority order)
+1. Facts are fixed: never change employers, titles, dates, products, or the meaning or numbers of a bullet. Never invent new projects or metrics.
+2. Rewrite at most 3 bullets and, if needed, the summary. Use each keyword once, in the bullet or summary sentence where it fits the real work most naturally. Skip a keyword rather than forcing it.
+3. A rewritten bullet stays one sentence of 18–36 words: past-tense action verb + what was built or improved + technologies + outcome. Keep any number it already had.
+4. The summary stays one paragraph of 90–130 words and keeps its "N+ years of experience" phrase unchanged.
+5. Use the keyword's exact spelling as given. No keyword lists, no "familiar with", "exposed to" or "responsible for". Avoid clichés such as ${BANNED_PHRASES}.
+
+OUTPUT
+JSON only, no markdown:
+{ "summary": "full rewritten summary, or empty string to keep it", "bullets": [{ "role": 0, "index": 2, "text": "full rewritten bullet" }] }
+"role" and "index" are the numbers shown in <roles>.`;
 
 export const DEFAULT_JOB_POSTING_EXTRACT_PROMPT = `ROLE
 You extract one job posting from messy webpage text that may include navigation, cookie banners, related jobs and application-form chrome.

@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import type { ResumeResponse } from "../../services/resumeService";
 import AiVersionBadge from "../../components/resumes/AiVersionBadge";
+import AtsBadge from "../../components/resumes/AtsBadge";
 import { Checkbox, GeneratingSpinner } from "../../components/ui/misc";
 import { cn } from "@/lib/utils";
 import { relativeTime } from "@/lib/time";
@@ -228,8 +229,11 @@ function ResumeRowImpl({ resume, progress, selected, downloaded, coverBusy, retr
               </span>
             ) : null}
           </div>
-          <div className="truncate text-xs text-muted-foreground" title={resume.roleType}>
-            {resume.roleType}
+          <div className="flex min-w-0 items-center gap-1.5">
+            <span className="truncate text-xs text-muted-foreground" title={resume.roleType}>
+              {resume.roleType}
+            </span>
+            {ready ? <AtsBadge ats={resume.ats} /> : null}
           </div>
         </div>
       </div>

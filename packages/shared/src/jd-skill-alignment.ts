@@ -10,6 +10,12 @@ import {
   techStackSkillsMatch,
   isNonTechStackSkill,
 } from './tech-stack-skills';
+import { sameKeyword } from './ats-score';
+
+/** Job keywords keep their exact names (no AWS-service collapse). */
+function normalizeJdSkillNames(skills: string[]): string[] {
+  return normalizeTechStackSkills(skills, { collapseCloudServices: false });
+}
 
 export function dedupeSkillsCaseInsensitive(skills: string[]): string[] {
   const seen = new Set<string>();
@@ -39,11 +45,11 @@ export function collectJdSkills(alignment: JdAlignmentRequirements): string[] {
   ]);
 }
 
-/** JD skills filtered to concrete tech stacks (no compliance/themes; AWS not EC2/RDS). */
+/** JD skills filtered to concrete tech stacks (no compliance/themes), in the job's spelling. */
 export function collectJdTechStackSkills(
   alignment: JdAlignmentRequirements,
 ): string[] {
-  return normalizeTechStackSkills(collectJdSkills(alignment));
+  return normalizeJdSkillNames(collectJdSkills(alignment));
 }
 
 const KEY_MODERN_CATEGORY_HINTS = [
@@ -143,7 +149,7 @@ export function selectJdSkillsForRecency(
   recencyRank: number,
   options?: { previousCount?: number; rng?: RandomFn },
 ): string[] {
-  const skills = normalizeTechStackSkills(jdSkills);
+  const skills = normalizeJdSkillNames(jdSkills);
   if (skills.length === 0) {
     return [];
   }
@@ -152,9 +158,11 @@ export function selectJdSkillsForRecency(
     return skills;
   }
 
-  const rng = options?.rng ?? Math.random;
   const rate = recencyExpressionRate(recencyRank);
-  const jitter = 0.5 + 0.5 * rng();
+  // Without an rng the choice is deterministic: the job lists its most
+  // important skills first, so older roles keep the top of the list.
+  const rng = options?.rng;
+  const jitter = rng ? 0.5 + 0.5 * rng() : 0.75;
   let count = Math.floor(skills.length * rate * jitter);
   const maxVsPrevious =
     options?.previousCount != null
@@ -163,7 +171,7 @@ export function selectJdSkillsForRecency(
   count = Math.min(count, maxVsPrevious, skills.length - 1);
   count = Math.max(1, count);
 
-  return shuffleInPlace([...skills], rng).slice(0, count);
+  return (rng ? shuffleInPlace([...skills], rng) : skills).slice(0, count);
 }
 
 export interface PlanJdTechStackOptions {
@@ -176,17 +184,17 @@ export interface PlanJdTechStackOptions {
 export function planJdTechStackPerCompany(
   companies: Array<{ id: string; title?: string }>,
   jdSkills: string[],
-  rngOrOptions: RandomFn | PlanJdTechStackOptions = Math.random,
+  rngOrOptions: RandomFn | PlanJdTechStackOptions = {},
 ): Map<string, string[]> {
   const options: PlanJdTechStackOptions =
     typeof rngOrOptions === 'function'
       ? { rng: rngOrOptions }
       : rngOrOptions ?? {};
-  const rng = options.rng ?? Math.random;
+  const rng = options.rng;
   const jdRoleTitle = options.jdRoleTitle?.trim() ?? '';
 
   const plan = new Map<string, string[]>();
-  let previousCount = normalizeTechStackSkills(jdSkills).length;
+  let previousCount = normalizeJdSkillNames(jdSkills).length;
   let eligibleRecencyRank = 0;
 
   companies.forEach((company) => {
@@ -421,7 +429,8 @@ export function mergeJdSkillsIntoCoreTechnologies(
     }
 
     const existing = byCategory.get(category) ?? [];
-    if (!isSkillCovered(jdSkill, existing)) {
+    // Exact keyword match (aliases ok): "AWS Lambda" is not covered by "AWS".
+    if (!existing.some((item) => sameKeyword(item, jdSkill))) {
       byCategory.set(category, dedupeSkillsCaseInsensitive([...existing, jdSkill]));
     }
   }

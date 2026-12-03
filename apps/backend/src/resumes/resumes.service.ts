@@ -12,6 +12,7 @@ import { ResumesGateway } from './resumes.gateway';
 import { Types, Model } from 'mongoose';
 
 import { Resume } from './schemas/resume.schema';
+import type { StoredAtsScore } from './chunked-resume.builder';
 import { ResumeSearchService } from '../jobs/resume-search.service';
 import { withAiUsage } from '../openrouter/usage-context';
 import { JobApplicationsService } from '../jobs/job-applications.service';
@@ -29,6 +30,8 @@ export type ResumeListItem = Omit<
   _id: Types.ObjectId;
   hasCoverLetter: boolean;
   hasJobDescription: boolean;
+  /** ATS match against the job (null until scored). */
+  ats: StoredAtsScore | null;
 };
 import { User } from '../users/schemas/user.schema';
 import {
@@ -595,6 +598,7 @@ export class ResumesService {
             hasJobDescription: {
               $gt: [{ $strLenCP: { $ifNull: ['$jobDescription', ''] } }, 0],
             },
+            ats: { $ifNull: ['$generationMeta.ats', null] },
           },
         },
         {

@@ -4,6 +4,8 @@ export interface JdAlignmentRequirements {
   requiredSkills: string[];
   experienceThemes: string[];
   experienceRequirements: string[];
+  /** Optional ("nice to have", "a plus") technologies, used only when the candidate's profile supports them. */
+  preferredSkills?: string[];
 }
 
 const COMMON_LANGUAGES = [
@@ -158,8 +160,10 @@ export function mergeJdAlignment(
   const languages = normalizeStringArray(fromModel?.languages, 15);
   const requiredSkills = normalizeStringArray(fromModel?.requiredSkills, 40);
   const modelEmpty = languages.length === 0 && requiredSkills.length === 0;
+  const preferredSkills = normalizeStringArray(fromModel?.preferredSkills, 20);
 
   return {
+    preferredSkills,
     languages: modelEmpty ? heuristic.languages : languages,
     requiredSkills: modelEmpty ? heuristic.requiredSkills : requiredSkills,
     experienceThemes: (() => {
@@ -188,6 +192,11 @@ export function formatJdAlignmentForPrompt(
   }
   if (alignment.requiredSkills.length > 0) {
     lines.push(`Required skills: ${alignment.requiredSkills.join(', ')}`);
+  }
+  if ((alignment.preferredSkills ?? []).length > 0) {
+    lines.push(
+      `Preferred (nice-to-have) skills — mention only if the candidate's profile supports them: ${(alignment.preferredSkills ?? []).join(', ')}`,
+    );
   }
   if (alignment.experienceThemes.length > 0) {
     lines.push(`Experience themes: ${alignment.experienceThemes.join(', ')}`);
@@ -328,7 +337,7 @@ export function buildExperienceAlignmentUserBlock(options: {
     experienceLine,
     ...companyLines,
     alignmentText,
-    excerpt && isMostRecent
+    excerpt
       ? `Job description excerpt:\n${untrusted('job_description', excerpt)}`
       : '',
   ]

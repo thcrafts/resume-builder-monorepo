@@ -31,9 +31,16 @@ import {
   JD_MOST_RECENT_EXCERPT_CHARS,
   applySummaryExperienceYears,
   untrusted,
+  jdFocus,
+  DEFAULT_ATS_FIX_PROMPT,
 } from '@resume-builder/shared';
 import { cleanText } from './clean-text';
 import { buildMetricHints } from './metric-hints';
+import { parseAtsFix, type AtsFix } from './apply-ats-fix';
+
+/** Characters of the focused job description given to writing steps. */
+export const JD_FOCUS_CHARS = 4000;
+const ATS_FIX_MAX_TOKENS = 1500;
 import { buildQuestionsSystemInstructions } from './generate-questions-prompt';
 import { buildSummaryChunkUserPrompt } from './generate-summary-prompt';
 import { normalizeQuestionsText } from './normalize-questions-text';
@@ -136,6 +143,8 @@ export class AiService {
       model,
       JD_EXTRACTION_MAX_TOKENS,
       apiKeys,
+      true,
+      { temperature: 0.2 },
     );
 
     return parseJdRequirementsResult(data, jobDescription);
@@ -222,6 +231,8 @@ export class AiService {
       model,
       SUMMARY_MAX_TOKENS,
       apiKeys,
+      true,
+      { temperature: 0.5 },
     );
 
     const parsed = parseSummaryResult(data);
@@ -288,6 +299,8 @@ export class AiService {
       model,
       SKILLS_MAX_TOKENS,
       apiKeys,
+      true,
+      { temperature: 0.3 },
     );
 
     const roleSkills = (context?.companies ?? []).flatMap(
@@ -377,6 +390,8 @@ export class AiService {
           model,
           EXPERIENCE_SKILLS_MAX_TOKENS,
           apiKeys,
+          true,
+          { temperature: 0.3 },
         );
 
       const parsed = parseExperienceSkillsResult(data);
@@ -434,14 +449,14 @@ export class AiService {
     // Accept a near-miss after filtering false pads; retry below this.
     const minAcceptableAchievements = Math.max(4, targetAchievements - 1);
 
-    let jdExcerpt = '';
-    if (jdEligible && isMostRecent) {
-      const jd = cleanText(jobDescription);
-      jdExcerpt =
-        jd.length > JD_MOST_RECENT_EXCERPT_CHARS
-          ? jd.slice(0, JD_MOST_RECENT_EXCERPT_CHARS)
-          : jd;
-    }
+    // Every role that gets JD skills also sees the job's requirements, so
+    // the wording follows the job (most recent role: longer excerpt).
+    const jdExcerpt = jdEligible
+      ? jdFocus(
+          cleanText(jobDescription),
+          isMostRecent ? JD_FOCUS_CHARS : JD_MOST_RECENT_EXCERPT_CHARS,
+        )
+      : '';
 
     const metricHints = buildMetricHints();
 
@@ -506,6 +521,8 @@ export class AiService {
           model,
           EXPERIENCE_MAX_TOKENS,
           apiKeys,
+          true,
+          { temperature: 0.5 },
         );
 
       return parseExperienceResult(data);
@@ -557,6 +574,43 @@ export class AiService {
       achievements,
       skills,
     };
+  }
+
+  /**
+   * One edit pass that works missing job keywords into the summary and a few
+   * bullets. Returns the proposed edits; the caller validates and applies them.
+   */
+  async improveAtsCoverage(
+    input: {
+      keywords: string[];
+      summary: string;
+      roles: Array<{ title: string; bullets: string[] }>;
+    },
+    apiKeys: UserApiKeys | undefined,
+    model: string,
+  ): Promise<AtsFix> {
+    const roles = input.roles
+      .map(
+        (role, r) =>
+          `Role ${r}: ${role.title}\n${role.bullets.map((b, i) => `  [${i}] ${b}`).join('\n')}`,
+      )
+      .join('\n\n');
+    const userPrompt = [
+      `<keywords>\n${input.keywords.join(', ')}\n</keywords>`,
+      `<summary>\n${input.summary}\n</summary>`,
+      `<roles>\n${roles}\n</roles>`,
+    ].join('\n\n');
+
+    const { data } = await this.openRouterService.createJsonCompletion<unknown>(
+      DEFAULT_ATS_FIX_PROMPT,
+      userPrompt,
+      model,
+      ATS_FIX_MAX_TOKENS,
+      apiKeys,
+      true,
+      { temperature: 0.4 },
+    );
+    return parseAtsFix(data);
   }
 
   buildExperienceSystemInstructions(options: {

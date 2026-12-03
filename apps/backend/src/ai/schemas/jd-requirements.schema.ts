@@ -15,6 +15,10 @@ export const jdRequirementsJsonSchema = {
       type: 'array',
       items: { type: 'string', minLength: 1 },
     },
+    preferredSkills: {
+      type: 'array',
+      items: { type: 'string', minLength: 1 },
+    },
     experienceThemes: {
       type: 'array',
       items: { type: 'string', minLength: 1 },
@@ -47,6 +51,9 @@ export function parseJdRequirementsResult(
           : [],
         requiredSkills: Array.isArray(data.requiredSkills)
           ? data.requiredSkills.map((item) => String(item))
+          : [],
+        preferredSkills: Array.isArray(data.preferredSkills)
+          ? data.preferredSkills.map((item) => String(item))
           : [],
         experienceThemes: Array.isArray(data.experienceThemes)
           ? data.experienceThemes.map((item) => String(item))

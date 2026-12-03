@@ -37,6 +37,19 @@ export interface ResumeResponse {
   /** List rows omit the heavy fields (cover letter, JD, resume JSON); these flags say whether they exist. */
   hasCoverLetter?: boolean;
   hasJobDescription?: boolean;
+  /** ATS match against the job; null until scored. */
+  ats?: ResumeAts | null;
+}
+
+/** ATS match of a resume against its job (see packages/shared/src/ats-score.ts). */
+export interface ResumeAts {
+  score: number;
+  before: number;
+  titleMatch: number;
+  required: { hit: string[]; missing: string[] };
+  preferred: { hit: string[]; missing: string[] };
+  added: string[];
+  unsupported: string[];
 }
 
 export interface ResumeJobLink {

@@ -12,6 +12,7 @@ import { PromptRegistryService } from './prompt-registry.service';
 import { ResumeGenerationService } from './resume-generation.service';
 import { CoverLetterPdfService } from './cover-letter-pdf.service';
 import { ChunkedResumeBuilder } from './chunked-resume.builder';
+import { ResumeAtsService } from './resume-ats.service';
 
 @Module({
   imports: [
@@ -30,6 +31,7 @@ import { ChunkedResumeBuilder } from './chunked-resume.builder';
     CoverLetterPdfService,
     ResumeGenerationService,
     ChunkedResumeBuilder,
+    ResumeAtsService,
   ],
   controllers: [ResumesController],
 })

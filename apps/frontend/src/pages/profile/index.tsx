@@ -570,7 +570,7 @@ const Profile: React.FC = () => {
                   ],
                   [
                     "includeJdSkillsInCoreTechnologies",
-                    "Include all JD skills in Core Technologies",
+                    "Include all job skills in Technical Skills",
                   ],
                 ] as const
               ).map(([key, label]) => (

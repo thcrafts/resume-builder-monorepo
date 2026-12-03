@@ -1,5 +1,6 @@
 import {
   createPdfDocument,
+  resumePdfInfo,
   currentFontName,
   currentFontSize,
 } from './pdf-doc-internals';
@@ -162,15 +163,18 @@ export class ResumePDFTemplate2 {
         if (this.fontBoldItalicPath) {
           doc.registerFont(this.fontBoldItalic, this.fontBoldItalicPath);
         }
+        return;
       } catch (e) {
         const errorMessage = e instanceof Error ? e.message : String(e);
         console.log(`Warning: Could not register fonts: ${errorMessage}`);
-        this.fontName = 'Times-Roman';
-        this.fontBold = 'Times-Bold';
-        this.fontItalic = 'Times-Italic';
-        this.fontBoldItalic = 'Times-BoldItalic';
       }
     }
+    // Font files missing or unreadable: use PDF built-in fonts so the
+    // resume still renders with real, extractable text.
+    this.fontName = 'Times-Roman';
+    this.fontBold = 'Times-Bold';
+    this.fontItalic = 'Times-Italic';
+    this.fontBoldItalic = 'Times-BoldItalic';
   }
 
   private _addName(doc: PDFKit.PDFDocument) {
@@ -593,7 +597,7 @@ export class ResumePDFTemplate2 {
   }
 
   private _addExperience(doc: PDFKit.PDFDocument) {
-    this._addSectionHeader(doc, 'WORK HISTORY');
+    this._addSectionHeader(doc, 'EXPERIENCE');
     const experiences = this.data.experience || [];
 
     for (const exp of experiences) {
@@ -677,12 +681,14 @@ export class ResumePDFTemplate2 {
           align: 'left',
         });
 
+      // Either column may wrap: continue below the taller one.
+      const leftBottom = doc.y;
       doc.text(dateLocation, this.marginX + col1Width, lineY, {
         width: col2Width,
         align: 'right',
       });
 
-      doc.y = lineY + lineHeight;
+      doc.y = Math.max(lineY + lineHeight, leftBottom, doc.y);
       doc.moveDown(0.5);
 
       const responsibilities = exp.responsibilities || [];
@@ -782,12 +788,14 @@ export class ResumePDFTemplate2 {
           align: 'left',
         });
 
+      // Either column may wrap: continue below the taller one.
+      const leftBottom = doc.y;
       doc.text(dateLocation, this.marginX + col1Width, lineY, {
         width: col2Width,
         align: 'right',
       });
 
-      doc.y = lineY + lineHeight;
+      doc.y = Math.max(lineY + lineHeight, leftBottom, doc.y);
       doc.moveDown(1);
     }
   }
@@ -885,6 +893,7 @@ export class ResumePDFTemplate2 {
     return new Promise((resolve, reject) => {
       try {
         const doc = createPdfDocument({
+          ...resumePdfInfo(this.data),
           size: 'LETTER',
           margins: {
             top: this.marginT,

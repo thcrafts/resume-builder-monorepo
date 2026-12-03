@@ -1,5 +1,7 @@
 import {
   createPdfDocument,
+  resumePdfInfo,
+  drawContactLine,
   currentFontName,
   currentFontSize,
 } from './pdf-doc-internals';
@@ -63,10 +65,10 @@ export class ResumePDFTemplate3 {
   private _findFonts() {
     const fontsDir = join(process.cwd(), 'assets', 'fonts', 'arial');
 
-    const regularVariants = ['ARIAL.ttf'];
-    const boldVariants = ['ARIALBD.ttf'];
-    const italicVariants = ['ARIALI.ttf'];
-    const boldItalicVariants = ['ARIALBI.ttf'];
+    const regularVariants = ['ARIAL.TTF'];
+    const boldVariants = ['ARIALBD.TTF'];
+    const italicVariants = ['ARIALI.TTF'];
+    const boldItalicVariants = ['ARIALBI.TTF'];
 
     if (existsSync(fontsDir)) {
       for (const variant of regularVariants) {
@@ -130,15 +132,18 @@ export class ResumePDFTemplate3 {
         if (this.fontBoldItalicPath) {
           doc.registerFont(this.fontBoldItalic, this.fontBoldItalicPath);
         }
+        return;
       } catch (e) {
         const errorMessage = e instanceof Error ? e.message : String(e);
         console.log(`Warning: Could not register fonts: ${errorMessage}`);
-        this.fontName = 'Arial';
-        this.fontBold = 'Arial-Bold';
-        this.fontItalic = 'Arial-Italic';
-        this.fontBoldItalic = 'Arial-BoldItalic';
       }
     }
+    // Font files missing or unreadable: use PDF built-in fonts so the
+    // resume still renders with real, extractable text.
+    this.fontName = 'Helvetica';
+    this.fontBold = 'Helvetica-Bold';
+    this.fontItalic = 'Helvetica-Oblique';
+    this.fontBoldItalic = 'Helvetica-BoldOblique';
   }
 
   private _addName(doc: PDFKit.PDFDocument) {
@@ -170,36 +175,15 @@ export class ResumePDFTemplate3 {
   }
 
   private _addContact(doc: PDFKit.PDFDocument) {
-    const contact = this.data.contact || {};
-    const address = contact.address || '';
-    const email = contact.email || '';
-    const phone = contact.phone || '';
-    const linkedin = contact.linkedin || '';
-
-    doc.fontSize(11).fillColor(defaultColor);
-
-    const startY = doc.y;
-    doc.font(this.fontName).fillColor(defaultColor);
-    const addressAndPhone = `${address} | ${phone} | `;
-    doc.text(addressAndPhone, this.marginX, startY);
-
-    // Draw email with link
-    doc
-      .fillColor(defaultColor)
-      .text(email, this.marginX + doc.widthOfString(addressAndPhone), startY, {
-        link: `mailto:${email}`,
-        underline: false,
-      });
-
-    doc.fillColor(defaultColor);
-    doc.text(
-      ` | ${linkedin}`,
-      this.marginX +
-        doc.widthOfString(addressAndPhone) +
-        doc.widthOfString(email),
-      startY,
-    );
-
+    // Only the fields that exist (no stray "|"), LinkedIn included.
+    doc.font(this.fontName).fontSize(11);
+    drawContactLine(doc, this.data.contact, {
+      x: this.marginX,
+      y: doc.y,
+      width: this.contentWidth,
+      align: 'left',
+      color: defaultColor,
+    });
     doc.moveDown(1);
   }
 
@@ -577,7 +561,8 @@ export class ResumePDFTemplate3 {
 
       const company = exp.company || '';
       const dateRange = exp.date_range || '';
-      const location = exp.job_type || '';
+      // Real location; the job type (Remote/On-site) only when none is set.
+      const location = exp.location || exp.job_type || '';
       const companyText = company.trim();
       const dateLocation = location
         ? `${dateRange} | ${location}`.trim()
@@ -612,6 +597,8 @@ export class ResumePDFTemplate3 {
           align: 'left',
         });
 
+      // Either column may wrap: continue below the taller one.
+      const leftBottom = doc.y;
       doc
         .font(this.fontItalic)
         .fontSize(companyFontSize)
@@ -620,7 +607,7 @@ export class ResumePDFTemplate3 {
           align: 'right',
         });
 
-      doc.y = lineY + lineHeight;
+      doc.y = Math.max(lineY + lineHeight, leftBottom, doc.y);
       doc.moveDown(0.5);
 
       const responsibilities = exp.responsibilities || [];
@@ -739,6 +726,8 @@ export class ResumePDFTemplate3 {
           align: 'left',
         });
 
+      // Either column may wrap: continue below the taller one.
+      const leftBottom = doc.y;
       doc
         .font(this.fontItalic)
         .fontSize(11.5)
@@ -747,7 +736,7 @@ export class ResumePDFTemplate3 {
           align: 'right',
         });
 
-      doc.y = lineY + lineHeight;
+      doc.y = Math.max(lineY + lineHeight, leftBottom, doc.y);
       doc.moveDown(1);
     }
   }
@@ -780,6 +769,7 @@ export class ResumePDFTemplate3 {
     return new Promise((resolve, reject) => {
       try {
         const doc = createPdfDocument({
+          ...resumePdfInfo(this.data),
           size: 'LETTER',
           margins: {
             top: this.marginT,

@@ -1,5 +1,7 @@
 import {
   createPdfDocument,
+  resumePdfInfo,
+  drawContactLine,
   currentFontName,
   currentFontSize,
 } from './pdf-doc-internals';
@@ -184,10 +186,10 @@ export class ResumePDFTemplate6 {
   private _findFonts() {
     const fontsDir = join(process.cwd(), 'assets', 'fonts', 'arial');
 
-    const regularVariants = ['ARIAL.ttf'];
-    const boldVariants = ['ARIALBD.ttf'];
-    const italicVariants = ['ARIALI.ttf'];
-    const boldItalicVariants = ['ARIALBI.ttf'];
+    const regularVariants = ['ARIAL.TTF'];
+    const boldVariants = ['ARIALBD.TTF'];
+    const italicVariants = ['ARIALI.TTF'];
+    const boldItalicVariants = ['ARIALBI.TTF'];
 
     if (existsSync(fontsDir)) {
       for (const variant of regularVariants) {
@@ -251,15 +253,18 @@ export class ResumePDFTemplate6 {
         if (this.fontBoldItalicPath) {
           doc.registerFont(this.fontBoldItalic, this.fontBoldItalicPath);
         }
+        return;
       } catch (e) {
         const errorMessage = e instanceof Error ? e.message : String(e);
         console.log(`Warning: Could not register fonts: ${errorMessage}`);
-        this.fontName = 'Arial';
-        this.fontBold = 'Arial-Bold';
-        this.fontItalic = 'Arial-Italic';
-        this.fontBoldItalic = 'Arial-BoldItalic';
       }
     }
+    // Font files missing or unreadable: use PDF built-in fonts so the
+    // resume still renders with real, extractable text.
+    this.fontName = 'Helvetica';
+    this.fontBold = 'Helvetica-Bold';
+    this.fontItalic = 'Helvetica-Oblique';
+    this.fontBoldItalic = 'Helvetica-BoldOblique';
   }
 
   private _addName(doc: PDFKit.PDFDocument) {
@@ -291,28 +296,15 @@ export class ResumePDFTemplate6 {
   }
 
   private _addContact(doc: PDFKit.PDFDocument) {
-    const contact = this.data.contact || {};
-    const address = contact.address || '';
-    const email = contact.email || '';
-    const phone = contact.phone || '';
-
-    doc.fontSize(11).fillColor(defaultColor);
-
-    const startY = doc.y;
-    doc.font(this.fontName).fillColor(defaultColor);
-    const addressAndPhone = `${address} | ${phone} | `;
-    doc.text(addressAndPhone, this.marginX, startY);
-
-    // Draw email with link
-    doc
-      .fillColor(defaultColor)
-      .text(email, this.marginX + doc.widthOfString(addressAndPhone), startY, {
-        link: `mailto:${email}`,
-        underline: false,
-      });
-
-    doc.fillColor(defaultColor);
-
+    // Only the fields that exist (no stray "|"), LinkedIn included.
+    doc.font(this.fontName).fontSize(11);
+    drawContactLine(doc, this.data.contact, {
+      x: this.marginX,
+      y: doc.y,
+      width: this.contentWidth,
+      align: 'left',
+      color: defaultColor,
+    });
     doc.moveDown(1);
   }
 
@@ -480,7 +472,7 @@ export class ResumePDFTemplate6 {
       return;
     }
 
-    this._addSectionHeader(doc, 'CORE TECHNOLOGIES');
+    this._addSectionHeader(doc, 'TECHNICAL SKILLS');
 
     doc.font(this.fontName).fontSize(11).fillColor(defaultColor);
 
@@ -866,6 +858,7 @@ export class ResumePDFTemplate6 {
     return new Promise((resolve, reject) => {
       try {
         const doc = createPdfDocument({
+          ...resumePdfInfo(this.data),
           size: 'LETTER',
           margins: {
             top: this.marginT,

@@ -1,5 +1,7 @@
 import {
   createPdfDocument,
+  resumePdfInfo,
+  drawContactLine,
   currentFontName,
   currentFontSize,
 } from './pdf-doc-internals';
@@ -209,10 +211,10 @@ export class ResumePDFTemplate7 {
   private _findFonts() {
     const fontsDir = join(process.cwd(), 'assets', 'fonts', 'arial');
 
-    const regularVariants = ['ARIAL.ttf'];
-    const boldVariants = ['ARIALBD.ttf'];
-    const italicVariants = ['ARIALI.ttf'];
-    const boldItalicVariants = ['ARIALBI.ttf'];
+    const regularVariants = ['ARIAL.TTF'];
+    const boldVariants = ['ARIALBD.TTF'];
+    const italicVariants = ['ARIALI.TTF'];
+    const boldItalicVariants = ['ARIALBI.TTF'];
 
     if (existsSync(fontsDir)) {
       for (const variant of regularVariants) {
@@ -276,15 +278,18 @@ export class ResumePDFTemplate7 {
         if (this.fontBoldItalicPath) {
           doc.registerFont(this.fontBoldItalic, this.fontBoldItalicPath);
         }
+        return;
       } catch (e) {
         const errorMessage = e instanceof Error ? e.message : String(e);
         console.log(`Warning: Could not register fonts: ${errorMessage}`);
-        this.fontName = 'Arial';
-        this.fontBold = 'Arial-Bold';
-        this.fontItalic = 'Arial-Italic';
-        this.fontBoldItalic = 'Arial-BoldItalic';
       }
     }
+    // Font files missing or unreadable: use PDF built-in fonts so the
+    // resume still renders with real, extractable text.
+    this.fontName = 'Helvetica';
+    this.fontBold = 'Helvetica-Bold';
+    this.fontItalic = 'Helvetica-Oblique';
+    this.fontBoldItalic = 'Helvetica-BoldOblique';
   }
 
   private _addName(doc: PDFKit.PDFDocument) {
@@ -296,7 +301,7 @@ export class ResumePDFTemplate7 {
       .fillColor(COLORS.primary)
       .text(name, this.marginX, this.marginT, {
         width: this.contentWidth,
-        align: 'justify',
+        align: 'left',
       });
 
     doc.moveDown(0.3);
@@ -312,7 +317,7 @@ export class ResumePDFTemplate7 {
         .fillColor(COLORS.secondary)
         .text(title, {
           width: this.contentWidth,
-          align: 'justify',
+          align: 'left',
         });
     }
 
@@ -320,22 +325,15 @@ export class ResumePDFTemplate7 {
   }
 
   private _addContact(doc: PDFKit.PDFDocument) {
-    const contact = this.data.contact || {};
-    const address = contact.address || '';
-    const email = contact.email || '';
-    const phone = contact.phone || '';
-    const contactLine = `${address} | ${phone} | ${email}`.trim();
-
-    doc
-      .font(this.fontName)
-      .fontSize(FONT_SIZES.contact)
-      .fillColor(COLORS.secondary)
-      .text(contactLine, this.marginX, doc.y, {
-        width: this.contentWidth,
-        align: 'justify',
-        link: email ? `mailto:${email}` : undefined,
-      });
-
+    // Only the fields that exist (no stray "|"), LinkedIn included.
+    doc.font(this.fontName).fontSize(FONT_SIZES.contact);
+    drawContactLine(doc, this.data.contact, {
+      x: this.marginX,
+      y: doc.y,
+      width: this.contentWidth,
+      align: 'left',
+      color: COLORS.secondary,
+    });
     doc.fillColor(COLORS.body);
     doc.moveDown(1);
   }
@@ -380,7 +378,7 @@ export class ResumePDFTemplate7 {
       .fillColor(COLORS.accent)
       .text(titleText, this.marginX, startY + paddingVertical, {
         width: this.contentWidth,
-        align: 'justify',
+        align: 'left',
       });
     const lineY = doc.y + 3;
     doc
@@ -486,7 +484,7 @@ export class ResumePDFTemplate7 {
       .fillColor(COLORS.body)
       .text(summary, {
         width: this.contentWidth,
-        align: 'justify',
+        align: 'left',
         paragraphGap: 2,
         lineGap: 2,
       });
@@ -504,7 +502,7 @@ export class ResumePDFTemplate7 {
       return;
     }
 
-    this._addSectionHeader(doc, 'CORE TECHNOLOGIES');
+    this._addSectionHeader(doc, 'TECHNICAL SKILLS');
 
     doc.font(this.fontName).fontSize(FONT_SIZES.body).fillColor(COLORS.body);
 
@@ -532,12 +530,12 @@ export class ResumePDFTemplate7 {
 
       doc.font(this.fontBold).text(categoryText, this.marginX, doc.y, {
         width: this.contentWidth,
-        align: 'justify',
+        align: 'left',
         continued: true,
         lineGap: 2,
       });
       doc.font(this.fontName).text(itemsText, {
-        align: 'justify',
+        align: 'left',
         lineGap: 1,
       });
       doc.moveDown(0.15);
@@ -608,7 +606,7 @@ export class ResumePDFTemplate7 {
       .fillColor(COLORS.accent)
       .text(subtitle, this.marginX + CONTENT_INDENT, doc.y, {
         width: this.contentWidth - CONTENT_INDENT,
-        align: 'justify',
+        align: 'left',
       });
     doc.moveDown(EXPERIENCE_SUBTITLE_GAP);
   }
@@ -646,7 +644,7 @@ export class ResumePDFTemplate7 {
 
     doc.text(headerPart, this.marginX, lineY, {
       width: Math.max(availableHeaderWidth, doc.widthOfString(headerPart)),
-      align: 'justify',
+      align: 'left',
       lineGap: 0,
       lineBreak: false,
     });
@@ -721,7 +719,7 @@ export class ResumePDFTemplate7 {
       });
       doc.text(itemText, bulletX + prefixWidth, startY, {
         width: bodyWidth,
-        align: 'justify',
+        align: 'left',
         paragraphGap: EXPERIENCE_BULLET_PARAGRAPH_GAP,
         lineGap,
       });
@@ -749,11 +747,11 @@ export class ResumePDFTemplate7 {
       .fillColor(COLORS.body);
     doc.text('Skills: ', bulletX, doc.y, {
       width: textWidth,
-      align: 'justify',
+      align: 'left',
       continued: true,
     });
     doc.font(this.fontItalic).fillColor(COLORS.body).text(skillsText, {
-      align: 'justify',
+      align: 'left',
     });
     doc.moveDown(EXPERIENCE_SUBTITLE_GAP);
   }
@@ -874,7 +872,7 @@ export class ResumePDFTemplate7 {
           .fillColor(COLORS.primary)
           .text(institution, this.marginX, doc.y, {
             width: this.contentWidth,
-            align: 'justify',
+            align: 'left',
             lineGap,
           });
       }
@@ -886,7 +884,7 @@ export class ResumePDFTemplate7 {
           .fillColor(COLORS.body)
           .text(degreeLine, this.marginX, doc.y, {
             width: this.contentWidth,
-            align: 'justify',
+            align: 'left',
             lineGap,
           });
       }
@@ -924,6 +922,7 @@ export class ResumePDFTemplate7 {
     return new Promise((resolve, reject) => {
       try {
         const doc = createPdfDocument({
+          ...resumePdfInfo(this.data),
           size: 'LETTER',
           margins: {
             top: this.marginT,

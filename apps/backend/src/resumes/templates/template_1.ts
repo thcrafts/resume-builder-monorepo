@@ -1,5 +1,8 @@
 import {
   createPdfDocument,
+  resumePdfInfo,
+  drawContactLine,
+  graduationLabel,
   currentFontName,
   currentFontSize,
 } from './pdf-doc-internals';
@@ -130,15 +133,18 @@ export class ResumePDFTemplate1 {
         if (this.fontBoldItalicPath) {
           doc.registerFont(this.fontBoldItalic, this.fontBoldItalicPath);
         }
+        return;
       } catch (e) {
         const errorMessage = e instanceof Error ? e.message : String(e);
         console.log(`Warning: Could not register fonts: ${errorMessage}`);
-        this.fontName = 'Calibri';
-        this.fontBold = 'Calibri-Bold';
-        this.fontItalic = 'Calibri-Italic';
-        this.fontBoldItalic = 'Calibri-BoldItalic';
       }
     }
+    // Font files missing or unreadable: use PDF built-in fonts so the
+    // resume still renders with real, extractable text.
+    this.fontName = 'Helvetica';
+    this.fontBold = 'Helvetica-Bold';
+    this.fontItalic = 'Helvetica-Oblique';
+    this.fontBoldItalic = 'Helvetica-BoldOblique';
   }
 
   private _addName(doc: PDFKit.PDFDocument) {
@@ -170,18 +176,14 @@ export class ResumePDFTemplate1 {
   }
 
   private _addContact(doc: PDFKit.PDFDocument) {
-    const contact = this.data.contact || {};
-    const address = contact.address || '';
-    const email = contact.email || '';
-    const phone = contact.phone || '';
-
-    doc.fontSize(12).fillColor(defaultColor);
-
-    const startY = doc.y;
-    doc.font(this.fontName).fillColor(defaultColor);
-    const addressAndPhone = `${address} | ${phone} | ${email}`;
-    doc.text(addressAndPhone, this.marginX, startY, {
+    // Only the fields that exist (no stray "|"), LinkedIn included.
+    doc.font(this.fontName).fontSize(12);
+    drawContactLine(doc, this.data.contact, {
+      x: this.marginX,
+      y: doc.y,
+      width: this.contentWidth,
       align: 'center',
+      color: defaultColor,
     });
     doc.moveDown(1);
   }
@@ -562,7 +564,8 @@ export class ResumePDFTemplate1 {
 
       const company = exp.company || '';
       const dateRange = exp.date_range || '';
-      const location = exp.job_type || '';
+      // Real location; the job type (Remote/On-site) only when none is set.
+      const location = exp.location || exp.job_type || '';
       const dateLocation = location
         ? `${location} | ${dateRange}`.trim()
         : dateRange.trim();
@@ -595,7 +598,7 @@ export class ResumePDFTemplate1 {
         lineGap: 3,
       });
 
-      doc.y = lineY + lineHeight * 1.5;
+      doc.y = Math.max(lineY + lineHeight * 1.5, doc.y);
       doc.moveDown(1);
 
       const responsibilities = exp.responsibilities || [];
@@ -682,47 +685,16 @@ export class ResumePDFTemplate1 {
       const institution = edu.institution || '';
       const dateRange = edu.date_range || '';
 
-      let graduated = '';
-      if (dateRange.includes(' - ')) {
-        graduated = dateRange.split(' - ')[1];
-      } else if (dateRange.includes(' – ')) {
-        graduated = dateRange.split(' – ')[1];
-      }
-      let graduatedYear = '';
-      if (graduated.includes('/')) {
-        graduatedYear = graduated.split('/')[1];
-      } else if (graduated.includes(' ')) {
-        graduatedYear = graduated.split(' ')[1];
-      }
-      const months: Record<string, string> = {
-        '01': 'Jan',
-        '02': 'Feb',
-        '03': 'Mar',
-        '04': 'Apr',
-        '05': 'May',
-        '06': 'Jun',
-        '07': 'Jul',
-        '08': 'Aug',
-        '09': 'Sep',
-        '10': 'Oct',
-        '11': 'Nov',
-        '12': 'Dec',
-      };
-      let graduatedMonth = '';
-      if (graduated.split('/')[0].length < 3) {
-        graduatedMonth = months[graduated.split('/')[0]];
-      } else {
-        graduatedMonth = graduated.split('/')[0].substring(0, 3);
-      }
+      const graduated = graduationLabel(dateRange);
 
       // Render degree title
-      if (graduatedMonth !== undefined && graduatedYear !== undefined) {
+      if (graduated) {
         doc
           .font(this.fontName)
           .fontSize(11.5)
           .fillColor(defaultColor)
           .text(
-            ` | ${institution} | Graduated ${graduatedMonth} ${graduatedYear}`,
+            ` | ${institution} | Graduated ${graduated}`,
             this.marginX,
             doc.y,
             {
@@ -730,12 +702,21 @@ export class ResumePDFTemplate1 {
               align: 'left',
             },
           );
-      } else {
+      } else if (dateRange.trim()) {
         doc
           .font(this.fontName)
           .fontSize(11.5)
           .fillColor(defaultColor)
           .text(` | ${institution} | ${dateRange}`, this.marginX, doc.y, {
+            width: this.contentWidth,
+            align: 'left',
+          });
+      } else {
+        doc
+          .font(this.fontName)
+          .fontSize(11.5)
+          .fillColor(defaultColor)
+          .text(` | ${institution}`, this.marginX, doc.y, {
             width: this.contentWidth,
             align: 'left',
           });
@@ -772,6 +753,7 @@ export class ResumePDFTemplate1 {
     return new Promise((resolve, reject) => {
       try {
         const doc = createPdfDocument({
+          ...resumePdfInfo(this.data),
           size: 'LETTER',
           margins: {
             top: this.marginT,

@@ -20,6 +20,171 @@ export function currentFontSize(
   return (doc as PdfDocInternals)._fontSize || fallback;
 }
 
+/**
+ * Document properties for a resume PDF. Some ATS parsers and recruiters'
+ * file viewers read Title/Author/Keywords; without them the file only says
+ * "PDFKit".
+ */
+export function resumePdfInfo(data: {
+  name?: string;
+  title?: string;
+  skills?: Array<{ items?: string[] }>;
+}): Pick<PDFKit.PDFDocumentOptions, 'info' | 'lang' | 'displayTitle'> {
+  const name = (data.name ?? '').trim();
+  const headline = (data.title ?? '').trim();
+  const keywords = (data.skills ?? [])
+    .flatMap((s) => (s.items ?? []).slice(0, 4))
+    .slice(0, 20)
+    .join(', ');
+  return {
+    info: {
+      Title: [name, headline].filter(Boolean).join(' – ') || 'Resume',
+      Author: name || undefined,
+      Subject: headline ? `Resume – ${headline}` : 'Resume',
+      Keywords: keywords || undefined,
+      Creator: 'Rolefit',
+    },
+    lang: 'en-US',
+    displayTitle: true,
+  };
+}
+
+const MONTHS = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
+/**
+ * "Aug 2016" / "2016" from an education date range's end ("08/2012 - 05/2016",
+ * "2012 – 2016", "Sep 2012 - May 2016"); '' when it has no year.
+ */
+export function graduationLabel(dateRange: string): string {
+  const parts = (dateRange ?? '')
+    .split(/\s*(?:-|–|—|\bto\b)\s*/i)
+    .filter(Boolean);
+  const end = (parts[parts.length - 1] ?? '').trim();
+  const year = end.match(/\b(19|20)\d{2}\b/)?.[0];
+  if (!year) {
+    return '';
+  }
+  const numericMonth = end.match(/^(\d{1,2})[/.-]\d{4}$/)?.[1];
+  const namedMonth = end.match(/^([A-Za-z]{3,})\.?\s+\d{4}$/)?.[1];
+  const month = numericMonth
+    ? MONTHS[Number(numericMonth) - 1]
+    : namedMonth
+      ? namedMonth.slice(0, 3).replace(/^./, (c) => c.toUpperCase())
+      : undefined;
+  return month ? `${month} ${year}` : year;
+}
+
+const PLACEHOLDER = /^(n\/?a|none|-|—|null|undefined)$/i;
+
+/** Contact fields that are actually filled in, in display order. */
+export function contactParts(contact?: {
+  address?: string;
+  phone?: string;
+  email?: string;
+  linkedin?: string;
+}): Array<{ text: string; kind: 'address' | 'phone' | 'email' | 'linkedin' }> {
+  const c = contact ?? {};
+  const parts: Array<{
+    text: string;
+    kind: 'address' | 'phone' | 'email' | 'linkedin';
+  }> = [];
+  for (const kind of ['address', 'phone', 'email', 'linkedin'] as const) {
+    const text = (c[kind] ?? '').trim();
+    if (text && !PLACEHOLDER.test(text)) {
+      parts.push({ text: kind === 'linkedin' ? displayUrl(text) : text, kind });
+    }
+  }
+  return parts;
+}
+
+function displayUrl(url: string): string {
+  return url
+    .replace(/^https?:\/\//i, '')
+    .replace(/^www\./i, '')
+    .replace(/\/$/, '');
+}
+
+/**
+ * One contact line — "City | phone | email | linkedin.com/in/…" — with only
+ * the fields that exist (no stray separators), the email as a mailto link.
+ */
+export function drawContactLine(
+  doc: PDFKit.PDFDocument,
+  contact: Parameters<typeof contactParts>[0],
+  options: {
+    x: number;
+    y: number;
+    width: number;
+    align: 'left' | 'center';
+    color: string;
+    linkColor?: string;
+    underlineLinks?: boolean;
+  },
+): void {
+  const parts = contactParts(contact);
+  if (parts.length === 0) {
+    return;
+  }
+  // PDFKit garbles centered text written in pieces, so center by hand:
+  // measure the whole line and write it left-aligned from the start point.
+  let x = options.x;
+  let width = options.width;
+  if (options.align === 'center') {
+    const full = parts.map((p) => p.text).join(' | ');
+    const total = doc.widthOfString(full);
+    if (total < options.width) {
+      x = options.x + (options.width - total) / 2;
+      width = options.width - (x - options.x);
+    }
+  }
+  parts.forEach((part, i) => {
+    const last = i === parts.length - 1;
+    const link =
+      part.kind === 'email'
+        ? `mailto:${part.text}`
+        : part.kind === 'linkedin'
+          ? `https://${part.text}`
+          : undefined;
+    doc.fillColor(
+      link && options.linkColor ? options.linkColor : options.color,
+    );
+    const fragment = {
+      continued: true,
+      link: link ?? null,
+      underline: Boolean(link && options.underlineLinks),
+    };
+    if (i === 0) {
+      doc.text(part.text, x, options.y, {
+        ...fragment,
+        width,
+        align: 'left',
+      });
+    } else {
+      doc.text(part.text, fragment);
+    }
+    doc.fillColor(options.color);
+    doc.text(last ? '' : ' | ', {
+      continued: !last,
+      link: null,
+      underline: false,
+    });
+  });
+  doc.fillColor(options.color);
+}
+
 type PdfDocumentCtor = new (
   options?: PDFKit.PDFDocumentOptions,
 ) => PDFKit.PDFDocument;

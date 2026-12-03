@@ -125,12 +125,12 @@ export class CoverLetterPdfService {
             .split('Sincerely')
             .join('\nSincerely');
           doc.text(fixedContentText, {
-            align: 'justify',
+            align: 'left',
             lineGap: 1.5,
           });
         } else {
           doc.text(contentText, {
-            align: 'justify',
+            align: 'left',
             lineGap: 1.5,
           });
         }

@@ -1,5 +1,7 @@
 import {
   createPdfDocument,
+  resumePdfInfo,
+  drawContactLine,
   currentFontName,
   currentFontSize,
 } from './pdf-doc-internals';
@@ -143,15 +145,18 @@ export class ResumePDFTemplate4 {
         if (this.fontBoldItalicPath) {
           doc.registerFont(this.fontBoldItalic, this.fontBoldItalicPath);
         }
+        return;
       } catch (e) {
         const errorMessage = e instanceof Error ? e.message : String(e);
         console.log(`Warning: Could not register fonts: ${errorMessage}`);
-        this.fontName = 'Calibri';
-        this.fontBold = 'Calibri-Bold';
-        this.fontItalic = 'Calibri-Italic';
-        this.fontBoldItalic = 'Calibri-BoldItalic';
       }
     }
+    // Font files missing or unreadable: use PDF built-in fonts so the
+    // resume still renders with real, extractable text.
+    this.fontName = 'Helvetica';
+    this.fontBold = 'Helvetica-Bold';
+    this.fontItalic = 'Helvetica-Oblique';
+    this.fontBoldItalic = 'Helvetica-BoldOblique';
   }
 
   private _addName(doc: PDFKit.PDFDocument) {
@@ -183,36 +188,17 @@ export class ResumePDFTemplate4 {
   }
 
   private _addContact(doc: PDFKit.PDFDocument) {
-    const contact = this.data.contact || {};
-    const address = contact.address || '';
-    const email = contact.email || '';
-    const phone = contact.phone || '';
-
-    doc.fontSize(12).fillColor('#4A4A4A');
-
-    const startY = doc.y;
-    doc.font(this.fontName).fillColor('#4A4A4A');
-    const addressAndPhone = `${address} | ${phone} | `;
-    const fullText = addressAndPhone + email;
-
-    // Calculate total width of the text
-    const totalWidth = doc.widthOfString(fullText);
-
-    // Calculate starting X position to center the text
-    const startX = this.marginX + (this.contentWidth - totalWidth) / 2;
-
-    doc.text(addressAndPhone, startX, startY);
-
-    // Draw email with link
-    doc
-      .fillColor('#0066CC')
-      .text(email, startX + doc.widthOfString(addressAndPhone), startY, {
-        link: `mailto:${email}`,
-        underline: true,
-      });
-
-    doc.fillColor('#4A4A4A');
-
+    // Only the fields that exist (no stray "|"), LinkedIn included.
+    doc.font(this.fontName).fontSize(12);
+    drawContactLine(doc, this.data.contact, {
+      x: this.marginX,
+      y: doc.y,
+      width: this.contentWidth,
+      align: 'center',
+      color: '#4A4A4A',
+      linkColor: '#0066CC',
+      underlineLinks: true,
+    });
     doc.moveDown(1);
   }
 
@@ -647,12 +633,14 @@ export class ResumePDFTemplate4 {
           align: 'left',
         });
 
+      // Either column may wrap: continue below the taller one.
+      const leftBottom = doc.y;
       doc.text(dateLocation, this.marginX + col1Width, lineY, {
         width: col2Width,
         align: 'right',
       });
 
-      doc.y = lineY + lineHeight;
+      doc.y = Math.max(lineY + lineHeight, leftBottom, doc.y);
       doc.moveDown(0.5);
 
       const responsibilities = exp.responsibilities || [];
@@ -752,12 +740,14 @@ export class ResumePDFTemplate4 {
           align: 'left',
         });
 
+      // Either column may wrap: continue below the taller one.
+      const leftBottom = doc.y;
       doc.text(dateLocation, this.marginX + col1Width, lineY, {
         width: col2Width,
         align: 'right',
       });
 
-      doc.y = lineY + lineHeight;
+      doc.y = Math.max(lineY + lineHeight, leftBottom, doc.y);
       doc.moveDown(1);
     }
   }
@@ -867,6 +857,7 @@ export class ResumePDFTemplate4 {
     return new Promise((resolve, reject) => {
       try {
         const doc = createPdfDocument({
+          ...resumePdfInfo(this.data),
           size: 'LETTER',
           margins: {
             top: this.marginT,

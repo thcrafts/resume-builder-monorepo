@@ -1,5 +1,7 @@
 import {
   createPdfDocument,
+  resumePdfInfo,
+  drawContactLine,
   currentFontName,
   currentFontSize,
 } from './pdf-doc-internals';
@@ -130,15 +132,18 @@ export class ResumePDFTemplate5 {
         if (this.fontBoldItalicPath) {
           doc.registerFont(this.fontBoldItalic, this.fontBoldItalicPath);
         }
+        return;
       } catch (e) {
         const errorMessage = e instanceof Error ? e.message : String(e);
         console.log(`Warning: Could not register fonts: ${errorMessage}`);
-        this.fontName = 'Calibri';
-        this.fontBold = 'Calibri-Bold';
-        this.fontItalic = 'Calibri-Italic';
-        this.fontBoldItalic = 'Calibri-BoldItalic';
       }
     }
+    // Font files missing or unreadable: use PDF built-in fonts so the
+    // resume still renders with real, extractable text.
+    this.fontName = 'Helvetica';
+    this.fontBold = 'Helvetica-Bold';
+    this.fontItalic = 'Helvetica-Oblique';
+    this.fontBoldItalic = 'Helvetica-BoldOblique';
   }
 
   private _addName(doc: PDFKit.PDFDocument) {
@@ -170,20 +175,15 @@ export class ResumePDFTemplate5 {
   }
 
   private _addContact(doc: PDFKit.PDFDocument) {
-    const contact = this.data.contact || {};
-    const address = contact.address || '';
-    const email = contact.email || '';
-    const phone = contact.phone || '';
-
-    doc.fontSize(12).fillColor(defaultColor);
-
-    const startY = doc.y;
-    doc.font(this.fontName).fillColor(defaultColor);
-    const addressAndPhone = `${address} | ${phone} | ${email}`;
-    doc.text(addressAndPhone, this.marginX, startY, {
+    // Only the fields that exist (no stray "|"), LinkedIn included.
+    doc.font(this.fontName).fontSize(12);
+    drawContactLine(doc, this.data.contact, {
+      x: this.marginX,
+      y: doc.y,
+      width: this.contentWidth,
       align: 'left',
+      color: defaultColor,
     });
-
     doc.moveDown(1);
   }
 
@@ -600,7 +600,7 @@ export class ResumePDFTemplate5 {
           lineGap: 3,
         });
 
-      doc.y = lineY + lineHeight * 1.5;
+      doc.y = Math.max(lineY + lineHeight * 1.5, doc.y);
       doc.moveDown(1);
 
       const responsibilities = exp.responsibilities || [];
@@ -632,25 +632,11 @@ export class ResumePDFTemplate5 {
         if (this.pdfSettings.showSubTitle) {
           this._addSubTitle(doc, 'Key Achievements');
         }
-        if (experiences.indexOf(exp) === experiences.length - 1) {
-          this._addBulletItems(doc, achievements.slice(0, -2), {
-            bulletX: this.marginX,
-            contentColor: defaultColor,
-            lineGap: 3,
-          });
-        } else if (experiences.indexOf(exp) === experiences.length - 2) {
-          this._addBulletItems(doc, achievements.slice(0, -1), {
-            bulletX: this.marginX,
-            contentColor: defaultColor,
-            lineGap: 3,
-          });
-        } else {
-          this._addBulletItems(doc, achievements, {
-            bulletX: this.marginX,
-            contentColor: defaultColor,
-            lineGap: 3,
-          });
-        }
+        this._addBulletItems(doc, achievements, {
+          bulletX: this.marginX,
+          contentColor: defaultColor,
+          lineGap: 3,
+        });
       }
 
       if (this.pdfSettings.showCompanySkills) {
@@ -753,6 +739,7 @@ export class ResumePDFTemplate5 {
     return new Promise((resolve, reject) => {
       try {
         const doc = createPdfDocument({
+          ...resumePdfInfo(this.data),
           size: 'LETTER',
           margins: {
             top: this.marginT,

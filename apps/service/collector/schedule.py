@@ -20,20 +20,25 @@ class Intervals:
     hot: timedelta = timedelta(minutes=30)
     warm: timedelta = timedelta(hours=4)
     cold: timedelta = timedelta(hours=12)
-    max_catch_up: timedelta = timedelta(days=7)
+    max_catch_up: timedelta = timedelta(days=3)
     first_scan: timedelta = timedelta(days=3)
 
 
-def board_window(now: datetime, last_succeeded_at: datetime | None, iv: Intervals) -> datetime:
+def board_window(now: datetime, last_succeeded_at: datetime | None,
+                 newest_posted_at: datetime | None, iv: Intervals) -> datetime:
     """Publication lower bound for one board's scan.
 
-    Never scanned: the default first window. Otherwise everything since the
-    last successful scan (minus an overlap for late-dated postings), capped so
-    a long outage does not pull in weeks of stale postings.
+    Anchored on the newest posting already collected (any board): everything
+    posted after it is fetched. A board whose last successful scan is older
+    than that anchor (it kept failing) catches up from its own scan time
+    instead. An overlap covers postings that appear late with an earlier
+    date, and the window never reaches more than `max_catch_up` (3 days)
+    back. Nothing collected yet: the first window (3 days).
     """
-    if not last_succeeded_at:
+    anchors = [t for t in (newest_posted_at, last_succeeded_at) if t]
+    if not anchors:
         return now - iv.first_scan
-    return max(last_succeeded_at - CATCH_UP_OVERLAP, now - iv.max_catch_up)
+    return max(min(anchors) - CATCH_UP_OVERLAP, now - iv.max_catch_up)
 
 
 def next_due(now: datetime, *, ok: bool, dead: bool, failures: int,

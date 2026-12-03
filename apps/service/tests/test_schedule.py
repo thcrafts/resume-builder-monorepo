@@ -12,15 +12,22 @@ IV = Intervals()
 
 
 class WindowTests(TestCase):
-    def test_never_scanned_uses_first_window(self):
-        self.assertEqual(board_window(NOW, None, IV), NOW - timedelta(days=3))
+    def test_nothing_collected_uses_first_window(self):
+        self.assertEqual(board_window(NOW, None, None, IV), NOW - timedelta(days=3))
 
-    def test_short_gap_catches_up_with_overlap(self):
+    def test_starts_from_newest_collected_posting(self):
+        newest = NOW - timedelta(days=1)
+        self.assertEqual(board_window(NOW, None, newest, IV), newest - timedelta(hours=6))
+        self.assertEqual(board_window(NOW, NOW - timedelta(hours=1), newest, IV), newest - timedelta(hours=6))
+
+    def test_never_more_than_three_days_back(self):
+        self.assertEqual(board_window(NOW, None, NOW - timedelta(days=10), IV), NOW - timedelta(days=3))
+        self.assertEqual(board_window(NOW, None, NOW - timedelta(days=2, hours=20), IV), NOW - timedelta(days=3))
+
+    def test_failing_board_catches_up_from_its_last_scan(self):
         last = NOW - timedelta(days=2)
-        self.assertEqual(board_window(NOW, last, IV), last - timedelta(hours=6))
-
-    def test_long_outage_is_capped_at_seven_days(self):
-        self.assertEqual(board_window(NOW, NOW - timedelta(days=10), IV), NOW - timedelta(days=7))
+        self.assertEqual(board_window(NOW, last, NOW - timedelta(hours=1), IV), last - timedelta(hours=6))
+        self.assertEqual(board_window(NOW, NOW - timedelta(days=9), NOW, IV), NOW - timedelta(days=3))
 
 
 class IntervalTests(TestCase):

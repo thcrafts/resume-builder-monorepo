@@ -36,9 +36,14 @@ Tune with `HOT_INTERVAL_MIN`, `WARM_INTERVAL_MIN`, `COLD_INTERVAL_MIN`.
 - Each board keeps a checkpoint (`lastStartedAt`, `lastSucceededAt`,
   `lastMatchAt`, `nextDueAt`). On start, never-scanned boards go first, then the
   most overdue — a restart resumes, it never starts over.
-- Each scan fetches postings published since that board's last successful scan
-  (minus a 6 h overlap), capped at `MAX_CATCH_UP_DAYS` (7) after long downtime.
-  First scan of a board: `COLLECT_DAYS` (3).
+- Each scan fetches everything posted since the **newest job already
+  collected** (minus a 6 h overlap), never more than `MAX_CATCH_UP_DAYS` (3)
+  days back. A board whose last successful scan is older than that (it kept
+  failing) catches up from its own scan time, within the same 3 days. An empty
+  database starts with `COLLECT_DAYS` (3).
+- One posting URL is one job: a posting seen again under another id, on
+  another board or with a newer date updates the stored job instead of adding
+  one, and the job stays on the day it was first posted.
 - No repeated fetching: jobs already stored skip their detail call (only
   `lastSeenAt` is refreshed), detail calls that proved a posting irrelevant
   (too old, hybrid) are remembered per board, and Typesense is only updated when
@@ -68,7 +73,8 @@ a guessed name for the whole board.
   `Europe`, `Americas`, `LATAM`, `APAC`, else `Unspecified`.
 - Remote check: ATS workplace field, title/location wording, the opening of the
   description; a `Location: … hybrid/on-site` line overrides a remote flag.
-- Dedup: stable id per `platform|board|job`; the same posting on another board
+- Dedup: one job per posting URL (stable id per `platform|board|job`); the same
+  posting with a different URL on another board (same company, title and day)
   is stored as `duplicateOf` and not indexed. Vanished postings get `closedAt`.
 
 Commands: `npm run service:setup` (venv), `npm run service:once` (scan what is

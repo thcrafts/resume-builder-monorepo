@@ -86,6 +86,18 @@ def fingerprint(row: dict) -> str:
     return hashlib.sha1(f"{norm(row['company'])}|{norm(row['title'])}|{day}".encode()).hexdigest()
 
 
+def _earliest(a: datetime | None, b: datetime | None) -> datetime | None:
+    if a and b:
+        return min(a, b)
+    return a or b
+
+
+def _url_owner_rank(doc: dict) -> tuple:
+    """Which stored job owns a URL: a visible one first, then the oldest."""
+    first = doc.get("postedAt") or doc.get("firstSeenAt") or datetime.max.replace(tzinfo=UTC)
+    return (doc.get("duplicateOf") is not None, first)
+
+
 def pid_alive(pid: int) -> bool:
     if os.name == "nt":
         # os.kill(pid, 0) on Windows sends CTRL+C; query the process instead.
@@ -238,7 +250,10 @@ class Store:
         """Jobs already stored for this board (externalId/url -> _id) and ids
         whose detail call already proved them irrelevant."""
         known: dict[str, str] = {}
-        query = {"platformKey": platform_key(board[0]), "boardSlug": board[2], "postedAt": {"$gte": since}}
+        # Recent jobs plus every still-open job of the board, whatever its date, so
+        # a posting the ATS re-dated is still recognised and keeps its first day.
+        query = {"platformKey": platform_key(board[0]), "boardSlug": board[2],
+                 "$or": [{"postedAt": {"$gte": since}}, {"closedAt": None}]}
         for doc in self.jobs.find(query, {"_id": 1, "externalId": 1, "canonicalUrl": 1}):
             if doc.get("externalId"):
                 known[str(doc["externalId"])] = doc["_id"]
@@ -275,8 +290,9 @@ class Store:
                    seen_ids: set[str] | None = None) -> int:
         """Upsert one board's matches, then flag vanished postings as closed."""
         platform, _company, slug = board
-        saved = self.upsert(rows)
-        present = {job_id_for(r) for r in rows} | (seen_ids or set())
+        written = self._upsert(rows)
+        saved = len(written)
+        present = written | (seen_ids or set())
         self.touch_seen(seen_ids or set())
         if scanned_ok:
             query = {"platformKey": platform_key(platform), "boardSlug": slug,
@@ -287,14 +303,31 @@ class Store:
                                       {"$set": {"closedAt": datetime.now(UTC), "indexed": False}})
         return saved
 
+    def latest_posted_at(self) -> datetime | None:
+        """Posting time of the newest job collected so far (future dates ignored)."""
+        doc = self.jobs.find_one({"postedAt": {"$lte": datetime.now(UTC)}}, {"postedAt": 1},
+                                 sort=[("postedAt", DESCENDING)])
+        return doc["postedAt"] if doc else None
+
     def upsert(self, rows: list[dict]) -> int:
+        return len(self._upsert(rows))
+
+    def _upsert(self, rows: list[dict]) -> set[str]:
+        """Save rows; returns the _ids written.
+
+        One posting URL is one job: a row whose URL is already stored (any
+        board, any id, any date) updates that job instead of adding another.
+        A job stays on the day it was first posted: a later or refreshed
+        posting date never moves it.
+        """
         if not rows:
-            return 0
+            return set()
         now = datetime.now(UTC)
+        by_url: dict[str, dict] = {}
         docs: dict[str, dict] = {}
         for row in rows:
             _id = job_id_for(row)
-            docs[_id] = {
+            doc = {
                 "_id": _id,
                 "platform": row["platform"],
                 "platformKey": platform_key(row["platform"]),
@@ -314,35 +347,68 @@ class Store:
                 "description": row["description"],
                 "salary": row["salary"],
                 "employmentType": row["employment_type"],
-                "fingerprint": fingerprint(row),
             }
+            # Same URL twice in one batch: keep one, on the earlier day.
+            twin = by_url.get(doc["canonicalUrl"]) if doc["canonicalUrl"] else None
+            if twin:
+                twin["postedAt"] = _earliest(twin["postedAt"], doc["postedAt"])
+                continue
+            docs[_id] = doc
+            if doc["canonicalUrl"]:
+                by_url[doc["canonicalUrl"]] = doc
 
-        existing = {d["_id"]: d for d in self.jobs.find(
-            {"_id": {"$in": list(docs)}},
-            {**{f: 1 for f in INDEXED_FIELDS}, "closedAt": 1, "duplicateOf": 1, "indexed": 1, "companySource": 1},
-        )}
+        fields = {**{f: 1 for f in INDEXED_FIELDS}, "closedAt": 1, "duplicateOf": 1, "indexed": 1,
+                  "companySource": 1, "canonicalUrl": 1, "firstSeenAt": 1}
+        existing = {d["_id"]: d for d in self.jobs.find({"_id": {"$in": list(docs)}}, fields)}
 
-        # Cross-board duplicates: the same posting on another board (or the
-        # Workable global feed) keeps the first-seen document as primary.
-        fps = [d["fingerprint"] for d in docs.values()]
-        urls = [d["canonicalUrl"] for d in docs.values() if d["canonicalUrl"]]
+        # A new id whose URL is already stored: write onto the stored job.
+        urls = [d["canonicalUrl"] for i, d in docs.items() if i not in existing and d["canonicalUrl"]]
+        stored_by_url: dict[str, dict] = {}
+        if urls:
+            for other in self.jobs.find({"canonicalUrl": {"$in": urls}}, fields):
+                cur = stored_by_url.get(other["canonicalUrl"])
+                if cur is None or _url_owner_rank(other) < _url_owner_rank(cur):
+                    stored_by_url[other["canonicalUrl"]] = other
+        merged: dict[str, dict] = {}
+        for _id, doc in docs.items():
+            stored = None if _id in existing else stored_by_url.get(doc["canonicalUrl"])
+            if stored:
+                # Keep the stored job's identity (board, external id); refresh the rest.
+                for key in ("platform", "platformKey", "boardSlug", "externalId", "companySlug"):
+                    doc.pop(key)
+                doc["_id"] = stored["_id"]
+                existing[stored["_id"]] = stored
+            target = merged.get(doc["_id"])
+            if target:  # two rows landed on the same stored job
+                target["postedAt"] = _earliest(target["postedAt"], doc["postedAt"])
+                continue
+            merged[doc["_id"]] = doc
+
+        for _id, doc in merged.items():
+            old = existing.get(_id)
+            if old and old.get("postedAt"):
+                doc["postedAt"] = _earliest(old["postedAt"], doc["postedAt"])
+            doc["fingerprint"] = fingerprint({**doc, "posted_at": doc["postedAt"]})
+
+        # Cross-board duplicates (different URL, same company + title + day):
+        # the first-seen document stays primary.
+        fps = [d["fingerprint"] for d in merged.values()]
+        mine = list(merged)
         primaries: dict[str, str] = {}
         for other in self.jobs.find(
-            {"$or": [{"fingerprint": {"$in": fps}}, {"canonicalUrl": {"$in": urls}}],
-             "_id": {"$nin": list(docs)}, "duplicateOf": None},
-            {"_id": 1, "fingerprint": 1, "canonicalUrl": 1},
+            {"fingerprint": {"$in": fps}, "_id": {"$nin": mine}, "duplicateOf": None},
+            {"_id": 1, "fingerprint": 1},
         ):
-            primaries.setdefault("fp:" + other["fingerprint"], other["_id"])
-            if other.get("canonicalUrl"):
-                primaries.setdefault("url:" + other["canonicalUrl"], other["_id"])
+            primaries.setdefault(other["fingerprint"], other["_id"])
 
         ops = []
-        for _id, doc in docs.items():
-            duplicate_of = primaries.get("fp:" + doc["fingerprint"]) or primaries.get("url:" + doc["canonicalUrl"])
-            if not duplicate_of:
-                primaries.setdefault("fp:" + doc["fingerprint"], _id)
-                primaries.setdefault("url:" + doc["canonicalUrl"], _id)
+        for _id, doc in merged.items():
             old = existing.get(_id)
+            duplicate_of = primaries.get(doc["fingerprint"])
+            if old and old.get("duplicateOf") and not duplicate_of:
+                duplicate_of = old["duplicateOf"]  # an older URL duplicate stays hidden
+            if not duplicate_of:
+                primaries.setdefault(doc["fingerprint"], _id)
             if old and old.get("companySource") in ("jsonld", "ats") and doc["companySource"] == "heuristic":
                 # Never downgrade a verified name (e.g. one the backend learned from JSON-LD).
                 doc["company"] = old.get("company", doc["company"])
@@ -358,6 +424,7 @@ class Store:
                 "$set": {**doc, "lastSeenAt": now, "closedAt": None, "duplicateOf": duplicate_of},
                 "$setOnInsert": {"firstSeenAt": now},
             }
+            update["$set"].pop("_id")
             if changed:
                 update["$set"]["indexed"] = False
             if description:
@@ -369,7 +436,7 @@ class Store:
                 update["$setOnInsert"]["descriptionSource"] = None
             ops.append(UpdateOne({"_id": _id}, update, upsert=True))
         self.jobs.bulk_write(ops, ordered=False)
-        return len(ops)
+        return set(merged)
 
     # --- one-time migrations ---------------------------------------------
 

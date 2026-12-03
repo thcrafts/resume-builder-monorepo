@@ -19,7 +19,7 @@ NOW = datetime.now(UTC)
 def config(db_name: str) -> RunnerConfig:
     return RunnerConfig(
         database_url=f"mongodb://127.0.0.1:27017/{db_name}", typesense_host="localhost", typesense_port=1,
-        typesense_protocol="http", typesense_api_key="x", workers=1, days=3, max_catch_up_days=7,
+        typesense_protocol="http", typesense_api_key="x", workers=1, days=3, max_catch_up_days=3,
         hot_interval_min=30, warm_interval_min=240, cold_interval_min=720, roles="software-ai",
         workable_global_hours=6, discover_hours=24, host_interval_ms=0, max_boards=0,
     )
@@ -79,6 +79,41 @@ class StoreMongoTests(TestCase):
         self.assertEqual(known["j1"], job_id_for(r1))
         self.assertEqual(known["https://jobs.lever.co/acme/j1"], job_id_for(r1))
         self.assertEqual(rejected, set())
+
+    def test_same_url_is_one_job_on_its_first_day(self):
+        first = row(posted_at=NOW - timedelta(days=5))
+        self.store.upsert([first])
+        # Re-posted: new ATS id, newer date, same link (with a cache-buster).
+        again = row(job_id="j1-repost", url="https://jobs.lever.co/acme/j1?t=1764800000", posted_at=NOW)
+        self.store.upsert([again])
+        docs = list(self.store.jobs.find())
+        self.assertEqual(len(docs), 1)
+        self.assertEqual(docs[0]["_id"], job_id_for(first))
+        self.assertEqual(docs[0]["externalId"], "j1")
+        self.assertEqual(int(docs[0]["postedAt"].timestamp()), int(first["posted_at"].timestamp()))
+
+    def test_same_url_on_two_boards_is_one_job(self):
+        a = row()
+        b = row(platform="Workable", board_slug="workable-feed", job_id="w9", posted_at=NOW - timedelta(days=1))
+        self.store.upsert([a, b])
+        self.store.upsert([row(platform="Workable", board_slug="other", job_id="w10")])
+        docs = list(self.store.jobs.find())
+        self.assertEqual(len(docs), 1)
+        self.assertEqual(int(docs[0]["postedAt"].timestamp()), int(b["posted_at"].timestamp()))
+
+    def test_redated_open_job_is_still_known(self):
+        board = ("lever", "Acme", "acme")
+        self.store.upsert([row(posted_at=NOW - timedelta(days=20))])
+        known, _ = self.store.board_scan_state(board, NOW - timedelta(days=1))
+        self.assertIn("j1", known)
+
+    def test_latest_posted_at_ignores_future_dates(self):
+        self.assertIsNone(self.store.latest_posted_at())
+        self.store.upsert([row(posted_at=NOW - timedelta(hours=2)),
+                           row(job_id="j2", url="https://jobs.lever.co/acme/j2", title="Data Engineer",
+                               posted_at=NOW + timedelta(days=30))])
+        got = self.store.latest_posted_at()
+        self.assertEqual(int(got.timestamp()), int((NOW - timedelta(hours=2)).timestamp()))
 
     def test_verified_name_is_not_downgraded(self):
         r = row(company="3Y Health", company_source="jsonld")

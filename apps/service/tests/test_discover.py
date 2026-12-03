@@ -63,3 +63,20 @@ class DirectoryTests(TestCase):
 
     def test_bundled_seed_file_exists(self):
         self.assertTrue(discovery.SEED_DIR.joinpath('rippling_boards.csv').is_file())
+
+
+class MergeWithPreviousTests(__import__("unittest").TestCase):
+    def test_partial_refresh_keeps_previous_boards(self):
+        import tempfile
+        from pathlib import Path
+
+        from collector.discover import merge_with_previous
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "boards.csv"
+            path.write_text("platform,company,board_slug\nlever,Acme,acme\ngreenhouse,Beta,beta\n", encoding="utf-8")
+            fresh = [("rippling", "Gamma", "gamma"), ("lever", "Acme Inc", "acme")]
+            merged = merge_with_previous(fresh, ["lever: URLError"], path=path)
+            self.assertEqual(sorted(b[2] for b in merged), ["acme", "beta", "gamma"])
+            self.assertIn(("lever", "Acme Inc", "acme"), merged)  # fresh entry wins
+            # All sources answered: the fresh list is used as is.
+            self.assertEqual(merge_with_previous(fresh, [], path=path), fresh)

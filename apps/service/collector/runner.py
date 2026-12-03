@@ -71,7 +71,7 @@ def load_boards(cfg: RunnerConfig, force_refresh: bool = False) -> list[tuple[st
         log("refreshing board directory from public sources…")
         failures: list[str] = []
         try:
-            boards = discover.build(failures=failures)
+            boards = discover.merge_with_previous(discover.build(failures=failures), failures)
             if len(boards) >= 500 or not path.exists():
                 counts = discover.write_boards(boards, failures)
                 log(f"discovered {len(boards):,} boards {counts}")
@@ -333,6 +333,8 @@ class Service:
                     sleep_for = MAX_IDLE_SECONDS if nxt is None else min(
                         MAX_IDLE_SECONDS, max(5.0, (nxt - datetime.now(UTC)).total_seconds()))
                     self.flush()
+                    log(f"idle: {len(self.boards):,} boards, none due; next scan at "
+                        f"{nxt.astimezone().strftime('%H:%M') if nxt else 'n/a'}")
                     wait_seconds(sleep_for)
                     self.refill_queue()
                     last_refill = time.monotonic()

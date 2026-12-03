@@ -177,6 +177,25 @@ BOARDS_FILE = DATA_DIR / "discovered_boards.csv"
 SUMMARY_FILE = DATA_DIR / "discovery_summary.json"
 
 
+def read_boards(path=BOARDS_FILE) -> list[tuple[str, str, str]]:
+    """The board list as written by write_boards (empty when missing)."""
+    if not Path(path).is_file():
+        return []
+    rows = csv.DictReader(io.StringIO(Path(path).read_text(encoding="utf-8-sig")))
+    return [(r.get("platform") or "", r.get("company") or "", r.get("board_slug") or "")
+            for r in rows if r.get("platform") and r.get("board_slug")]
+
+
+def merge_with_previous(boards, failures, path=BOARDS_FILE) -> list[tuple[str, str, str]]:
+    """When any source failed (e.g. the network was down), keep every board
+    from the previous list too, so a partial refresh never shrinks it."""
+    if not failures:
+        return boards
+    seen = {(b[0].lower(), b[2].lower()) for b in boards}
+    kept = [b for b in read_boards(path) if (b[0].lower(), b[2].lower()) not in seen]
+    return sorted([*boards, *kept], key=lambda x: (x[0], x[2].lower()))
+
+
 def write_boards(boards, failures, path=BOARDS_FILE):
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")

@@ -19,7 +19,7 @@ NOW = datetime.now(UTC)
 def config(db_name: str) -> RunnerConfig:
     return RunnerConfig(
         database_url=f"mongodb://127.0.0.1:27017/{db_name}", typesense_host="localhost", typesense_port=1,
-        typesense_protocol="http", typesense_api_key="x", workers=1, days=3, max_catch_up_days=3,
+        typesense_protocol="http", typesense_api_key="x", workers=1, days=3, max_catch_up_days=7,
         hot_interval_min=30, warm_interval_min=240, cold_interval_min=720, roles="software-ai",
         workable_global_hours=6, discover_hours=24, host_interval_ms=0, max_boards=0,
     )

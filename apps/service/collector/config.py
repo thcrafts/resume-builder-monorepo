@@ -66,7 +66,7 @@ class RunnerConfig:
             workers=min(64, max(1, _int("COLLECT_WORKERS", 32))),
             days=max(1, _int("COLLECT_DAYS", 3)),
             # After downtime each board catches up since its last scan, capped here.
-            max_catch_up_days=max(1, _int("MAX_CATCH_UP_DAYS", 3)),
+            max_catch_up_days=max(1, _int("MAX_CATCH_UP_DAYS", 7)),
             hot_interval_min=max(5, _int("HOT_INTERVAL_MIN", 30)),
             warm_interval_min=max(15, _int("WARM_INTERVAL_MIN", 240)),
             cold_interval_min=max(30, _int("COLD_INTERVAL_MIN", 720)),

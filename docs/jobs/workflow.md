@@ -37,8 +37,7 @@ Tune with `HOT_INTERVAL_MIN`, `WARM_INTERVAL_MIN`, `COLD_INTERVAL_MIN`.
   `lastMatchAt`, `nextDueAt`). On start, never-scanned boards go first, then the
   most overdue — a restart resumes, it never starts over.
 - Each scan fetches postings published since that board's last successful scan
-  (minus a 6 h overlap). If that scan is more than `MAX_CATCH_UP_DAYS` (3)
-  days ago, only the last 3 days are fetched.
+  (minus a 6 h overlap), capped at `MAX_CATCH_UP_DAYS` (7) after long downtime.
   First scan of a board: `COLLECT_DAYS` (3).
 - No repeated fetching: jobs already stored skip their detail call (only
   `lastSeenAt` is refreshed), detail calls that proved a posting irrelevant

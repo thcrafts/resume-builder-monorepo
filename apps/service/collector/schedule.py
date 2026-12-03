@@ -20,17 +20,16 @@ class Intervals:
     hot: timedelta = timedelta(minutes=30)
     warm: timedelta = timedelta(hours=4)
     cold: timedelta = timedelta(hours=12)
-    max_catch_up: timedelta = timedelta(days=3)
+    max_catch_up: timedelta = timedelta(days=7)
     first_scan: timedelta = timedelta(days=3)
 
 
 def board_window(now: datetime, last_succeeded_at: datetime | None, iv: Intervals) -> datetime:
     """Publication lower bound for one board's scan.
 
-    Never scanned: the default first window (3 days). Otherwise everything
-    since the last successful scan (minus an overlap for late-dated postings),
-    but never more than `max_catch_up` (3 days): after a longer gap only the
-    last 3 days are fetched.
+    Never scanned: the default first window. Otherwise everything since the
+    last successful scan (minus an overlap for late-dated postings), capped so
+    a long outage does not pull in weeks of stale postings.
     """
     if not last_succeeded_at:
         return now - iv.first_scan

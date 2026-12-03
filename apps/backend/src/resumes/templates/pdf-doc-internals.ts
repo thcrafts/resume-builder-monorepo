@@ -176,12 +176,17 @@ export function drawContactLine(
       doc.text(part.text, fragment);
     }
     doc.fillColor(options.color);
-    doc.text(last ? '' : ' | ', {
-      continued: !last,
-      link: null,
-      underline: false,
-    });
+    if (!last) {
+      doc.text(' | ', { continued: true, link: null, underline: false });
+    }
   });
+  // Close the line, then put the cursor below it: the closing call of a
+  // "continued" run does not advance y, so the next section would start on
+  // top of the contact line's spacing.
+  doc.text('', { continued: false });
+  const full = parts.map((p) => p.text).join(' | ');
+  doc.x = options.x;
+  doc.y = options.y + doc.heightOfString(full, { width });
   doc.fillColor(options.color);
 }
 

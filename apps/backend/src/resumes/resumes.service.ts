@@ -214,7 +214,7 @@ export class ResumesService implements OnApplicationBootstrap {
       .exec();
 
     this.resumeGenerationService
-      .generateResume(resumeId, userId, userName, userTemplate, 'default')
+      .generateResume(resumeId, userId, userName, userTemplate)
       .catch((error) => {
         // generateResume already marked the resume failed.
         this.logger.error(
@@ -750,25 +750,6 @@ export class ResumesService implements OnApplicationBootstrap {
     };
   }
 
-  async generateCoverLetterForResume(
-    id: string,
-    userId: string,
-  ): Promise<{ pdfBuffer: Buffer; userName: string }> {
-    const { coverLetterText, userName, createdAt } =
-      await this.ensureCoverLetterText(id, userId);
-
-    const pdfBuffer = await this.coverLetterPdfService.generatePdf(
-      userName,
-      coverLetterText,
-      createdAt,
-    );
-
-    return {
-      pdfBuffer,
-      userName,
-    };
-  }
-
   async downloadCoverLetterPDF(id: string, userId: string): Promise<Buffer> {
     const resume = await this.resumeModel.findOne({ _id: id, userId }).exec();
 
@@ -821,16 +802,6 @@ export class ResumesService implements OnApplicationBootstrap {
       user.template || 'template1',
       String(userId),
     );
-  }
-
-  async downloadResumeJSON(id: string, userId: string): Promise<string> {
-    const resume = await this.resumeModel.findOne({ _id: id, userId }).exec();
-
-    if (!resume) throw new NotFoundException(`Resume with id ${id} not found`);
-
-    const jsonData = this.getStoredResumeJson(resume);
-
-    return JSON.stringify(jsonData, null, 2);
   }
 
   async delete(id: string, userId: string): Promise<void> {

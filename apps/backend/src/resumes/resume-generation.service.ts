@@ -43,7 +43,6 @@ export class ResumeGenerationService {
     userId: string,
     userName: string,
     userTemplate?: string,
-    industry?: string,
   ) {
     try {
       const resume = await this.resumeModel
@@ -71,7 +70,6 @@ export class ResumeGenerationService {
             resumeId,
             jobDescription: resume.jobDescription,
             roleType: resume.roleType,
-            industry,
             apiKeys,
             resumeSettings,
             user: {

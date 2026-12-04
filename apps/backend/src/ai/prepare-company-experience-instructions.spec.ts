@@ -20,17 +20,17 @@ describe('prepareCompanyExperienceInstructions', () => {
     expect(result).toContain(
       'No gap-fill, no implied stacks, no weak evidence',
     );
-    expect(result).toContain('appear in exactly 1–2 bullets');
+    expect(result).toContain('Never invent percentages');
+    expect(result).not.toMatch(/Metric targets/i);
   });
 
-  it('appends user experience prompt and industry overlay', () => {
+  it('appends the user experience prompt', () => {
     const result = prepareCompanyExperienceInstructions({
       experiencePrompt: 'Emphasize platform ownership.',
-      industryOverlay: 'Favor fintech language.',
     });
-    expect(result).toContain('Emphasize platform ownership.');
-    expect(result).toContain('Favor fintech language.');
-    expect(result).toContain('INDUSTRY HINTS');
+    expect(result).toContain(
+      'USER EXPERIENCE PROMPT:\nEmphasize platform ownership.',
+    );
   });
 });
 

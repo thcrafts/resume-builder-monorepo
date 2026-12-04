@@ -39,7 +39,6 @@ import { normalizeResumeExperienceBullets } from '../ai/normalize-resume-json';
 import { cleanText } from '../ai/clean-text';
 import type { UserApiKeys } from '../ai/user-api-keys';
 import type { ResumeSettings } from '../ai/resume-settings';
-import { PromptRegistryService } from './prompt-registry.service';
 import { withAiUsage } from '../openrouter/usage-context';
 import type { GenerationMode } from '@resume-builder/shared';
 import { ResumesGateway } from './resumes.gateway';
@@ -138,7 +137,6 @@ export class ChunkedResumeBuilder {
   constructor(
     private readonly aiService: AiService,
     private readonly modelsService: OpenRouterModelsService,
-    private readonly promptRegistry: PromptRegistryService,
     private readonly gateway: ResumesGateway,
   ) {}
 
@@ -238,7 +236,6 @@ export class ChunkedResumeBuilder {
       instructions?: string;
       experiencePrompt?: string;
     };
-    industry?: string;
     apiKeys: UserApiKeys;
     resumeSettings: ResumeSettings;
     mode?: GenerationMode;
@@ -315,12 +312,8 @@ export class ChunkedResumeBuilder {
       focusedJd,
     );
 
-    const industryOverlay = this.promptRegistry.getIndustryOverlay(
-      options.industry,
-    );
     const experienceSystem = this.aiService.buildExperienceSystemInstructions({
       experiencePrompt: options.user.experiencePrompt,
-      industryOverlay,
       companySkillsCount: options.resumeSettings.companySkillsCount,
       achievementsCount: options.resumeSettings.achievementsCount,
     });

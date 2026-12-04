@@ -23,7 +23,6 @@ import { JwtAuthGuard } from 'src/auth/jwt-auth.guard';
 import { ZodValidationPipe } from 'src/validation.pipe';
 import { ResumesService } from './resumes.service';
 import { ResumeGenerationService } from './resume-generation.service';
-import { ResumeAtsService } from './resume-ats.service';
 import {
   type BulkDeleteResumeDto,
   bulkDeleteResumeSchema,
@@ -62,7 +61,6 @@ export class ResumesController {
     private resumesService: ResumesService,
     private resumeGenerationService: ResumeGenerationService,
     private jobApplications: JobApplicationsService,
-    private resumeAts: ResumeAtsService,
   ) {}
 
   @UseGuards(JwtAuthGuard)
@@ -162,7 +160,6 @@ export class ResumesController {
           req.user._id,
           req.user.name,
           req.user.template,
-          generateResumeDto.industry,
         )
         .catch((error) => {
           // generateResume already marked the resume failed.
@@ -354,24 +351,6 @@ export class ResumesController {
   }
 
   @UseGuards(JwtAuthGuard)
-  @Get(':id/download-json')
-  async downloadResumeJSON(
-    @Request() req: AuthedRequest,
-    @Param('id') id: string,
-    @Res() res: Response,
-  ) {
-    const jsonContent = await this.resumesService.downloadResumeJSON(
-      id,
-      req.user._id,
-    );
-    const userName = req.user.name;
-
-    // Set headers for JSON download - use user name for consistent filename
-    const filename = `${sanitizeFilename(userName)}.json`;
-    sendAttachment(res, 'application/json', filename, jsonContent);
-  }
-
-  @UseGuards(JwtAuthGuard)
   @Post(':id/retry')
   async retry(@Request() req: AuthedRequest, @Param('id') id: string) {
     await this.resumesService.retryResume(
@@ -395,21 +374,6 @@ export class ResumesController {
     );
 
     return { message: 'Resume regeneration started' };
-  }
-
-  @UseGuards(JwtAuthGuard)
-  @Post(':id/generate-cover-letter')
-  async generateCoverLetter(
-    @Request() req: AuthedRequest,
-    @Param('id') id: string,
-    @Res() res: Response,
-  ) {
-    const { pdfBuffer, userName } =
-      await this.resumesService.generateCoverLetterForResume(id, req.user._id);
-
-    const filename = `${sanitizeFilename(userName)}_Cover_Letter.pdf`;
-
-    sendAttachment(res, 'application/pdf', filename, pdfBuffer);
   }
 
   @UseGuards(JwtAuthGuard)
@@ -455,13 +419,6 @@ export class ResumesController {
       `${sanitizeFilename(userName)}_Cover_Letter.pdf`,
       pdfBuffer,
     );
-  }
-
-  /** ATS match score against the resume's job (computed once for older resumes). */
-  @UseGuards(JwtAuthGuard)
-  @Get(':id/ats')
-  async ats(@Request() req: AuthedRequest, @Param('id') id: string) {
-    return this.resumeAts.getAts(id, req.user._id);
   }
 
   @UseGuards(JwtAuthGuard)

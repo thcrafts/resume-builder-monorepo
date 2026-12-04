@@ -1,7 +1,6 @@
 import {
   Injectable,
   Logger,
-  NotFoundException,
   type OnApplicationBootstrap,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
@@ -48,38 +47,6 @@ export class ResumeAtsService implements OnApplicationBootstrap {
         ),
       );
     }, 5_000).unref?.();
-  }
-
-  /** The stored score, computing (and saving) it first when missing. */
-  async getAts(id: string, userId: string): Promise<StoredAtsScore | null> {
-    const resume = await this.resumeModel
-      .findOne(
-        { _id: id, userId },
-        { resumeJson: 1, jobDescription: 1, roleType: 1, generationMeta: 1 },
-      )
-      .lean()
-      .exec();
-    if (!resume) {
-      throw new NotFoundException('Resume not found');
-    }
-    const stored = (
-      resume.generationMeta as { ats?: StoredAtsScore } | undefined
-    )?.ats;
-    if (stored) {
-      return stored;
-    }
-    const user = await this.userModel
-      .findById(userId, { candidateProfile: 1, companies: 1 })
-      .lean()
-      .exec();
-    const ats = this.compute(
-      resume,
-      user ? profileEvidence(user as never) : '',
-    );
-    if (ats) {
-      await this.save(String(resume._id), resume.generationMeta, ats);
-    }
-    return ats;
   }
 
   private compute(

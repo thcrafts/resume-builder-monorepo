@@ -8,7 +8,6 @@ export interface GenerateResumeDto {
   companyName: string;
   roleType: string;
   jobDescription: string;
-  industry?: string;
   aiModel?: string;
   aiVersion?: string;
   /** Collected job this resume is for (marks it applied). */

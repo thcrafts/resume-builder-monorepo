@@ -239,7 +239,6 @@ describe('economy model (optimization mode)', () => {
       {} as never,
       modelsService as never,
       {} as never,
-      {} as never,
     );
 
     const optimized = await builder.resolveStepModels('optimized');

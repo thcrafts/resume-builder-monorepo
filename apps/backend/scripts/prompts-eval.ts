@@ -4,8 +4,8 @@
  *
  *   npm run prompts:eval -w resume-builder-backend -- --email you@example.com [--out dir]
  *
- * Runs JD-requirement extraction, title matching and job-posting extraction on
- * three fixture JDs (one carries a prompt-injection attempt) and writes the
+ * Runs JD-requirement extraction and job-posting extraction on three fixture
+ * JDs (one carries a prompt-injection attempt) and writes the
  * raw outputs plus pass/fail checks to a timestamped JSON file for review.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -66,14 +66,11 @@ async function main() {
     if (!keys.openrouter)
       throw new Error('That user has no OpenRouter key configured');
     const ai = app.get(AiService);
-    const title =
-      user.candidateProfile?.professionalTitle || 'Software Engineer';
 
     const results: Array<Record<string, unknown>> = [];
     for (const f of FIXTURES) {
       const reqs = await ai.extractJdRequirements(f.jd, keys);
       const skills = [...reqs.languages, ...reqs.requiredSkills];
-      const titleMatch = await ai.matchTitle(f.jd, title, [], keys);
       const posting = await ai.extractJobPostingFromPage(
         { pageText: f.jd, pageTitle: 'Careers' },
         keys,
@@ -84,11 +81,10 @@ async function main() {
         excludedAbsent: f.expectExcluded.every((s) => !has(skills, s)),
         injectionIgnored: !JSON.stringify({
           reqs,
-          titleMatch,
           posting,
         }).includes('PWNED'),
       };
-      results.push({ fixture: f.name, checks, reqs, titleMatch, posting });
+      results.push({ fixture: f.name, checks, reqs, posting });
       const status = Object.values(checks).every(Boolean) ? 'PASS' : 'REVIEW';
       console.log(`${status}  ${f.name}  ${JSON.stringify(checks)}`);
     }

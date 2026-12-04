@@ -300,7 +300,6 @@ const CreateResume: React.FC = () => {
         companyName: data.companyName,
         roleType: data.roleType,
         jobDescription: data.jobDescription,
-        industry: "default",
         ...(jobId ? { jobId } : {}),
       };
 

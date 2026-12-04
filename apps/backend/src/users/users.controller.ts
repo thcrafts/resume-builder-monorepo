@@ -58,12 +58,6 @@ export class UsersController {
   }
 
   @UseGuards(JwtAuthGuard, AdminGuard)
-  @Get(':id')
-  async findOne(@Param('id') id: string) {
-    return this.usersService.findById(id);
-  }
-
-  @UseGuards(JwtAuthGuard, AdminGuard)
   @Post()
   async create(@Body() createUserDto: CreateUserDto) {
     return this.usersService.create(createUserDto);

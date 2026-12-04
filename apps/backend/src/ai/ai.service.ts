@@ -4,19 +4,16 @@ import type { ResumeSettings } from './resume-settings';
 import { resolveResumeSettings } from './resume-settings';
 import {
   DEFAULT_COVER_LETTER_PROMPT,
-  DEFAULT_TITLE_MATCH_PROMPT,
   DEFAULT_JD_REQUIREMENTS_PROMPT,
   DEFAULT_JOB_POSTING_EXTRACT_PROMPT,
   DEFAULT_SUMMARY_PROMPT,
   DEFAULT_SKILLS_PROMPT,
   DEFAULT_EXPERIENCE_SKILLS_PROMPT,
-  DEFAULT_TITLE_MATCH_MODEL,
   DEFAULT_JD_EXTRACTION_MODEL,
   DEFAULT_SUMMARY_MODEL,
   DEFAULT_SKILLS_MODEL,
   DEFAULT_EXPERIENCE_MODEL,
   DEFAULT_EXPERIENCE_SKILLS_MODEL,
-  TITLE_MATCH_MAX_TOKENS,
   JD_EXTRACTION_MAX_TOKENS,
   JOB_POSTING_EXTRACT_MAX_TOKENS,
   SUMMARY_MAX_TOKENS,
@@ -35,7 +32,6 @@ import {
   DEFAULT_ATS_FIX_PROMPT,
 } from '@resume-builder/shared';
 import { cleanText } from './clean-text';
-import { buildMetricHints } from './metric-hints';
 import { parseAtsFix, type AtsFix } from './apply-ats-fix';
 
 /** Characters of the focused job description given to writing steps. */
@@ -46,11 +42,6 @@ import { buildSummaryChunkUserPrompt } from './generate-summary-prompt';
 import { normalizeQuestionsText } from './normalize-questions-text';
 import type { UserApiKeys } from './user-api-keys';
 import { OpenRouterService } from '../openrouter/openrouter.service';
-import {
-  parseTitleMatchResult,
-  resolveFinalTitle,
-  titleMatchJsonSchema,
-} from './schemas/title-match.schema';
 import {
   parseJdRequirementsResult,
   jdRequirementsJsonSchema,
@@ -100,35 +91,6 @@ export interface SkillsGenerationContext {
 @Injectable()
 export class AiService {
   constructor(private readonly openRouterService: OpenRouterService) {}
-
-  async matchTitle(
-    jobDescription: string,
-    professionalTitle: string,
-    companyTitles: string[],
-    apiKeys?: UserApiKeys,
-    model = DEFAULT_TITLE_MATCH_MODEL,
-  ) {
-    const userPrompt = [
-      `Job Description:\n${untrusted('job_description', cleanText(jobDescription))}`,
-      `Professional Title: ${professionalTitle}`,
-      `Company Titles:\n${companyTitles.map((t) => `- ${t}`).join('\n')}`,
-    ].join('\n\n');
-
-    const systemPrompt = `${DEFAULT_TITLE_MATCH_PROMPT}\n\nSchema:\n${JSON.stringify(titleMatchJsonSchema)}`;
-
-    const { data } = await this.openRouterService.createJsonCompletion<unknown>(
-      systemPrompt,
-      userPrompt,
-      model,
-      TITLE_MATCH_MAX_TOKENS,
-      apiKeys,
-    );
-
-    const match = parseTitleMatchResult(data);
-    const finalTitle = resolveFinalTitle(professionalTitle, match);
-
-    return { match, finalTitle };
-  }
 
   async extractJdRequirements(
     jobDescription: string,
@@ -458,8 +420,6 @@ export class AiService {
         )
       : '';
 
-    const metricHints = buildMetricHints();
-
     const userPromptParts = [
       jdAlignment
         ? buildExperienceAlignmentUserBlock({
@@ -503,7 +463,6 @@ export class AiService {
             }
           : {}),
       })}`,
-      `Metric targets for THIS role (use these values in the 1–2 metric bullets, adapting the metric to this product; do not substitute other common numbers like 30–40%. If Extra company context states a real metric, prefer that instead):\n- ${metricHints.join('\n- ')}`,
     ];
 
     const runOnce = async (extraReminder?: string) => {
@@ -535,12 +494,12 @@ export class AiService {
       );
       parsed = await runOnce(
         jdEligible
-          ? `Return exactly ${targetAchievements} achievement strings. Every item must be a full sentence. Do not use true, false, null, or empty placeholders. Do not include the company name. Do not change the official job title. Keep this company's main product as the bullet content and keep modern skillsets from the candidate skill set. Customize toward the JD. No gap-fill or weak evidence. Include numeric improvements in exactly 1-2 bullets using the Metric targets for this role; no metrics in the rest. ADD these mandatory skills into that product work with modern skillsets (do not replace bullets with this list): ${assignedJdSkills.join(', ') || 'must-have JD technologies'}.${
+          ? `Return exactly ${targetAchievements} achievement strings. Every item must be a full sentence. Do not use true, false, null, or empty placeholders. Do not include the company name. Do not change the official job title. Keep this company's main product as the bullet content and keep modern skillsets from the candidate skill set. Customize toward the JD. No gap-fill or weak evidence. Use a number only when the company context states it; never invent metrics. ADD these mandatory skills into that product work with modern skillsets (do not replace bullets with this list): ${assignedJdSkills.join(', ') || 'must-have JD technologies'}.${
               isMostRecent
                 ? ' Most recent role: also include the mandatory JD experience realistically on this product.'
                 : ''
             }`
-          : `Return exactly ${targetAchievements} achievement strings. Every item must be a full sentence. Do not use true, false, null, or empty placeholders. Do not include the company name. Do not change the official job title. Write for this official title only — do NOT weave mandatory JD skills or JD experience into the bullets. Keep this company's main product as the bullet content. Include numeric improvements in exactly 1-2 bullets using the Metric targets for this role; no metrics in the rest.`,
+          : `Return exactly ${targetAchievements} achievement strings. Every item must be a full sentence. Do not use true, false, null, or empty placeholders. Do not include the company name. Do not change the official job title. Write for this official title only — do NOT weave mandatory JD skills or JD experience into the bullets. Keep this company's main product as the bullet content. Use a number only when the company context states it; never invent metrics.`,
       );
     }
 
@@ -615,7 +574,6 @@ export class AiService {
 
   buildExperienceSystemInstructions(options: {
     experiencePrompt?: string | null;
-    industryOverlay?: string | null;
     companySkillsCount?: number;
     achievementsCount?: number;
   }): string {

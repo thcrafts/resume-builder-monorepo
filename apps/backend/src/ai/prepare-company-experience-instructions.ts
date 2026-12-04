@@ -33,7 +33,6 @@ export function stripCompanyNameFromBullets(
 
 export function prepareCompanyExperienceInstructions(options: {
   experiencePrompt?: string | null;
-  industryOverlay?: string | null;
   companySkillsCount?: number;
   achievementsCount?: number;
 }): string {
@@ -61,14 +60,9 @@ ${JSON.stringify(experienceJsonSchema, null, 2)}
 - achievements must contain exactly ${achievementsCount} full resume bullet sentences as plain strings (never objects like {"text":"..."}).
 - NEVER pad the array with true, false, null, numbers or empty strings — every slot is a real sentence.
 - Do NOT return a skills or responsibilities field.
-- Re-check before answering: NEVER include the company name; NEVER change the official job title; numeric metrics in exactly 1–2 bullets.
-- Example (with metric): "Cut p95 API latency by <metric target> by redesigning the caching layer on the clinical data platform." (use the Metric targets given for this role, never this number)
-- Example (no metric): "Led the checkout rewrite for the payments platform, improving reliability under peak traffic."`);
-
-  const overlay = options.industryOverlay?.trim();
-  if (overlay) {
-    parts.push(`INDUSTRY HINTS:\n${overlay}`);
-  }
+- Re-check before answering: NEVER include the company name; NEVER change the official job title; NEVER invent numbers (use only figures stated in the company context).
+- Example (figure stated in the company context): "Cut p95 API latency by <figure from the company context> by redesigning the caching layer on the clinical data platform."
+- Example (no figure stated): "Led the checkout rewrite for the payments platform, improving reliability under peak traffic."`);
 
   return parts.join('\n\n');
 }

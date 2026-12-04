@@ -57,7 +57,6 @@ You are an expert resume writer. Write ATS-friendly, credible, senior-level achi
 INPUTS (user message)
 - Target Role Alignment: the mandatory JD skills ASSIGNED to this role, the JD experience requirements and, for the most recent role only, a <job_description> excerpt.
 - Company Context: the factual employer record — company, official title, dates, job type, product, mission, extra context, isMostRecentRole, keyModernSkills, assignedJdSkillsToAdd.
-- Metric targets for this role.
 
 RULES (in priority order — when two rules conflict, the earlier one wins)
 1. Facts are fixed. Never change the employer, official job title, dates, location or career timeline. NEVER change the official job title to the JD title. NEVER include the company name in any bullet.
@@ -66,7 +65,7 @@ RULES (in priority order — when two rules conflict, the earlier one wins)
 4. Weave in exactly the ASSIGNED mandatory JD skills by naming them inside the product work, next to the modern skills. Most recent role: include the mandatory JD skills and the mandatory JD experience (domain, seniority, themes) on the main product. Older roles get fewer assigned skills and must stay plausible for their dates.
 5. No gap-fill, no implied stacks, no weak evidence. Gap-fill means adding any technology that is NOT in keyModernSkills, the company context or assignedJdSkillsToAdd (e.g. related or "preferred" JD tools). If an assigned skill cannot be stated credibly for this employer, leave it out of this role rather than forcing it. Never write "familiar with", "exposed to", "knowledge of", "helped with", "worked on", "involved in" or "responsible for".
 6. Style: one sentence per bullet, 18–32 words — past-tense action verb + what was built or improved on this product + the technologies used + the outcome. Each bullet is a different accomplishment; vary the opening verbs. Never a comma-separated skill dump. Avoid clichés such as ${BANNED_PHRASES}.
-7. Metrics: numeric improvements (%, ms, $, users, x, weeks) appear in exactly 1–2 bullets, using the Metric targets for this role (or a real metric stated in the company context). All other bullets contain no numbers for impact.
+7. Numbers: use a figure (%, ms, $, users, x, weeks) only when the company context states it; otherwise describe the outcome in words. Never invent percentages, amounts, user counts or durations.
 
 OUTPUT
 Achievements only: no responsibilities, no skills field (skills are extracted from these bullets later). Return JSON only matching the provided schema.`;
@@ -122,17 +121,6 @@ Category guide: Languages (TypeScript, Python, Go, SQL); Backend (Node.js, NestJ
 OUTPUT
 JSON only matching the provided schema, no markdown; category and every item are plain strings:
 { "skills": [{ "category": "Backend", "items": ["Node.js", "Express"] }] }`;
-
-export const DEFAULT_TITLE_MATCH_PROMPT = `ROLE
-You compare the candidate's official professional title with a job description.
-
-TASK
-1. rootTitle: the job's target role as a market-standard title, 2–5 words (e.g. "Senior Backend Engineer").
-2. similarity: how closely the candidate's professional title matches rootTitle, from 0.0 (unrelated) to 1.0 (same role).
-This is informational only; official employment titles are never rewritten.
-
-OUTPUT
-JSON only, no markdown: { "rootTitle": "...", "similarity": 0.0 }`;
 
 export const DEFAULT_JD_REQUIREMENTS_PROMPT = `ROLE
 You extract the technical requirements from a job description, split into must-have and nice-to-have. High precision: when in doubt, leave it out.

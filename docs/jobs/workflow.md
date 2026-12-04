@@ -2,7 +2,19 @@
 
 The left sidebar lists fully-remote software/AI jobs collected from public
 company job boards. Clicking a job opens **Generate Resume** prefilled with the
-company, role and job description; generating marks the job **applied**.
+company, role and job description.
+
+Each job is in one of three sections:
+
+| Section | When |
+|---------|------|
+| **Not applied** | No application yet. A red "Generation failed · Retry" button shows when its last resume failed. |
+| **Generating** | A resume for the job is being built (the row shows the current step). |
+| **Applied** | The resume finished, or the job was marked applied by hand. **Rejected** marks an applied job as turned down. |
+
+Applied wins: marking a job applied by hand keeps it applied whatever its
+resumes do. The Generating / failed state is read from the user's resumes
+(last 14 days); nothing extra is stored.
 
 ```mermaid
 flowchart LR
@@ -87,19 +99,21 @@ due, then exit), `npm run test -w resume-builder-service`,
 
 | Method | Path | Notes |
 |--------|------|-------|
-| GET | `/api/jobs?from&to&q&regions&platforms&outcome&hideClosed&notAppliedPage&appliedPage&perPage` | `from`/`to` are the browser's local-day bounds (ISO). Returns `notApplied`, `applied`, `facets`. |
+| GET | `/api/jobs?from&to&q&regions&platforms&outcome&hideClosed&notAppliedPage&appliedPage&perPage` | `from`/`to` are the browser's local-day bounds (ISO). Returns `notApplied`, `generating`, `applied` (each `{items, total, page, hasMore}`), `facets`. Items carry `application` and `generation` (`{status: generating\|failed, resumeId}` for jobs not applied). `outcome`: `all`, `pending` (applied, not rejected), `failed` (rejected). |
 | GET | `/api/jobs/:id` | Full posting. A missing/short description is filled on first open: schema.org JSON-LD on the page (free), else the user's OpenRouter key with `JOB_ENRICH_MODEL`, else visible page text. SSRF-guarded fetch. |
 | PUT | `/api/jobs/:id/application` | `{ "applied": boolean }` |
-| PUT | `/api/jobs/:id/application/failed` | `{ "failed": boolean }` — marking failed also marks applied. |
+| PUT | `/api/jobs/:id/application/failed` | `{ "failed": boolean }` — "failed" means rejected by the employer; marking it also marks applied. |
 | GET | `/api/jobs-status` | Typesense up + last collector run (sidebar banner). |
 | GET | `/api/stats/me?from&to&tz` | Daily builds / applications for the signed-in user. |
 | GET | `/api/admin/stats?from&to&tz` | Super admin only: every user + collector health. |
 | GET | `/api/admin/stats/users/:id?from&to&tz` | Super admin only: one user's stats. |
 
 `POST /api/resumes/generate` and `POST /api/resumes/from-json` accept an optional
-`jobId`; the job is then marked applied (`source: auto`) and linked to the resume.
+`jobId`. With `generate`, the job shows under Generating and is marked applied
+(`source: auto`, linked to the resume) only when the resume completes; a
+failed generation never marks it. `from-json` marks it applied right away.
 
-Applied/failed state is per user (`jobapplications` collection).
+Applied/rejected state is per user (`jobapplications` collection).
 
 ## Super admin
 

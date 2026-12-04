@@ -43,14 +43,15 @@ sequenceDiagram
   participant CL as CoverLetterPdfService
   participant AI as AiService
 
-  UI->>API: POST /api/resumes/:id/generate-cover-letter
-  API->>Svc: generateCoverLetterForResume
+  UI->>API: GET /api/resumes/:id/download-cover-letter?format=pdf
+  API->>Svc: ensureCoverLetterText
   alt coverLetter already stored
     Svc->>CL: normalizeCoverLetterText
   else need AI
     Svc->>AI: generateCoverLetter(..., user.coverLetterPrompt)
     Svc->>Svc: updateCoverLetter in MongoDB
   end
+  API->>Svc: downloadCoverLetterPDF
   Svc->>CL: generatePdf(userName, text, createdAt)
   API-->>UI: PDF attachment
 ```
@@ -98,7 +99,6 @@ No PDF-specific env vars. Generation uses Nest process working directory for sam
 |--------|------|-------------|
 | `GET` | `/api/resumes/templates/:template/preview` | Sample resume PDF for template id |
 | `GET` | `/api/resumes/:id/download` | Resume PDF |
-| `POST` | `/api/resumes/:id/generate-cover-letter` | Create/reuse cover letter PDF |
 | `GET` | `/api/resumes/:id/download-cover-letter` | Download existing cover letter PDF |
 | `POST` | `/api/resumes/from-json` | Also returns a PDF immediately |
 

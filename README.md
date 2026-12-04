@@ -2,8 +2,9 @@
 
 Monorepo for the AI resume tailor application: a remote job board on the left
 (collected worldwide from public company job boards), the resume builder on the
-right. Click a job → the builder opens prefilled → generate → the job moves to
-**Applied**; one click marks it **Failed** later.
+right. Click a job → the builder opens prefilled → generate → the job shows as
+**Generating**, then **Applied** when the resume is ready; one click marks it
+**Rejected** later.
 
 ## New here?
 

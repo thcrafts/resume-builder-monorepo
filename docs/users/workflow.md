@@ -114,7 +114,6 @@ All require JWT unless noted. Admin routes also require `AdminGuard`.
 | `POST` | `/api/users/profile/reveal-api-keys` | User | Decrypt key after password check |
 | `GET` | `/api/users/profile/openrouter-usage` | User | OpenRouter key usage |
 | `GET` | `/api/users` | Admin | List users |
-| `GET` | `/api/users/:id` | Admin | Get user |
 | `POST` | `/api/users` | Admin | Create user |
 | `PUT` | `/api/users/:id` | Admin | Update user (incl. role, email, password) |
 | `DELETE` | `/api/users/:id` | Admin | Delete user |
@@ -143,7 +142,7 @@ All require JWT unless noted. Admin routes also require `AdminGuard`.
 |-------|--------|
 | `email`, `name`, `password`, `role` | Auth identity |
 | `template` | `template1`…`template7` |
-| `instructions` | Default resume prompt (industry=`default`) |
+| `instructions` | Default resume prompt |
 | `questionsPrompt`, `coverLetterPrompt` | Optional custom prompts |
 | `defaultAiModel`, `defaultAiVersion` | Generation defaults |
 | `defaultGenerateFromJson`, `defaultFromJsonAiModel`, `defaultFromJsonAiVersion` | From-JSON UI defaults |

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Map Nest modules, request/data flow, and intentional service boundaries after splitting generation, prompts, cover-letter PDF, and shared constants into dedicated units (`PromptRegistry`, `ResumeGeneration`, `CoverLetterPdf`, `@resume-builder/shared`).
+Map Nest modules, request/data flow, and intentional service boundaries after splitting generation, cover-letter PDF, and shared constants into dedicated units (`ResumeGeneration`, `ChunkedResumeBuilder`, `CoverLetterPdf`, `@resume-builder/shared`).
 
 ## Module map
 
@@ -56,48 +56,43 @@ flowchart LR
   FE[Frontend] -->|SSE POST generate| Ctrl[ResumesController]
   Ctrl --> RS[ResumesService.createInProgress]
   Ctrl --> RGS[ResumeGenerationService]
-  RGS --> PR[PromptRegistryService]
   RGS --> US[UsersService keys/settings]
-  RGS --> AI[AiService]
+  RGS --> CRB[ChunkedResumeBuilder]
+  CRB --> AI[AiService]
   AI --> ORS[OpenRouterService]
   ORS --> API[OpenRouter]
   RGS --> RS2[ResumesService.updateResumeWithGeneratedData]
   RS2 --> PDF[PDFKit templates]
+  RGS --> JA[JobApplicationsService.markFromResume]
   RGS --> GW[ResumesGateway]
-  GW -->|generate:done/failed| FE
+  GW -->|generate:progress/done/failed| FE
 ```
 
 1. Controller validates API key, inserts `in_progress` resume, ends SSE with `resumeId`.
-2. `ResumeGenerationService` resolves prompts, calls AI, updates Mongo + emits socket.
+2. `ResumeGenerationService` runs the chunked AI steps (`ChunkedResumeBuilder`), updates Mongo, marks the linked job applied, and emits socket events.
 3. Downloads rebuild PDF from `resumeJson` + user template (no PDF blob in DB).
 
 ## Refactor boundaries
 
 Keep these seams clear when extending the system:
 
-### PromptRegistryService
-
-- **Owns:** Loading/caching `assets/prompts/industries/*.md`, validating industry ids, falling back to user `instructions` for `default`.
-- **Does not own:** OpenRouter calls, resume persistence, PDF rendering.
-- **File:** `apps/backend/src/resumes/prompt-registry.service.ts`
-
 ### ResumeGenerationService
 
-- **Owns:** End-to-end async AI generation for an existing resume id (prompt resolve → AI → update record → socket).
+- **Owns:** End-to-end async AI generation for an existing resume id (AI steps → update record → mark job applied → socket). Marks the resume failed (once) on any error.
 - **Does not own:** HTTP/SSE framing, list filters, from-json, cover letter HTTP, template preview.
 - **File:** `apps/backend/src/resumes/resume-generation.service.ts`
-- **Collaborators:** `PromptRegistryService`, `AiService`, `UsersService`, `ResumesService`, `ResumesGateway`
+- **Collaborators:** `ChunkedResumeBuilder`, `UsersService`, `ResumesService`, `JobApplicationsService`, `ResumesGateway`
 
 ### CoverLetterPdfService
 
 - **Owns:** Cover letter text normalization (JSON unwrap, dates, newlines) and PDFKit cover letter layout.
-- **Does not own:** Calling OpenRouter or deciding when to regenerate; that stays in `ResumesService.generateCoverLetterForResume`.
+- **Does not own:** Calling OpenRouter or deciding when to regenerate; that stays in `ResumesService.ensureCoverLetterText`.
 - **File:** `apps/backend/src/resumes/cover-letter-pdf.service.ts`
 
 ### ResumesService
 
 - **Owns:** Mongo CRUD, filters, PDF template selection, downloads, retry gating, Q&A persistence, cover-letter orchestration.
-- Prefer not to re-inline industry file I/O or cover-letter PDF drawing here.
+- Prefer not to re-inline cover-letter PDF drawing here.
 
 ### @resume-builder/shared
 

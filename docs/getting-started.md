@@ -158,8 +158,10 @@ boards, newest first. Search by title or company, filter by region and date.
    role and job description filled in.
    - A **red warning** means you already applied to the same company and role.
 2. Check the AI model, then click **Generate Resume**.
-3. Progress shows live. When it finishes, the job moves to **Applied** in the
-   sidebar. If generation fails, it is *not* marked applied.
+3. The job moves to **Generating** in the sidebar and shows the current step.
+   When the resume is ready, the job moves to **Applied**. If generation
+   fails, the job goes back to **Not applied** with a **Generation failed ·
+   Retry** button.
 4. Download the PDF, or open the job posting link and apply.
 
 **Resume for a job that isn't on the board:** on the **Resumes** page click

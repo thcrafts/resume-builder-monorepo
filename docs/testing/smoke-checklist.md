@@ -47,14 +47,16 @@ Manual checks after local setup (`npm run dev`, MongoDB up, backend **:3001**, f
 
 - [ ] Without API key → generate shows error (SSE `type:error` or toast)
 - [ ] Without complete candidate profile → blocked client-side and/or server error listing fields
-- [ ] With key + complete profile: submit generate → receive `resumeId`; progress steps visible (`title` → `summary` → `skills` → `experience`)
+- [ ] With key + complete profile: submit generate → receive `resumeId`; progress steps visible (`title` → `jd-requirements` → `summary` / `experience` → `skills` → `ats`)
 - [ ] On success → socket `generate:done`; status `completed`; JSON present
 - [ ] Static fields (name, contact, education, company names/dates) unchanged vs profile
-- [ ] Experience bullets mention product/mission and include numbers
+- [ ] Experience bullets mention product/mission; numbers appear only where the company context states them
 - [ ] On OpenRouter failure → socket `generate:failed`; status `failed` + message
 - [ ] Retry failed resume clears failure and re-runs chunked pipeline
+- [ ] Generate from a job board job → the job moves to **Generating** (with the step), then **Applied** when done
+- [ ] Failed generation for a job → job back under **Not applied** with **Generation failed · Retry**; Retry moves it to Generating
+- [ ] Restart the backend during a generation → the resume is marked failed ("interrupted by a server restart") and can be retried
 - [ ] Download PDF → valid PDF named from user
-- [ ] Download JSON → valid JSON file
 
 ## From JSON
 

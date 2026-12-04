@@ -29,7 +29,7 @@ flowchart LR
 1. Frontend axios client uses `VITE_API_BASE_URL` when set; otherwise same-origin `/api` (Vite proxy → Nest).
 2. Socket.IO client uses `VITE_SOCKET_URL` when set; otherwise `window.location.origin` so `/socket.io` is also proxied.
 3. JWT Bearer token from login/register is stored in `localStorage` as `access_token` and sent on API requests.
-4. Resume generation: `POST /api/resumes/generate` returns an SSE `started` event with `resumeId`, then work continues in the background; completion/failure is pushed via Socket.IO (`generate:done` / `generate:failed`). Sockets authenticate with the same JWT (`auth.token`) and receive only their own user's events.
+4. Resume generation: `POST /api/resumes/generate` returns an SSE `started` event with `resumeId`, then work continues in the background; progress and completion/failure are pushed via Socket.IO (`generate:progress` / `generate:done` / `generate:failed`). Sockets authenticate with the same JWT (`auth.token`) and receive only their own user's events.
 
 ## Local development
 
@@ -40,19 +40,10 @@ flowchart LR
 | Backend (Nest) | **3001** |
 | Frontend (Vite) | **5173** |
 
-**Prerequisites:** Node.js 18+, MongoDB, OpenRouter API key (per-user in Profile).
-
-```bash
-# From repo root
-npm install
-
-# apps/backend/.env
-DATABASE_URL=mongodb://localhost:27017/ResumeBuilder
-ENCRYPTION_KEY=your_encryption_secret
-PORT=3001
-
-npm run dev
-```
+**Setup:** follow [getting-started.md](./getting-started.md) (from a machine
+with nothing installed) or the quick install in the
+[root README](../README.md#installation): `npm run setup` once, then
+`npm run dev`.
 
 - Backend: http://localhost:3001/api  
 - Frontend: http://localhost:5173  

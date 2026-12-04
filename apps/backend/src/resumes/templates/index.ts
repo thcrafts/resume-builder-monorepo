@@ -10,7 +10,7 @@ export {
   DEFAULT_RESUME_PDF_SETTINGS,
   filterSkillsForPdf,
   type ResumePdfSettings,
-} from '../../ai/resume-settings';
+} from '@resume-builder/shared';
 
 export { getCertificationText } from './certification-utils';
 

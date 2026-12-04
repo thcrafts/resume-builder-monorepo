@@ -1,7 +1,6 @@
 import {
   computeSoftwareEngineeringCareerYears,
   isTitleSimilarToJd,
-  mergeMonthIntervals,
   normalizeJobTitleFamily,
   parseEmploymentDateRange,
   toMonthIndex,
@@ -64,17 +63,6 @@ describe('parseEmploymentDateRange', () => {
       startMonth: toMonthIndex(2020, 0),
       endMonth: toMonthIndex(2024, 5),
     });
-  });
-});
-
-describe('mergeMonthIntervals', () => {
-  it('merges overlapping intervals', () => {
-    const months = mergeMonthIntervals([
-      { startMonth: toMonthIndex(2020, 0), endMonth: toMonthIndex(2023, 11) },
-      { startMonth: toMonthIndex(2022, 0), endMonth: toMonthIndex(2024, 11) },
-    ]);
-    // Jan 2020 through Dec 2024 = 5 years = 60 months
-    expect(months).toBe(60);
   });
 });
 

@@ -1,4 +1,4 @@
-import { Injectable, Optional } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { untrusted, withUntrustedInputRule } from '@resume-builder/shared';
 import { cleanText } from '../ai/clean-text';
 import { extractJsonText } from '../ai/extract-json-text';
@@ -69,6 +69,8 @@ export function temperatureFor(
 
 @Injectable()
 export class OpenRouterService {
+  private readonly logger = new Logger(OpenRouterService.name);
+
   constructor(@Optional() private readonly usage?: AiUsageService) {}
 
   private resolveApiKey(apiKeys?: UserApiKeys): string {
@@ -168,7 +170,7 @@ export class OpenRouterService {
             const delay =
               OPENROUTER_RETRY_BASE_MS * 2 ** (attempt - 1) +
               Math.floor(Math.random() * 250);
-            console.warn(
+            this.logger.warn(
               `OpenRouter transient error (attempt ${attempt}/${OPENROUTER_MAX_ATTEMPTS}): ${error.message}. Retrying in ${delay}ms`,
             );
             await this.sleep(delay);
@@ -195,7 +197,7 @@ export class OpenRouterService {
             Math.floor(Math.random() * 250);
           const message =
             error instanceof Error ? error.message : String(error);
-          console.warn(
+          this.logger.warn(
             `OpenRouter request failed (attempt ${attempt}/${OPENROUTER_MAX_ATTEMPTS}): ${message}. Retrying in ${delay}ms`,
           );
           await this.sleep(delay);

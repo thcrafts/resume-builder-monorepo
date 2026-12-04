@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import {
   createPdfDocument,
   resumePdfInfo,
@@ -17,6 +18,8 @@ import {
   type ResumePdfSettings,
 } from '.';
 import { normalizeResumeData } from './base-pdf-template';
+
+const logger = new Logger('ResumePDFTemplate4');
 
 export class ResumePDFTemplate4 {
   private data: ResumeData;
@@ -148,7 +151,7 @@ export class ResumePDFTemplate4 {
         return;
       } catch (e) {
         const errorMessage = e instanceof Error ? e.message : String(e);
-        console.log(`Warning: Could not register fonts: ${errorMessage}`);
+        logger.warn(`Could not register fonts: ${errorMessage}`);
       }
     }
     // Font files missing or unreadable: use PDF built-in fonts so the
@@ -829,7 +832,7 @@ export class ResumePDFTemplate4 {
         doc.restore();
       } catch (e) {
         const errorMessage = e instanceof Error ? e.message : String(e);
-        console.log(`Warning: Could not draw header image: ${errorMessage}`);
+        logger.warn(`Could not draw header image: ${errorMessage}`);
       }
     }
   }
@@ -844,9 +847,7 @@ export class ResumePDFTemplate4 {
         }
       } catch (e) {
         const errorMessage = e instanceof Error ? e.message : String(e);
-        console.log(
-          `Warning: Could not read header image dimensions: ${errorMessage}`,
-        );
+        logger.warn(`Could not read header image dimensions: ${errorMessage}`);
         this.headerImageAspectRatio = null;
       }
     }

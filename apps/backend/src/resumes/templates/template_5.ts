@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import {
   createPdfDocument,
   resumePdfInfo,
@@ -16,6 +17,8 @@ import {
   type ResumePdfSettings,
 } from '.';
 import { normalizeResumeData } from './base-pdf-template';
+
+const logger = new Logger('ResumePDFTemplate5');
 
 const defaultColor = '#000000';
 
@@ -135,7 +138,7 @@ export class ResumePDFTemplate5 {
         return;
       } catch (e) {
         const errorMessage = e instanceof Error ? e.message : String(e);
-        console.log(`Warning: Could not register fonts: ${errorMessage}`);
+        logger.warn(`Could not register fonts: ${errorMessage}`);
       }
     }
     // Font files missing or unreadable: use PDF built-in fonts so the
@@ -609,9 +612,7 @@ export class ResumePDFTemplate5 {
         if (this.pdfSettings.showSubTitle) {
           this._addSubTitle(doc, 'Key Qualifications & Responsibilities');
         }
-        // All responsibilities
-        // this._addBulletItems(doc, responsibilities, {
-        // Only one responsibilities
+        // Only the first responsibility.
         this._addBulletItems(doc, [responsibilities[0]], {
           bulletX: this.marginX,
           contentColor: defaultColor,

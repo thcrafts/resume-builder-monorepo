@@ -151,9 +151,8 @@ export class ResumesController {
       );
       res.end();
 
-      // Generate resume asynchronously in the background (this will update the record when done)
-      // PDF is generated and saved to disk, but not sent in response
-      // User can download it manually using the download button
+      // Generate in the background; the record is updated when done and the
+      // client hears about it over the socket (PDFs are rendered on download).
       this.resumeGenerationService
         .generateResume(
           resumeRecord._id.toString(),

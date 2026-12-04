@@ -1,5 +1,5 @@
 import type { ResumeData } from 'src/resumes/templates';
-import { MAX_EXPERIENCE_BULLETS_PER_ROLE } from './resume-settings';
+import { MAX_EXPERIENCE_BULLETS_PER_ROLE } from '@resume-builder/shared';
 import {
   DEFAULT_RESUME_SETTINGS,
   normalizeTechStackSkills,

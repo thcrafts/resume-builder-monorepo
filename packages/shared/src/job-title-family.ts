@@ -230,31 +230,6 @@ export function parseEmploymentDateRange(
   return { startMonth, endMonth };
 }
 
-/** Merge overlapping/adjacent month intervals; return total covered months. */
-export function mergeMonthIntervals(intervals: MonthInterval[]): number {
-  if (intervals.length === 0) {
-    return 0;
-  }
-
-  const sorted = [...intervals].sort((a, b) => a.startMonth - b.startMonth);
-  const merged: MonthInterval[] = [{ ...sorted[0] }];
-
-  for (let i = 1; i < sorted.length; i += 1) {
-    const current = sorted[i];
-    const last = merged[merged.length - 1];
-    if (current.startMonth <= last.endMonth + 1) {
-      last.endMonth = Math.max(last.endMonth, current.endMonth);
-    } else {
-      merged.push({ ...current });
-    }
-  }
-
-  return merged.reduce(
-    (sum, interval) => sum + (interval.endMonth - interval.startMonth + 1),
-    0,
-  );
-}
-
 /**
  * Profile-cached career years: from the start of the earliest
  * software-engineering-related role (including internships) until now.

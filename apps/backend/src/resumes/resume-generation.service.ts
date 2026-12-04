@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   Inject,
+  Logger,
   forwardRef,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
@@ -23,6 +24,8 @@ import { JobApplicationsService } from '../jobs/job-applications.service';
 
 @Injectable()
 export class ResumeGenerationService {
+  private readonly logger = new Logger(ResumeGenerationService.name);
+
   constructor(
     @InjectModel(Resume.name) private resumeModel: Model<Resume>,
     @InjectModel(User.name) private userModel: Model<User>,
@@ -109,9 +112,7 @@ export class ResumeGenerationService {
         generationMeta,
       );
 
-      console.log(
-        `\n=====================================================================================\nGenerated successfully at ${new Date().toString()}: \nName: ${userName}, Company: ${resume.companyName}, Title: ${resumeJson.title}`,
-      );
+      this.logger.log(`Resume ${resumeId} generated`);
 
       // Only a finished resume counts as applying to the job it was built for
       // (covers Generate, Retry and Regenerate). Before emitDone so the job

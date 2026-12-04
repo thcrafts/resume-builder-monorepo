@@ -1,4 +1,4 @@
-import { Injectable, BadRequestException } from '@nestjs/common';
+import { Injectable, BadRequestException, Logger } from '@nestjs/common';
 import {
   validateCandidateProfile,
   DEFAULT_JD_EXTRACTION_MODEL,
@@ -38,7 +38,7 @@ import { assembleResumeJson } from '../ai/assemble-resume-json';
 import { normalizeResumeExperienceBullets } from '../ai/normalize-resume-json';
 import { cleanText } from '../ai/clean-text';
 import type { UserApiKeys } from '../ai/user-api-keys';
-import type { ResumeSettings } from '../ai/resume-settings';
+import type { ResumeSettings } from '@resume-builder/shared';
 import { withAiUsage } from '../openrouter/usage-context';
 import type { GenerationMode } from '@resume-builder/shared';
 import { ResumesGateway } from './resumes.gateway';
@@ -134,6 +134,8 @@ export interface StepModels {
 
 @Injectable()
 export class ChunkedResumeBuilder {
+  private readonly logger = new Logger(ChunkedResumeBuilder.name);
+
   constructor(
     private readonly aiService: AiService,
     private readonly modelsService: OpenRouterModelsService,
@@ -153,7 +155,7 @@ export class ChunkedResumeBuilder {
         return preferred;
       }
       if (allIds.includes(fallback)) {
-        console.warn(
+        this.logger.warn(
           `Model ${preferred} not in catalog; falling back to ${fallback}`,
         );
         return fallback;
@@ -563,9 +565,10 @@ export class ChunkedResumeBuilder {
         added.push(...result.applied);
         input.steps.push({ step: 'ats-fix', model: input.model });
       } catch (error) {
-        console.warn(
-          'ATS keyword pass failed; keeping the resume as generated.',
-          error instanceof Error ? error.message : error,
+        this.logger.warn(
+          `ATS keyword pass failed; keeping the resume as generated. ${
+            error instanceof Error ? error.message : String(error)
+          }`,
         );
       }
     }

@@ -28,9 +28,6 @@ export const EXPERIENCE_CONCURRENCY_LIMIT = 2;
 export const MAX_CONCURRENT_RESUME_GENERATIONS = 8;
 /** Full JD excerpt only for the most recent company (saves tokens on older roles). */
 export const JD_MOST_RECENT_EXCERPT_CHARS = 2500;
-/** Short JD excerpt paired with extracted alignment for summary. */
-export const JD_SUMMARY_EXCERPT_CHARS = 1200;
-export const JD_EXPERIENCE_TRUNCATE_CHARS = 8000;
 
 export function resolveApiModelId(aiModel: string, aiVersion: string): string {
   if (aiVersion.includes('/')) {
@@ -50,7 +47,6 @@ export { LEGACY_PROVIDER_MAP };
  *   that OpenRouter currently lists, priced live from its catalog.
  */
 export type GenerationMode = 'normal' | 'optimized';
-export const GENERATION_MODES: readonly GenerationMode[] = ['normal', 'optimized'];
 export const DEFAULT_GENERATION_MODE: GenerationMode = 'normal';
 
 export function isGenerationMode(value: unknown): value is GenerationMode {

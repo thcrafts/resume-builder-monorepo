@@ -4,7 +4,7 @@ import * as bcrypt from 'bcrypt';
 import {
   DEFAULT_RESUME_SETTINGS,
   SKILL_CATEGORIES,
-} from '../../ai/resume-settings';
+} from '@resume-builder/shared';
 import {
   CandidateProfileEmbedded,
   CompanyEmbedded,

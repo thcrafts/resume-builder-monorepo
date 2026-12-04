@@ -1,8 +1,8 @@
-import { Injectable } from '@nestjs/common';
-import { resolveApiModelId } from './ai-models';
-import type { ResumeSettings } from './resume-settings';
-import { resolveResumeSettings } from './resume-settings';
+import { Injectable, Logger } from '@nestjs/common';
 import {
+  resolveApiModelId,
+  resolveResumeSettings,
+  type ResumeSettings,
   DEFAULT_COVER_LETTER_PROMPT,
   DEFAULT_JD_REQUIREMENTS_PROMPT,
   DEFAULT_JOB_POSTING_EXTRACT_PROMPT,
@@ -90,6 +90,8 @@ export interface SkillsGenerationContext {
 
 @Injectable()
 export class AiService {
+  private readonly logger = new Logger(AiService.name);
+
   constructor(private readonly openRouterService: OpenRouterService) {}
 
   async extractJdRequirements(
@@ -273,10 +275,10 @@ export class AiService {
     try {
       parsedSkills = parseSkillsResult(data).skills;
     } catch (error) {
-      console.warn(
-        'Skills model returned an unusable payload; falling back to baseline/role skills.',
-        error instanceof Error ? error.message : error,
-        typeof data === 'object' ? JSON.stringify(data).slice(0, 500) : data,
+      this.logger.warn(
+        `Skills model returned an unusable payload; falling back to baseline/role skills. ${
+          error instanceof Error ? error.message : String(error)
+        } ${(JSON.stringify(data) ?? '').slice(0, 500)}`,
       );
       parsedSkills = buildSkillsFallback(baselineSkills, roleSkills);
     }
@@ -364,9 +366,10 @@ export class AiService {
         skillExtras,
       );
     } catch (error) {
-      console.warn(
-        `Experience skills generation failed for ${company.company}; using evidence-based fallback.`,
-        error,
+      this.logger.warn(
+        `Experience skills generation failed for ${company.company}; using evidence-based fallback. ${
+          error instanceof Error ? error.message : String(error)
+        }`,
       );
       return buildEvidenceBasedSkillsFallback(
         achievements,
@@ -489,7 +492,7 @@ export class AiService {
 
     let parsed = await runOnce();
     if (parsed.achievements.length < minAcceptableAchievements) {
-      console.warn(
+      this.logger.warn(
         `Experience for ${company.company} returned ${parsed.achievements.length}/${targetAchievements} usable bullets; retrying once.`,
       );
       parsed = await runOnce(
@@ -583,7 +586,6 @@ export class AiService {
   async generateCoverLetter(
     jobDescription: string,
     resumeJson: Record<string, unknown>,
-    _conversationId: string | undefined,
     aiProvider: string = 'anthropic',
     aiVersion: string = 'anthropic/claude-sonnet-4.6',
     apiKeys?: UserApiKeys,

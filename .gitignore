@@ -6,9 +6,7 @@ dist/
 dist-ssr/
 build/
 coverage/
-packages/shared/src/**/*.js
-packages/shared/src/**/*.d.ts
-packages/shared/src/**/*.js.map
+.nyc_output/
 
 # Logs
 logs/
@@ -21,6 +19,7 @@ lerna-debug.log*
 
 # Environment
 .env
+*.local
 
 # OS
 .DS_Store
@@ -38,6 +37,12 @@ Thumbs.db
 *.njsproj
 *.sln
 *.sw?
+*.sublime-workspace
+.project
+.classpath
+.settings/
+.c9/
+*.launch
 
 # Runtime / temp
 .temp/
@@ -47,9 +52,6 @@ pids/
 *.seed
 *.pid.lock
 report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
-
-# Backend uploads (generated at runtime)
-apps/backend/uploads/
 
 # Python job service
 apps/service/.venv/

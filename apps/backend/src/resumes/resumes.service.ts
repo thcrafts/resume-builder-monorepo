@@ -49,7 +49,7 @@ import {
 } from './templates';
 import { AiService } from '../ai/ai.service';
 import { UsersService } from '../users/users.service';
-import { getResumePdfSettings } from '../ai/resume-settings';
+import { getResumePdfSettings } from '@resume-builder/shared';
 import { formatAiProviderError } from '../ai/format-ai-error';
 import { CoverLetterPdfService } from './cover-letter-pdf.service';
 import { ResumeGenerationService } from './resume-generation.service';
@@ -730,7 +730,6 @@ export class ResumesService implements OnApplicationBootstrap {
           this.aiService.generateCoverLetter(
             resume.jobDescription,
             resumeJson as unknown as Record<string, unknown>,
-            resume.conversationId,
             aiModel,
             resume.aiVersion || 'anthropic/claude-sonnet-4.6',
             apiKeys,
@@ -834,9 +833,10 @@ export class ResumesService implements OnApplicationBootstrap {
         deleted++;
       } catch (error) {
         failed.push(resume._id.toString());
-        console.error(
-          `Failed to delete resume ${resume._id.toString()}:`,
-          error,
+        this.logger.error(
+          `Failed to delete resume ${resume._id.toString()}: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
         );
       }
     }

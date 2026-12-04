@@ -1,4 +1,4 @@
-import type { ResumeSettings } from '../../ai/resume-settings';
+import type { ResumeSettings } from '@resume-builder/shared';
 import type {
   CandidateProfileData,
   CompanyEntry,

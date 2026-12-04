@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import {
   createPdfDocument,
   resumePdfInfo,
@@ -16,6 +17,8 @@ import {
   type ResumePdfSettings,
 } from '.';
 import { normalizeResumeData } from './base-pdf-template';
+
+const logger = new Logger('ResumePDFTemplate2');
 
 export class ResumePDFTemplate2 {
   private data: ResumeData;
@@ -76,30 +79,10 @@ export class ResumePDFTemplate2 {
 
   private _findFonts() {
     const fontsDir = join(process.cwd(), 'assets', 'fonts', 'cambria');
-    const regularVariants = [
-      // 'Cambria.eot',
-      'Cambria.ttf',
-      // 'Cambria.woff',
-      // 'Cambria.woff2',
-    ];
-    const boldVariants = [
-      // 'Cambria-Bold.eot',
-      'Cambria-Bold.ttf',
-      // 'Cambria-Bold.woff',
-      // 'Cambria-Bold.woff2',
-    ];
-    const italicVariants = [
-      // 'Cambria-Italic.eot',
-      'Cambria-Italic.ttf',
-      // 'Cambria-Italic.woff',
-      // 'Cambria-Italic.woff2',
-    ];
-    const boldItalicVariants = [
-      // 'Cambria-BoldItalic.eot',
-      'Cambria-BoldItalic.ttf',
-      // 'Cambria-BoldItalic.woff',
-      // 'Cambria-BoldItalic.woff2',
-    ];
+    const regularVariants = ['Cambria.ttf'];
+    const boldVariants = ['Cambria-Bold.ttf'];
+    const italicVariants = ['Cambria-Italic.ttf'];
+    const boldItalicVariants = ['Cambria-BoldItalic.ttf'];
 
     if (existsSync(fontsDir)) {
       for (const variant of regularVariants) {
@@ -166,7 +149,7 @@ export class ResumePDFTemplate2 {
         return;
       } catch (e) {
         const errorMessage = e instanceof Error ? e.message : String(e);
-        console.log(`Warning: Could not register fonts: ${errorMessage}`);
+        logger.warn(`Could not register fonts: ${errorMessage}`);
       }
     }
     // Font files missing or unreadable: use PDF built-in fonts so the
@@ -865,7 +848,7 @@ export class ResumePDFTemplate2 {
         doc.restore();
       } catch (e) {
         const errorMessage = e instanceof Error ? e.message : String(e);
-        console.log(`Warning: Could not draw header image: ${errorMessage}`);
+        logger.warn(`Could not draw header image: ${errorMessage}`);
       }
     }
   }
@@ -880,9 +863,7 @@ export class ResumePDFTemplate2 {
         }
       } catch (e) {
         const errorMessage = e instanceof Error ? e.message : String(e);
-        console.log(
-          `Warning: Could not read header image dimensions: ${errorMessage}`,
-        );
+        logger.warn(`Could not read header image dimensions: ${errorMessage}`);
         this.headerImageAspectRatio = null;
       }
     }

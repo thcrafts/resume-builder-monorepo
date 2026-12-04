@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import {
   createPdfDocument,
   resumePdfInfo,
@@ -16,6 +17,8 @@ import {
   type ResumePdfSettings,
 } from '.';
 import { normalizeResumeData } from './base-pdf-template';
+
+const logger = new Logger('ResumePDFTemplate7');
 
 const COLORS = {
   primary: '#1A1A1A',
@@ -281,7 +284,7 @@ export class ResumePDFTemplate7 {
         return;
       } catch (e) {
         const errorMessage = e instanceof Error ? e.message : String(e);
-        console.log(`Warning: Could not register fonts: ${errorMessage}`);
+        logger.warn(`Could not register fonts: ${errorMessage}`);
       }
     }
     // Font files missing or unreadable: use PDF built-in fonts so the

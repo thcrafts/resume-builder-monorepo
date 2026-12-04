@@ -63,23 +63,20 @@ export interface ResumeJobLink {
 
 const api = ApiClient.getInstance();
 
+/** The server answers as soon as the resume record exists; generation continues in the background. */
 export interface GenerateResumeResponse {
-  resume: {
-    filename: string;
-    pdf: string; // base64
-  };
   resumeId: string;
 }
 
 
 /**
- * Generate resume with streaming for started/complete events
+ * Start resume generation. The server streams one "started" (or "error") event
  * Note: Using fetch instead of axios because:
  * - Axios in browsers uses XMLHttpRequest, which doesn't support responseType: 'stream'
  * - Fetch API with ReadableStream is the standard for real-time streaming in browsers
  * 
  * @param data Resume generation data
- * @returns Promise that resolves with the final resume data
+ * @returns The new resume's id
  */
 export const generateResumeStream = async (
   data: GenerateResumeDto,
@@ -122,8 +119,6 @@ export const generateResumeStream = async (
     throw new Error('Response body is not readable');
   }
 
-  let finalResult: GenerateResumeResponse | null = null;
-
   while (true) {
     const { done, value } = await reader.read();
     if (done) break;
@@ -134,7 +129,7 @@ export const generateResumeStream = async (
 
     for (const line of lines) {
       if (line.startsWith('data: ')) {
-        let eventData: { type?: string; message?: string; resumeId?: string; resume?: GenerateResumeResponse['resume'] };
+        let eventData: { type?: string; message?: string; resumeId?: string };
         try {
           eventData = JSON.parse(line.slice(6));
         } catch {
@@ -143,19 +138,7 @@ export const generateResumeStream = async (
         }
 
         if (eventData.type === 'started') {
-          finalResult = {
-            resume: { filename: '', pdf: '' },
-            resumeId: eventData.resumeId || '',
-          };
-          return finalResult;
-        }
-
-        if (eventData.type === 'complete') {
-          finalResult = {
-            resume: eventData.resume || { filename: '', pdf: '' },
-            resumeId: eventData.resumeId || '',
-          };
-          continue;
+          return { resumeId: eventData.resumeId || '' };
         }
 
         if (eventData.type === 'error') {
@@ -165,11 +148,7 @@ export const generateResumeStream = async (
     }
   }
 
-  if (!finalResult) {
-    throw new Error('No result received from server');
-  }
-
-  return finalResult;
+  throw new Error('No result received from server');
 };
 
 export interface AnswerQuestionsDto {

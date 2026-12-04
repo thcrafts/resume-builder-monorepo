@@ -1,9 +1,5 @@
+import { LEGACY_PROVIDER_MAP, resolveApiModelId } from "@resume-builder/shared";
 import type { AiModelCatalog, AiProviderOption, AiModelOption } from "../services/aiModelsService";
-
-const LEGACY_PROVIDER_MAP: Record<string, string> = {
-  claude: "anthropic",
-  openai: "openai",
-};
 
 const MODEL_FAMILY_PREFIXES: Record<string, string[]> = {
   anthropic: ["Anthropic", "Claude"],
@@ -75,15 +71,6 @@ export const FALLBACK_CATALOG: AiModelCatalog = {
     fromJsonAiVersion: "openai/gpt-5.2",
   },
 };
-
-export function resolveApiModelId(aiModel: string, aiVersion: string): string {
-  if (aiVersion.includes("/")) {
-    return aiVersion;
-  }
-
-  const provider = LEGACY_PROVIDER_MAP[aiModel] ?? aiModel;
-  return `${provider}/${aiVersion}`;
-}
 
 export function normalizeModelSelection(
   aiModel?: string,

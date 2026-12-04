@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import {
   createPdfDocument,
   resumePdfInfo,
@@ -17,6 +18,8 @@ import {
   type ResumePdfSettings,
 } from '.';
 import { normalizeResumeData } from './base-pdf-template';
+
+const logger = new Logger('ResumePDFTemplate1');
 
 const defaultColor = '#000000';
 
@@ -136,7 +139,7 @@ export class ResumePDFTemplate1 {
         return;
       } catch (e) {
         const errorMessage = e instanceof Error ? e.message : String(e);
-        console.log(`Warning: Could not register fonts: ${errorMessage}`);
+        logger.warn(`Could not register fonts: ${errorMessage}`);
       }
     }
     // Font files missing or unreadable: use PDF built-in fonts so the
@@ -529,7 +532,6 @@ export class ResumePDFTemplate1 {
 
     for (const exp of experiences) {
       // Calculate space needed for this experience entry
-      // const titleFontSize = 12;
       const titleFontSize = 12.5;
       const companyFontSize = 11.5;
       const titleHeight = titleFontSize * 1.2;

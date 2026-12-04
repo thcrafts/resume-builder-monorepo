@@ -59,6 +59,56 @@ export function toState(
   };
 }
 
+/**
+ * A resume being built for a job, or the last one that failed. An
+ * application row (Applied) always wins over this; callers check that.
+ */
+export interface JobGeneration {
+  status: 'generating' | 'failed';
+  resumeId: string;
+}
+
+/** Resumes older than this no longer flag their job as "generation failed". */
+export const GENERATION_LOOKBACK_MS = 14 * 24 * 3600 * 1000;
+
+interface GenerationResume {
+  _id: unknown;
+  jobId?: string | null;
+  status?: string;
+  updatedAt?: Date;
+}
+
+/**
+ * Per job: "generating" while any of its resumes is in progress; otherwise
+ * "failed" when its newest resume failed (a newer completed one clears it).
+ */
+export function generationByJob(
+  resumes: GenerationResume[],
+  since: Date,
+): Map<string, JobGeneration> {
+  const stamp = (r: GenerationResume) => new Date(r.updatedAt ?? 0).getTime();
+  const newestFirst = resumes
+    .filter((r) => r.jobId && stamp(r) >= since.getTime())
+    .sort((a, b) => stamp(b) - stamp(a));
+  const out = new Map<string, JobGeneration>();
+  const decided = new Set<string>();
+  for (const r of newestFirst) {
+    const jobId = r.jobId!;
+    if (decided.has(jobId)) continue;
+    decided.add(jobId);
+    if (r.status === 'failed') {
+      out.set(jobId, { status: 'failed', resumeId: String(r._id) });
+    }
+  }
+  for (const r of newestFirst) {
+    const jobId = r.jobId!;
+    if (r.status === 'in_progress' && out.get(jobId)?.status !== 'generating') {
+      out.set(jobId, { status: 'generating', resumeId: String(r._id) });
+    }
+  }
+  return out;
+}
+
 @Injectable()
 export class JobApplicationsService {
   private readonly logger = new Logger(JobApplicationsService.name);
@@ -209,25 +259,21 @@ export class JobApplicationsService {
     return job;
   }
 
-  /**
-   * A generation failed: drop the automatic "applied" created for that resume.
-   * Manual applications and ones the user marked failed are kept.
-   */
-  async removeAutoForResume(userId: string, resumeId: string): Promise<void> {
-    try {
-      await this.applicationModel
-        .deleteOne({
+  /** Jobs with a resume generating now, or whose last generation failed. */
+  async generationStates(userId: string): Promise<Map<string, JobGeneration>> {
+    const since = new Date(Date.now() - GENERATION_LOOKBACK_MS);
+    const resumes = await this.resumeModel
+      .find(
+        {
           userId: new Types.ObjectId(userId),
-          resumeId: new Types.ObjectId(resumeId),
-          source: 'auto',
-          failedAt: null,
-        })
-        .exec();
-    } catch (error) {
-      this.logger.warn(
-        `Could not unlink failed resume ${resumeId}: ${(error as Error).message}`,
-      );
-    }
+          jobId: { $nin: [null, ''] },
+          updatedAt: { $gte: since },
+        },
+        { jobId: 1, status: 1, updatedAt: 1 },
+      )
+      .lean()
+      .exec();
+    return generationByJob(resumes, since);
   }
 
   /** Applications for jobs posted inside [from, to) — used to split the sidebar. */
@@ -350,8 +396,9 @@ export class JobApplicationsService {
   }
 
   /**
-   * Called when a resume generation starts from a job. Never throws: a missing
-   * job must not break resume generation. Keeps an earlier manual appliedAt.
+   * Called when a resume built for a job finishes (Generate, Retry,
+   * Regenerate, from-JSON). Never throws: a missing job must not break resume
+   * generation. Keeps an earlier manual appliedAt.
    */
   async markFromResume(
     userId: string,

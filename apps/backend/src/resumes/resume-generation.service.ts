@@ -34,6 +34,10 @@ export class ResumeGenerationService {
     private readonly jobApplications: JobApplicationsService,
   ) {}
 
+  /**
+   * Builds the resume and saves it. On any failure the resume is marked
+   * failed here (once), then the error is rethrown for the caller to log.
+   */
   async generateResume(
     resumeId: string,
     userId: string,
@@ -41,14 +45,14 @@ export class ResumeGenerationService {
     userTemplate?: string,
     industry?: string,
   ) {
-    const resume = await this.resumeModel
-      .findOne({ _id: resumeId, userId })
-      .exec();
-    if (!resume) {
-      throw new NotFoundException('Resume not found');
-    }
-
     try {
+      const resume = await this.resumeModel
+        .findOne({ _id: resumeId, userId })
+        .exec();
+      if (!resume) {
+        throw new NotFoundException('Resume not found');
+      }
+
       const user = await this.userModel.findById(userId).exec();
       if (!user) {
         throw new NotFoundException(`User with ID ${userId} not found`);

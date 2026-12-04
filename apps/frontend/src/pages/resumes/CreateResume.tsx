@@ -313,8 +313,9 @@ const CreateResume: React.FC = () => {
             ? "Resume generation started — the job moves to Applied once the resume is ready"
             : "Resume generation started — track progress on the Resumes page",
         );
-        // No board refresh here: the job is marked applied when generation
-        // completes, and the sidebar refreshes on that socket event.
+        // The job now shows under Generating; it becomes Applied when the
+        // resume completes (the sidebar refreshes on that socket event).
+        if (jobId) refreshJobBoard();
         aiForm.reset({
           companyName: "",
           roleType: "",

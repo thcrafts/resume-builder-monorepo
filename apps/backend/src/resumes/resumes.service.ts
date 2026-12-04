@@ -3,7 +3,9 @@ import {
   NotFoundException,
   BadRequestException,
   Inject,
+  Logger,
   forwardRef,
+  type OnApplicationBootstrap,
 } from '@nestjs/common';
 import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
@@ -15,7 +17,6 @@ import { Resume } from './schemas/resume.schema';
 import type { StoredAtsScore } from './chunked-resume.builder';
 import { ResumeSearchService } from '../jobs/resume-search.service';
 import { withAiUsage } from '../openrouter/usage-context';
-import { JobApplicationsService } from '../jobs/job-applications.service';
 
 /** Resume list row: heavy fields are loaded on demand. */
 export type ResumeListItem = Omit<
@@ -65,8 +66,13 @@ const SAMPLE_RESUME_JSON_PATH = join(
   'sample.json',
 );
 
+export const INTERRUPTED_BY_RESTART_MESSAGE =
+  'Generation was interrupted by a server restart. Retry it.';
+
 @Injectable()
-export class ResumesService {
+export class ResumesService implements OnApplicationBootstrap {
+  private readonly logger = new Logger(ResumesService.name);
+
   constructor(
     @InjectModel(Resume.name) private resumeModel: Model<Resume>,
     @InjectModel(User.name) private userModel: Model<User>,
@@ -77,7 +83,6 @@ export class ResumesService {
     @Inject(forwardRef(() => ResumeGenerationService))
     private readonly resumeGenerationService: ResumeGenerationService,
     private readonly resumeSearch: ResumeSearchService,
-    private readonly jobApplications: JobApplicationsService,
   ) {}
 
   private getStoredResumeJson(resume: Resume): ResumeData {
@@ -137,9 +142,38 @@ export class ResumesService {
         },
       )
       .exec();
-    // A failed resume is not an application: undo the automatic "applied".
-    await this.jobApplications.removeAutoForResume(userId, resumeId);
+    // Applications are left alone: a job becomes Applied only when a resume
+    // finishes, so a failed (re)generation never un-applies an earlier success.
     this.gateway.emitFailed(resumeId, message);
+  }
+
+  /**
+   * Generation runs inside this process, so after a restart nothing is still
+   * generating: resumes left "in progress" would show their job as Generating
+   * forever and hold a generation slot. Runs before the server takes requests.
+   */
+  async onApplicationBootstrap(): Promise<void> {
+    if (process.env.NODE_ENV === 'test') return;
+    try {
+      const { modifiedCount } = await this.resumeModel
+        .updateMany(
+          { status: 'in_progress' },
+          {
+            status: 'failed',
+            failureMessage: INTERRUPTED_BY_RESTART_MESSAGE,
+          },
+        )
+        .exec();
+      if (modifiedCount) {
+        this.logger.warn(
+          `Marked ${modifiedCount} interrupted resume generation(s) as failed`,
+        );
+      }
+    } catch (error) {
+      this.logger.error(
+        `Could not mark interrupted generations: ${(error as Error).message}`,
+      );
+    }
   }
 
   async retryResume(
@@ -182,9 +216,10 @@ export class ResumesService {
     this.resumeGenerationService
       .generateResume(resumeId, userId, userName, userTemplate, 'default')
       .catch((error) => {
-        const message = formatAiProviderError(error);
-        console.error('Error regenerating resume:', message);
-        void this.markResumeFailed(resumeId, userId, message);
+        // generateResume already marked the resume failed.
+        this.logger.error(
+          `Resume ${resumeId} failed to regenerate: ${formatAiProviderError(error)}`,
+        );
       });
   }
 

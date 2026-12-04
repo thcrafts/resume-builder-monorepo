@@ -7,6 +7,7 @@ import {
   buildChipFilter,
   mentionsNonRemote,
   selectAppliedIds,
+  selectGeneratingIds,
 } from './jobs.service';
 import {
   extractJsonLdJobPosting,
@@ -85,6 +86,16 @@ describe('jobs list helpers', () => {
       all: ['a', 'b'],
       shown: ['b'],
     });
+  });
+
+  it('lists generating jobs that are not applied yet; applied wins', () => {
+    const apps = new Map([['applied', app(false)]]);
+    const generations = new Map([
+      ['gen', { status: 'generating' as const, resumeId: 'r1' }],
+      ['applied', { status: 'generating' as const, resumeId: 'r2' }],
+      ['broken', { status: 'failed' as const, resumeId: 'r3' }],
+    ]);
+    expect(selectGeneratingIds(apps, generations)).toEqual(['gen']);
   });
 });
 

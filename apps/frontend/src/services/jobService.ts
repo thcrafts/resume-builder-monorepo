@@ -23,6 +23,13 @@ export interface JobListItem {
   closed: boolean;
   employmentType: string | null;
   application: JobApplicationState | null;
+  /** A resume is generating for this job, or its last generation failed (jobs not applied yet). */
+  generation: JobGeneration | null;
+}
+
+export interface JobGeneration {
+  status: "generating" | "failed";
+  resumeId: string;
 }
 
 export interface JobSection {
@@ -39,6 +46,8 @@ export interface FacetCount {
 
 export interface JobListResponse {
   notApplied: JobSection;
+  /** Jobs whose resume is being generated; they move to Applied when it finishes. */
+  generating: JobSection;
   applied: JobSection;
   facets: { regions: FacetCount[]; platforms: FacetCount[] };
   totalInWindow: number;

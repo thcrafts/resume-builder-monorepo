@@ -27,6 +27,8 @@ import {
   type JobSection,
 } from "../../services/jobService";
 import { socket } from "../../pages/resumes/socket";
+import { formatProgressLabel, type GenerateProgress } from "../../pages/resumes/resumeListHelpers";
+import { retryResume } from "../../services/resumeService";
 import { useJobBoard } from "./JobBoardContext";
 import { JobFiltersPanel } from "./JobFiltersPanel";
 import { JobRow } from "./JobRow";
@@ -61,6 +63,12 @@ function useToday(): string {
   return today;
 }
 
+const TONE_DOT = {
+  pending: "bg-primary",
+  generating: "bg-sky-500",
+  applied: "bg-emerald-500",
+} as const;
+
 function SectionList({
   title,
   section,
@@ -70,29 +78,33 @@ function SectionList({
   collapsible,
   selectedId,
   busyIds,
+  progressByResume,
   onSelect,
   onToggleApplied,
   onToggleFailed,
+  onRetry,
   onLoadMore,
   loadingMore,
   empty,
 }: {
   title: string;
   section: JobSection;
-  tone: "pending" | "applied";
+  tone: keyof typeof TONE_DOT;
   open: boolean;
   onToggle?: () => void;
   collapsible?: boolean;
   selectedId: string | null;
   busyIds: Set<string>;
+  progressByResume: Record<string, GenerateProgress>;
   onSelect: (job: JobListItem) => void;
   onToggleApplied: (job: JobListItem) => void;
   onToggleFailed: (job: JobListItem) => void;
+  onRetry: (job: JobListItem) => void;
   onLoadMore: () => void;
   loadingMore: boolean;
   empty: React.ReactNode;
 }) {
-  const failedCount = tone === "applied" ? section.items.filter((j) => j.application?.failedAt).length : 0;
+  const rejectedCount = tone === "applied" ? section.items.filter((j) => j.application?.failedAt).length : 0;
   return (
     <section aria-label={title}>
       <button
@@ -101,17 +113,14 @@ function SectionList({
         disabled={!collapsible}
         className="sticky top-0 z-10 flex w-full items-center gap-2 border-b border-border bg-card/95 px-3 py-2 text-left backdrop-blur disabled:cursor-default"
       >
-        <span
-          className={cn("h-2 w-2 rounded-full", tone === "pending" ? "bg-primary" : "bg-emerald-500")}
-          aria-hidden
-        />
+        <span className={cn("h-2 w-2 rounded-full", TONE_DOT[tone])} aria-hidden />
         <span className="text-xs font-bold uppercase tracking-wide">{title}</span>
         <span className="rounded-full bg-muted px-1.5 text-[11px] font-semibold tabular-nums text-muted-foreground">
           {section.total}
         </span>
-        {failedCount ? (
+        {rejectedCount ? (
           <span className="rounded-full bg-rose-500/15 px-1.5 text-[11px] font-semibold tabular-nums text-rose-700 dark:text-rose-300">
-            {failedCount} failed
+            {rejectedCount} rejected
           </span>
         ) : null}
         {collapsible ? (
@@ -128,9 +137,15 @@ function SectionList({
                   job={job}
                   selected={job.id === selectedId}
                   busy={busyIds.has(job.id)}
+                  progressLabel={
+                    job.generation?.status === "generating"
+                      ? formatProgressLabel(progressByResume[job.generation.resumeId])
+                      : null
+                  }
                   onSelect={onSelect}
                   onToggleApplied={onToggleApplied}
                   onToggleFailed={onToggleFailed}
+                  onRetry={onRetry}
                 />
               ))}
             </ul>
@@ -173,13 +188,27 @@ export function JobSidebar({ onNavigate, onClose }: { onNavigate?: () => void; o
   const location = useLocation();
   const { refreshKey, refresh } = useJobBoard();
 
-  // A job counts as applied once its resume finishes generating (or is undone
-  // when generation fails): refresh the board when the server says so.
+  // A job sits under Generating while its resume is built and becomes Applied
+  // only when it finishes (a failure sends it back to Not applied with a
+  // Retry). Track the live step and refresh when the server reports the end.
+  const [progressByResume, setProgressByResume] = React.useState<Record<string, GenerateProgress>>({});
   React.useEffect(() => {
-    const onFinished = () => refresh();
+    const onProgress = ({ id, step, index, total }: { id: string } & GenerateProgress) =>
+      setProgressByResume((prev) => ({ ...prev, [String(id)]: { step, index, total } }));
+    const onFinished = ({ id }: { id: string }) => {
+      setProgressByResume((prev) => {
+        if (!(String(id) in prev)) return prev;
+        const next = { ...prev };
+        delete next[String(id)];
+        return next;
+      });
+      refresh();
+    };
+    socket.on("generate:progress", onProgress);
     socket.on("generate:done", onFinished);
     socket.on("generate:failed", onFinished);
     return () => {
+      socket.off("generate:progress", onProgress);
       socket.off("generate:done", onFinished);
       socket.off("generate:failed", onFinished);
     };
@@ -291,10 +320,25 @@ export function JobSidebar({ onNavigate, onClose }: { onNavigate?: () => void; o
           refresh(); // keep the resumes list in sync
         } catch {
           updateLocal(job.id, previous);
-          toast.error("Could not update failed state");
+          toast.error("Could not update rejected state");
         }
       }),
     [updateLocal, withBusy, refresh],
+  );
+
+  const handleRetry = React.useCallback(
+    (job: JobListItem) =>
+      void withBusy(job.id, async () => {
+        if (job.generation?.status !== "failed") return;
+        try {
+          await retryResume(job.generation.resumeId);
+          refresh(); // the job moves to Generating
+        } catch (e) {
+          const err = e as { response?: { data?: { message?: string } } };
+          toast.error(err.response?.data?.message || "Could not retry the resume");
+        }
+      }),
+    [withBusy, refresh],
   );
 
   const filtersActive =
@@ -479,12 +523,36 @@ export function JobSidebar({ onNavigate, onClose }: { onNavigate?: () => void; o
                 open
                 selectedId={selectedId}
                 busyIds={busyIds}
+                progressByResume={progressByResume}
                 onSelect={handleSelect}
                 onToggleApplied={handleToggleApplied}
                 onToggleFailed={handleToggleFailed}
+                onRetry={handleRetry}
                 onLoadMore={() => void loadMore("notApplied")}
                 loadingMore={loadingMore === "notApplied"}
-                empty={data.applied.total ? "You've applied to everything here 🎉" : `No matching jobs ${isToday ? "yet today" : "on this day"}.`}
+                empty={
+                  data.applied.total || data.generating.total
+                    ? "You've applied to everything here 🎉"
+                    : `No matching jobs ${isToday ? "yet today" : "on this day"}.`
+                }
+              />
+            ) : null}
+            {data.generating.total ? (
+              <SectionList
+                title="Generating"
+                tone="generating"
+                section={data.generating}
+                open
+                selectedId={selectedId}
+                busyIds={busyIds}
+                progressByResume={progressByResume}
+                onSelect={handleSelect}
+                onToggleApplied={handleToggleApplied}
+                onToggleFailed={handleToggleFailed}
+                onRetry={handleRetry}
+                onLoadMore={() => undefined}
+                loadingMore={false}
+                empty={null}
               />
             ) : null}
             <SectionList
@@ -496,12 +564,14 @@ export function JobSidebar({ onNavigate, onClose }: { onNavigate?: () => void; o
               onToggle={() => setAppliedOpen((v) => !v)}
               selectedId={selectedId}
               busyIds={busyIds}
+              progressByResume={progressByResume}
               onSelect={handleSelect}
               onToggleApplied={handleToggleApplied}
               onToggleFailed={handleToggleFailed}
+              onRetry={handleRetry}
               onLoadMore={() => void loadMore("applied")}
               loadingMore={loadingMore === "applied"}
-              empty="Click a job to build a resume — it moves here automatically."
+              empty="Click a job and generate its resume — it moves here once the resume is ready."
             />
           </>
         ) : null}

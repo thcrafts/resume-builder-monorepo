@@ -15,6 +15,7 @@ import {
   NotFoundException,
   BadRequestException,
   HttpException,
+  Logger,
 } from '@nestjs/common';
 import { type Response } from 'express';
 
@@ -55,6 +56,8 @@ import { JobApplicationsService } from '../jobs/job-applications.service';
 
 @Controller('resumes')
 export class ResumesController {
+  private readonly logger = new Logger(ResumesController.name);
+
   constructor(
     private resumesService: ResumesService,
     private resumeGenerationService: ResumeGenerationService,
@@ -162,12 +165,9 @@ export class ResumesController {
           generateResumeDto.industry,
         )
         .catch((error) => {
-          const message = formatAiProviderError(error);
-          console.error('Error generating resume in background:', message);
-          void this.resumesService.markResumeFailed(
-            resumeRecord._id.toString(),
-            req.user._id,
-            message,
+          // generateResume already marked the resume failed.
+          this.logger.error(
+            `Resume ${resumeRecord._id.toString()} failed: ${formatAiProviderError(error)}`,
           );
         });
     } catch (error) {

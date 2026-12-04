@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Check, ExternalLink, RotateCcw, X } from "lucide-react";
+import { AlertTriangle, Check, ExternalLink, Loader2, RotateCcw, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { relativeTime } from "@/lib/time";
 import type { JobListItem } from "../../services/jobService";
@@ -8,9 +8,13 @@ interface JobRowProps {
   job: JobListItem;
   selected: boolean;
   busy: boolean;
+  /** Current generation step ("Experience 2/4"), for jobs whose resume is generating. */
+  progressLabel?: string | null;
   onSelect: (job: JobListItem) => void;
   onToggleApplied: (job: JobListItem) => void;
   onToggleFailed: (job: JobListItem) => void;
+  /** Retry the failed resume generation for this job. */
+  onRetry?: (job: JobListItem) => void;
 }
 
 const REGION_STYLE: Record<string, string> = {
@@ -56,12 +60,17 @@ export const JobRow = React.memo(function JobRow({
   job,
   selected,
   busy,
+  progressLabel,
   onSelect,
   onToggleApplied,
   onToggleFailed,
+  onRetry,
 }: JobRowProps) {
   const applied = job.application !== null;
+  // "failed" in the API = the application was rejected by the employer.
   const failed = job.application?.failedAt != null;
+  const generating = !applied && job.generation?.status === "generating";
+  const generationFailed = !applied && job.generation?.status === "failed";
   const region = job.regions[0] ?? "Unspecified";
 
   return (
@@ -70,6 +79,7 @@ export const JobRow = React.memo(function JobRow({
         "group relative border-l-[3px] border-transparent transition-colors",
         applied && !failed && "border-l-emerald-500 bg-emerald-500/[0.07]",
         failed && "border-l-rose-500 bg-rose-500/[0.07]",
+        generating && "border-l-sky-500 bg-sky-500/[0.06]",
         selected && "bg-primary/15 ring-1 ring-inset ring-primary/60",
       )}
     >
@@ -123,15 +133,37 @@ export const JobRow = React.memo(function JobRow({
           ) : null}
           {failed ? (
             <span className="rounded bg-rose-500/15 px-1.5 py-px text-[10px] font-bold uppercase text-rose-700 dark:text-rose-300">
-              Failed
+              Rejected
             </span>
           ) : applied ? (
             <span className="rounded bg-emerald-500/15 px-1.5 py-px text-[10px] font-bold uppercase text-emerald-700 dark:text-emerald-300">
               Applied
             </span>
+          ) : generating ? (
+            <span className="inline-flex items-center gap-1 rounded bg-sky-500/15 px-1.5 py-px text-[10px] font-bold uppercase text-sky-700 dark:text-sky-300">
+              <Loader2 className="h-2.5 w-2.5 animate-spin" aria-hidden />
+              Generating
+              {progressLabel ? <span className="font-medium normal-case">· {progressLabel}</span> : null}
+            </span>
           ) : null}
         </div>
       </a>
+
+      {/* Outside the link: a button cannot sit inside an <a>. */}
+      {generationFailed && onRetry ? (
+        <div className="-mt-1 pb-2 pl-3">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => onRetry(job)}
+            title="The resume for this job failed to generate. Retry it."
+            className="inline-flex items-center gap-1 rounded border border-rose-500/40 bg-rose-500/10 px-1.5 py-px text-[10px] font-bold uppercase text-rose-700 hover:bg-rose-500 hover:text-white disabled:opacity-50 dark:text-rose-300"
+          >
+            <AlertTriangle className="h-2.5 w-2.5" aria-hidden />
+            Generation failed · Retry
+          </button>
+        </div>
+      ) : null}
 
       <div className="absolute right-2 top-2 flex items-center gap-0.5">
         <IconButton label="Open original posting in a new tab" onClick={() => window.open(job.url, "_blank", "noopener,noreferrer")}
@@ -149,9 +181,9 @@ export const JobRow = React.memo(function JobRow({
             >
               <RotateCcw className="h-3.5 w-3.5" />
             </IconButton>
-            {/* One-click failed toggle: always visible on applied rows. */}
+            {/* One-click rejected toggle: always visible on applied rows. */}
             <IconButton
-              label={failed ? "Undo failed" : "Mark as failed"}
+              label={failed ? "Undo rejected" : "Mark as rejected"}
               disabled={busy}
               onClick={() => onToggleFailed(job)}
               className={cn(

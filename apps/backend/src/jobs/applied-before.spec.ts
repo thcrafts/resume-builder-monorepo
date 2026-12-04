@@ -1,6 +1,9 @@
 import { Types } from 'mongoose';
 
-import { JobApplicationsService } from './job-applications.service';
+import {
+  JobApplicationsService,
+  generationByJob,
+} from './job-applications.service';
 import { normalizeCompany, normalizeTitle, sameCompanyAndTitle } from './match';
 
 /** Minimal chainable stand-in for a Mongoose query. */
@@ -220,22 +223,72 @@ describe('JobApplicationsService.markFromResume (Generate button)', () => {
     ).resolves.toBeUndefined();
     expect(applicationModel.updateOne).not.toHaveBeenCalled();
   });
+});
 
-  it('unlinks only the automatic, not-failed application of a failed resume', async () => {
-    const deleteOne = jest.fn(() => ({ exec: () => Promise.resolve({}) }));
+describe('generation state per job', () => {
+  const since = new Date('2026-12-01T00:00:00Z');
+  const at = (iso: string) => new Date(iso);
+  const r = (id: string, jobId: string, status: string, iso: string) => ({
+    _id: id,
+    jobId,
+    status,
+    updatedAt: at(iso),
+  });
+
+  it('is generating while any resume for the job is in progress', () => {
+    const states = generationByJob(
+      [
+        r('old', 'j1', 'failed', '2026-12-03T10:00:00Z'),
+        r('new', 'j1', 'in_progress', '2026-12-03T09:00:00Z'),
+      ],
+      since,
+    );
+    expect(states.get('j1')).toEqual({ status: 'generating', resumeId: 'new' });
+  });
+
+  it('flags a failed last generation; a newer completed resume clears it', () => {
+    const states = generationByJob(
+      [
+        r('a', 'j1', 'failed', '2026-12-03T10:00:00Z'),
+        r('b', 'j2', 'failed', '2026-12-03T10:00:00Z'),
+        r('c', 'j2', 'completed', '2026-12-03T11:00:00Z'),
+      ],
+      since,
+    );
+    expect(states.get('j1')).toEqual({ status: 'failed', resumeId: 'a' });
+    expect(states.has('j2')).toBe(false);
+  });
+
+  it('ignores resumes without a job and ones older than the lookback', () => {
+    const states = generationByJob(
+      [
+        {
+          _id: 'x',
+          jobId: null,
+          status: 'in_progress',
+          updatedAt: at('2026-12-03T10:00:00Z'),
+        },
+        r('y', 'j3', 'failed', '2026-11-20T10:00:00Z'),
+      ],
+      since,
+    );
+    expect(states.size).toBe(0);
+  });
+
+  it('queries only this user’s job resumes inside the lookback', async () => {
+    const find = jest.fn(() => query([]));
     const svc = new JobApplicationsService(
-      { deleteOne } as never,
       {} as never,
       {} as never,
+      { find } as never,
     );
     const userId = new Types.ObjectId().toString();
-    const resumeId = new Types.ObjectId().toString();
-    await svc.removeAutoForResume(userId, resumeId);
-    const [filter] = deleteOne.mock.calls[0] as unknown as [
-      Record<string, unknown>,
+    await svc.generationStates(userId);
+    const [filter] = find.mock.calls[0] as unknown as [
+      { userId: unknown; jobId: unknown; updatedAt: { $gte: unknown } },
     ];
     expect(String(filter.userId)).toBe(userId);
-    expect(String(filter.resumeId)).toBe(resumeId);
-    expect(filter).toMatchObject({ source: 'auto', failedAt: null });
+    expect(filter.jobId).toEqual({ $nin: [null, ''] });
+    expect(filter.updatedAt.$gte).toBeInstanceOf(Date);
   });
 });

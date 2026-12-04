@@ -4,6 +4,7 @@ import {
   Download,
   ExternalLink,
   FileText,
+  Loader2,
   MailCheck,
   MessageSquare,
   MoreHorizontal,
@@ -71,11 +72,32 @@ function CompanyAvatar({ name }: { name: string }) {
   );
 }
 
-/** Job-board application outcome: one pill that flips Applied ⇄ Rejected. */
+/**
+ * Job-board application outcome. A job counts as applied only once a resume
+ * for it finished: until then the pill is a plain "Generating" / "Not
+ * applied" label; afterwards one pill flips Applied ⇄ Rejected.
+ */
 function OutcomePill({ resume, busy, onToggle }: { resume: ResumeResponse; busy: boolean; onToggle: () => void }) {
   const job = resume.job;
   if (!job) {
     return <span className="hidden text-xs text-muted-foreground/60 @3xl:inline">—</span>;
+  }
+  if (!job.appliedAt) {
+    const generating = resume.status === "in_progress";
+    return (
+      <span
+        title={generating ? "The job becomes Applied when this resume is ready" : "This job is not marked applied"}
+        className={cn(
+          "hidden h-7 min-w-[132px] items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold @3xl:inline-flex",
+          generating
+            ? "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300"
+            : "border-border text-muted-foreground",
+        )}
+      >
+        {generating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+        {generating ? "Generating" : "Not applied"}
+      </span>
+    );
   }
   const rejected = !!job.failedAt;
   const since = rejected ? job.failedAt : job.appliedAt;

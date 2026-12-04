@@ -24,20 +24,25 @@ function errorMessage(error: unknown): string {
   return e.response?.data?.message || e.message || "Could not load jobs";
 }
 
-/** Move a job between sections locally after an applied/failed change. */
-export function applyLocalUpdate(
+/**
+ * Move a job between sections locally after an applied/rejected change.
+ * Applied wins over Generating; un-applying sends a job back to Not applied
+ * (the next refresh puts it under Generating if a resume is still running).
+ */
+function applyLocalUpdate(
   data: JobListResponse,
   id: string,
   application: JobApplicationState | null,
   outcome: JobOutcome,
 ): JobListResponse {
   const find = (items: JobListItem[]) => items.find((j) => j.id === id);
-  const job = find(data.notApplied.items) ?? find(data.applied.items);
+  const job = find(data.notApplied.items) ?? find(data.generating.items) ?? find(data.applied.items);
   if (!job) return data;
-  const updated = { ...job, application };
-  const without = (items: JobListItem[]) => items.filter((j) => j.id !== id);
-  const wasApplied = !!find(data.applied.items);
   const isApplied = application !== null;
+  const updated: JobListItem = { ...job, application, generation: isApplied ? null : job.generation };
+  const without = (items: JobListItem[]) => items.filter((j) => j.id !== id);
+  const replace = (items: JobListItem[]) => items.map((j) => (j.id === id ? updated : j));
+  const wasApplied = !!find(data.applied.items);
   const failed = application?.failedAt != null;
   const visibleInApplied = isApplied && (outcome === "all" || (outcome === "failed" ? failed : !failed));
   const byPosted = (a: JobListItem, b: JobListItem) => b.postedAt.localeCompare(a.postedAt);
@@ -46,25 +51,24 @@ export function applyLocalUpdate(
     ? without(data.notApplied.items)
     : wasApplied
       ? [...data.notApplied.items, updated].sort(byPosted)
-      : data.notApplied.items.map((j) => (j.id === id ? updated : j));
+      : replace(data.notApplied.items);
+  const generatingItems = isApplied ? without(data.generating.items) : replace(data.generating.items);
   const appliedItems = visibleInApplied
     ? wasApplied
-      ? data.applied.items.map((j) => (j.id === id ? updated : j))
+      ? replace(data.applied.items)
       : [updated, ...data.applied.items].sort(byPosted)
     : without(data.applied.items);
 
+  const withItems = (section: JobListResponse["notApplied"], items: JobListItem[]) => ({
+    ...section,
+    items,
+    total: section.total + (items.length - section.items.length),
+  });
   return {
     ...data,
-    notApplied: {
-      ...data.notApplied,
-      items: notAppliedItems,
-      total: data.notApplied.total + (notAppliedItems.length - data.notApplied.items.length),
-    },
-    applied: {
-      ...data.applied,
-      items: appliedItems,
-      total: data.applied.total + (appliedItems.length - data.applied.items.length),
-    },
+    notApplied: withItems(data.notApplied, notAppliedItems),
+    generating: withItems(data.generating, generatingItems),
+    applied: withItems(data.applied, appliedItems),
   };
 }
 

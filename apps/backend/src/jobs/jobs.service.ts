@@ -9,6 +9,7 @@ import { ListJobsDto } from './dto/jobs.dto';
 import {
   ApplicationState,
   JobApplicationsService,
+  JobGeneration,
 } from './job-applications.service';
 import {
   extractJsonLdJobPosting,
@@ -51,6 +52,8 @@ export interface JobListItem {
   closed: boolean;
   employmentType: string | null;
   application: ApplicationState | null;
+  /** Resume generating for this job, or its last generation failed (not applied jobs only). */
+  generation: JobGeneration | null;
 }
 
 export interface JobSection {
@@ -103,6 +106,17 @@ export function selectAppliedIds(
   };
 }
 
+/** Jobs in the Generating section: a resume is in progress and the job is not applied. */
+export function selectGeneratingIds(
+  applications: Map<string, ApplicationState>,
+  generations: Map<string, JobGeneration>,
+): string[] {
+  return [...generations]
+    .filter(([id, g]) => g.status === 'generating' && !applications.has(id))
+    .map(([id]) => id)
+    .slice(0, MAX_FILTER_IDS);
+}
+
 @Injectable()
 export class JobsService {
   private readonly logger = new Logger(JobsService.name);
@@ -124,6 +138,7 @@ export class JobsService {
   private toItem(
     doc: TypesenseJobDoc,
     application: ApplicationState | null,
+    generation: JobGeneration | null,
   ): JobListItem {
     return {
       id: doc.id,
@@ -138,16 +153,20 @@ export class JobsService {
       closed: doc.closed,
       employmentType: doc.employmentType ?? null,
       application,
+      // Applied wins: generation state only matters for jobs not applied yet.
+      generation: application ? null : generation,
     };
   }
 
   async list(userId: string, dto: ListJobsDto) {
-    const applications = await this.applications.forRange(
-      userId,
-      dto.from,
-      dto.to,
-    );
+    const [applications, generations] = await Promise.all([
+      this.applications.forRange(userId, dto.from, dto.to),
+      this.applications.generationStates(userId),
+    ]);
     const { all, shown } = selectAppliedIds(applications, dto.outcome);
+    const generatingIds = selectGeneratingIds(applications, generations);
+    // Not applied = neither applied nor generating.
+    const elsewhere = [...all, ...generatingIds];
     const base = buildBaseFilter(dto);
     const chips = buildChipFilter(dto);
     const q = dto.q || '*';
@@ -165,9 +184,21 @@ export class JobsService {
       filter_by: [
         ...base,
         ...chips,
-        ...(all.length ? [`id:!=[${all.join(',')}]`] : []),
+        ...(elsewhere.length ? [`id:!=[${elsewhere.join(',')}]`] : []),
       ].join(' && '),
     };
+    // At most a handful (generation is capped per user): one page, no paging.
+    const generating: TypesenseSearch | null = generatingIds.length
+      ? {
+          ...common,
+          page: 1,
+          filter_by: [
+            ...base,
+            ...chips,
+            `id:[${generatingIds.join(',')}]`,
+          ].join(' && '),
+        }
+      : null;
     const applied: TypesenseSearch | null = shown.length
       ? {
           ...common,
@@ -190,9 +221,11 @@ export class JobsService {
       cache_ttl: 30,
     };
 
-    // When "Failed only" is selected, the not-applied section is irrelevant.
+    // When "Rejected only" is selected, only the applied section is relevant.
+    const rejectedOnly = dto.outcome === 'failed';
     const searches = [
-      dto.outcome === 'failed' ? null : notApplied,
+      rejectedOnly ? null : notApplied,
+      rejectedOnly ? null : generating,
       applied,
       facets,
     ];
@@ -207,7 +240,11 @@ export class JobsService {
       pageNo: number,
     ): JobSection => {
       const items = (r?.hits ?? []).map((h) =>
-        this.toItem(h.document, applications.get(h.document.id) ?? null),
+        this.toItem(
+          h.document,
+          applications.get(h.document.id) ?? null,
+          generations.get(h.document.id) ?? null,
+        ),
       );
       const total = r?.found ?? 0;
       return {
@@ -218,15 +255,16 @@ export class JobsService {
       };
     };
     const facetOf = (field: string): FacetCount[] =>
-      (byIndex[2]?.facet_counts ?? [])
+      (byIndex[3]?.facet_counts ?? [])
         .find((f) => f.field_name === field)
         ?.counts.map((c) => ({ value: c.value, count: c.count })) ?? [];
 
     return {
       notApplied: section(byIndex[0], dto.notAppliedPage),
-      applied: section(byIndex[1], dto.appliedPage),
+      generating: section(byIndex[1], 1),
+      applied: section(byIndex[2], dto.appliedPage),
       facets: { regions: facetOf('regions'), platforms: facetOf('platform') },
-      totalInWindow: byIndex[2]?.found ?? 0,
+      totalInWindow: byIndex[3]?.found ?? 0,
     };
   }
 

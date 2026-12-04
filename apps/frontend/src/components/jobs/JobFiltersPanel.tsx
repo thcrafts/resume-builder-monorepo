@@ -60,7 +60,7 @@ export function JobFiltersPanel({
   const outcomes: Array<{ value: JobOutcome; label: string }> = [
     { value: "all", label: "All" },
     { value: "pending", label: "Pending" },
-    { value: "failed", label: "Failed" },
+    { value: "failed", label: "Rejected" },
   ];
   const activeCount =
     filters.regions.length + filters.platforms.length + (filters.outcome !== "all" ? 1 : 0) + (filters.hideClosed ? 1 : 0);

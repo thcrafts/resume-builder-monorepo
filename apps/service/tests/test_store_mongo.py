@@ -195,3 +195,18 @@ class StoreMongoTests(TestCase):
         self.assertEqual((a["url"], a["indexed"]), ("https://x.com/jobs/1", False))
         self.assertTrue(b["indexed"])
         self.assertEqual(self.store.migrate_clean_urls(), 0)
+
+    def test_emea_migration_adds_the_tag_and_keeps_others(self):
+        self.store.jobs.insert_many([
+            {"_id": "a", "location": "Remote - EMEA", "regions": ["UK", "Europe"], "indexed": True},
+            {"_id": "b", "location": "Dubai, UAE", "regions": ["Unspecified"], "indexed": True},
+            {"_id": "c", "location": "Berlin, Germany", "regions": ["Europe"], "indexed": True},
+            {"_id": "d", "location": "Remote - Africa", "regions": ["Worldwide"], "indexed": True},
+        ])
+        self.assertEqual(self.store.migrate_emea_regions(), 2)
+        by_id = {d["_id"]: d for d in self.store.jobs.find()}
+        self.assertEqual((by_id["a"]["regions"], by_id["a"]["indexed"]), (["UK", "EMEA", "Europe"], False))
+        self.assertEqual(by_id["b"]["regions"], ["EMEA"])
+        self.assertEqual((by_id["c"]["regions"], by_id["c"]["indexed"]), (["Europe"], True))
+        self.assertEqual(by_id["d"]["regions"], ["Worldwide"])
+        self.assertEqual(self.store.migrate_emea_regions(), 0)

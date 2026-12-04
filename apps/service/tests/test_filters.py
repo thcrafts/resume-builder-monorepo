@@ -21,11 +21,32 @@ class RegionTests(TestCase):
         self.assertEqual(regions(["Remote - United States"], ""), ["US"])
         self.assertEqual(regions(["London, United Kingdom"], ""), ["UK"])
         self.assertEqual(regions(["Remote (Germany)"], ""), ["Europe"])
-        self.assertEqual(regions(["EMEA"], ""), ["Europe"])
         self.assertEqual(regions(["Toronto, Canada"], ""), ["Americas"])
         self.assertEqual(regions(["Remote - LATAM"], ""), ["LATAM"])
         self.assertEqual(regions(["Bengaluru, India"], ""), ["APAC"])
         self.assertEqual(regions(["Remote - US | Remote - UK"], ""), ["US", "UK"])
+
+    def test_emea(self):
+        # EMEA-wide postings are open to Europe too; badge (first tag) reads EMEA.
+        self.assertEqual(regions(["EMEA"], ""), ["EMEA", "Europe"])
+        self.assertEqual(regions(["Remote - EMEA"], ""), ["EMEA", "Europe"])
+        self.assertEqual(regions(["Europe, Middle East & Africa"], ""), ["EMEA", "Europe"])
+        self.assertEqual(regions(["Remote"], "This role is remote within EMEA."), ["EMEA", "Europe"])
+        # Middle East and Africa are EMEA, not Europe.
+        for loc in ("Dubai, United Arab Emirates", "Tel Aviv, Israel", "Riyadh, Saudi Arabia", "Lagos, Nigeria",
+                    "Nairobi, Kenya", "Cape Town, South Africa", "İstanbul, Türkiye", "Cairo, Egypt",
+                    "Remote - Middle East", "Remote (MENA)", "Remote - Africa"):
+            self.assertEqual(regions([loc], ""), ["EMEA"], loc)
+        # Europe-only stays Europe; "Anywhere in EMEA" is not worldwide.
+        self.assertEqual(regions(["Berlin, Germany"], ""), ["Europe"])
+        self.assertEqual(regions(["Remote - Anywhere in EMEA"], ""), ["EMEA", "Europe"])
+        self.assertEqual(regions(["London, UK | Dubai, UAE"], ""), ["UK", "EMEA"])
+
+    def test_emea_lookalikes_stay_out(self):
+        self.assertEqual(regions(["South Jordan, UT"], ""), ["Unspecified"])
+        self.assertEqual(regions(["Lagos, Portugal"], ""), ["Europe"])
+        self.assertEqual(regions(["Romania"], ""), ["Europe"])
+        self.assertEqual(regions(["Remote"], "Mena is our office manager"), ["Unspecified"])
 
     def test_unspecified(self):
         self.assertEqual(regions(["Remote"], "Great benefits"), ["Unspecified"])

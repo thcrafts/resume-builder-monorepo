@@ -403,6 +403,9 @@ def main(argv=None) -> int:
         cleaned = store.migrate_clean_urls()
         if cleaned:
             log(f"removed time parameters from {cleaned:,} stored job links")
+        tagged = store.migrate_emea_regions()
+        if tagged:
+            log(f"tagged {tagged:,} stored jobs with the EMEA region")
         migrated = store.migrate_company_names(service.names)
         if migrated:
             log(f"renamed {migrated:,} stored jobs from slug-style company names")

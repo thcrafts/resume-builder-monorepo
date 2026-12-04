@@ -135,12 +135,14 @@ def remote_ok(title, location, description="", structured=None, settings: Settin
 
 # --- Regions ---------------------------------------------------------------
 
-REGION_ORDER = ("Worldwide", "US", "UK", "Europe", "Americas", "LATAM", "APAC")
+# EMEA sorts before Europe so an EMEA-wide posting's badge reads "EMEA".
+REGION_ORDER = ("Worldwide", "US", "UK", "EMEA", "Europe", "Americas", "LATAM", "APAC")
 
 GLOBAL_LOC_RE = re.compile(
     r"\b(worldwide|world[- ]wide|"
     # "Anywhere in the US" is not worldwide.
-    r"anywhere(?!\s+in\s+(?:the\s+)?(?:us\b|u\.s|usa|united|uk\b|canada|europe|eu\b|emea|latam|apac|north))|"
+    r"anywhere(?!\s+in\s+(?:the\s+)?(?:us\b|u\.s|usa|united|uk\b|canada|europe|eu\b|emea|"
+    r"middle east|africa|latam|apac|north))|"
     r"global(?:ly)?(?: remote)?|remote[ -]+global|"
     r"international|all countries|any location|location independent)\b",
     re.I,
@@ -174,6 +176,22 @@ EUROPE_RE = re.compile(
     r"estonia|latvia|lithuania|croatia|serbia|bulgaria|slovakia|slovenia|luxembourg|"
     r"berlin|paris|amsterdam|madrid|barcelona|lisbon|dublin|warsaw|krakow|stockholm|"
     r"munich|zurich|vienna|prague|copenhagen|oslo|helsinki|brussels)\b",
+    re.I,
+)
+# EMEA: EMEA-wide wording (which EUROPE_RE also tags Europe: Europeans can
+# apply) plus the Middle East and Africa. Europe-only locations stay Europe.
+EMEA_RE = re.compile(
+    r"\b(emea|(?-i:MENA)|middle[- ]east|africa|"
+    r"united arab emirates|(?-i:UAE)|dubai|abu dhabi|sharjah|saudi arabia|(?-i:KSA)|riyadh|jeddah|"
+    r"qatar|doha|bahrain|kuwait|oman|muscat|(?<!south )(?<!west )jordan|amman|beirut|"
+    r"israel|tel[- ]aviv|jerusalem|haifa|herzliya|t[uü]rkiye|turkey|[iİ]stanbul|ankara|[iİ]zmir|"
+    r"egypt|cairo|morocco|casablanca|rabat|tunisia|tunis|algeria|"
+    r"nigeria|lagos(?!,?\s*portugal)|abuja|ghana|accra|kenya|nairobi|uganda|kampala|rwanda|kigali|"
+    r"ethiopia|addis ababa|tanzania|senegal|dakar|cape town|johannesburg|pretoria|durban)\b",
+    re.I,
+)
+EMEA_DESC_RE = re.compile(
+    r"\b(remote\s+(?:within|from|in|across|based in)\s+(?:the\s+)?EMEA\b|EMEA[- ]based remote)\b",
     re.I,
 )
 AMERICAS_RE = re.compile(
@@ -219,12 +237,20 @@ def regions(job_locations, description: str = "") -> list[str]:
         found.add("UK")
     if EUROPE_RE.search(locations):
         found.add("Europe")
+    if EMEA_RE.search(locations):
+        found.add("EMEA")
+    if EMEA_DESC_RE.search(desc):
+        found.update(("EMEA", "Europe"))
     if AMERICAS_RE.search(locations):
         found.add("Americas")
     if LATAM_RE.search(locations):
         found.add("LATAM")
     if APAC_RE.search(locations):
         found.add("APAC")
+    return order_regions(found)
+
+
+def order_regions(found) -> list[str]:
     ordered = [r for r in REGION_ORDER if r in found]
     return ordered or ["Unspecified"]
 

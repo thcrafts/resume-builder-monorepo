@@ -70,7 +70,9 @@ a guessed name for the whole board.
 
 **Other rules.**
 - Regions: `Worldwide` (explicit "worldwide/anywhere" wording wins), `US`, `UK`,
-  `Europe`, `Americas`, `LATAM`, `APAC`, else `Unspecified`.
+  `EMEA`, `Europe`, `Americas`, `LATAM`, `APAC`, else `Unspecified`. `EMEA`
+  covers EMEA-wide postings (tagged `Europe` too) and the Middle East and
+  Africa; Europe-only locations stay `Europe`.
 - Remote check: ATS workplace field, title/location wording, the opening of the
   description; a `Location: … hybrid/on-site` line overrides a remote flag.
 - Dedup: one job per posting URL (stable id per `platform|board|job`); the same

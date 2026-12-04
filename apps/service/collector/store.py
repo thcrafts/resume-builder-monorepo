@@ -14,7 +14,7 @@ from pymongo.errors import DuplicateKeyError, PyMongoError
 from .company_names import is_slug_like, prettify_slug
 from .compat import UTC
 from .config import RunnerConfig
-from .filters import clean_url
+from .filters import EMEA_RE, clean_url, order_regions
 
 JOBS = "jobs"
 RUNS = "collector_runs"
@@ -29,6 +29,7 @@ LEASE_TTL = timedelta(minutes=3)
 INDEX_VERSION = 3
 COMPANY_MIGRATION = "company_names_v2"
 URL_CLEAN_MIGRATION = "url_clean_v1"
+EMEA_MIGRATION = "regions_emea_v1"
 # Fields shown in search results: re-index only when one of these changes.
 INDEXED_FIELDS = ("title", "company", "location", "regions", "salary", "employmentType", "postedAt", "url")
 
@@ -453,6 +454,25 @@ class Store:
         if ops:
             self.jobs.bulk_write(ops, ordered=False)
         self.set_state(URL_CLEAN_MIGRATION, datetime.now(UTC))
+        return len(ops)
+
+    def migrate_emea_regions(self) -> int:
+        """Tag jobs stored before the EMEA region existed.
+
+        Only adds the tag: the stored location is not everything ``regions()``
+        saw (other locations, the description), so existing tags stay.
+        """
+        if self.get_state(EMEA_MIGRATION):
+            return 0
+        ops = []
+        for doc in self.jobs.find({"regions": {"$nin": ["Worldwide", "EMEA"]}}, {"location": 1, "regions": 1}):
+            if not EMEA_RE.search(doc.get("location") or ""):
+                continue
+            found = {r for r in doc.get("regions") or [] if r != "Unspecified"} | {"EMEA"}
+            ops.append(UpdateOne({"_id": doc["_id"]}, {"$set": {"regions": order_regions(found), "indexed": False}}))
+        for i in range(0, len(ops), 1000):
+            self.jobs.bulk_write(ops[i:i + 1000], ordered=False)
+        self.set_state(EMEA_MIGRATION, datetime.now(UTC))
         return len(ops)
 
     def migrate_company_names(self, names) -> int:

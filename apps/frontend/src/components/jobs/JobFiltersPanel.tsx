@@ -2,7 +2,7 @@ import { cn } from "@/lib/utils";
 import type { FacetCount, JobOutcome } from "../../services/jobService";
 import type { JobFilters } from "./useJobList";
 
-const REGION_ORDER = ["Worldwide", "US", "UK", "Europe", "Americas", "LATAM", "APAC", "Unspecified"];
+const REGION_ORDER = ["Worldwide", "US", "UK", "EMEA", "Europe", "Americas", "LATAM", "APAC", "Unspecified"];
 
 function Chip({
   active,

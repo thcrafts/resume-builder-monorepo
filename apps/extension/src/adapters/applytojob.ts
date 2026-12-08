@@ -59,7 +59,7 @@ export const applyToJobAdapter: AtsAdapter = {
     );
   },
   findResumeInput() {
-    return fileInput(['#resume', 'input[name="resume"]', 'input[type="file"]']);
+    return fileInput(['#resume', 'input[name="resume"]']);
   },
   findCoverLetterInput() {
     return fileInput([

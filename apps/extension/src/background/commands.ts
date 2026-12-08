@@ -390,9 +390,13 @@ async function fillForm(tab: chrome.tabs.Tab, resumeId?: string): Promise<void> 
   // Always this step's tab, even if another tab is focused by now.
   const result = await fillActiveTab(id, tabId);
   const p = result.progress;
+  const uploads = p?.uploads?.length ? ` Uploaded: ${p.uploads.join('; ')}.` : '';
+  const needs = p?.needsFiles?.length ? ` Needs your file: ${p.needsFiles.join(', ')}.` : '';
   await stage(tabId, {
     status: 'filled',
-    stage: p ? `Filled ${p.filled} field(s)${p.skipped ? `, ${p.skipped} left for you` : ''}. Review, then submit.` : 'Filled. Review, then submit.',
+    stage: p
+      ? `Filled ${p.filled} field(s)${p.skipped ? `, ${p.skipped} left for you` : ''}.${uploads}${needs} Review, then submit.`
+      : 'Filled. Review, then submit.',
   });
   await setBadge(tabId, '✓', '#059669');
 }

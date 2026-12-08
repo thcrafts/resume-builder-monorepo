@@ -65,7 +65,6 @@ export const workableAdapter: AtsAdapter = {
       'input[name="resume"]',
       'input[type="file"][name*="resume" i]',
       '[data-ui="resume"] input[type="file"]',
-      'input[type="file"]',
     ]);
   },
   findCoverLetterInput() {

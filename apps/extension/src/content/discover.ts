@@ -161,6 +161,16 @@ function groupQuestion(first: HTMLInputElement, members: HTMLInputElement[]): st
 /** A label that only makes sense with the question above it. */
 const GENERIC_LABEL = /^(custom|other|others|other \(please specify\)|please specify|specify|if other,? please specify)$/i;
 
+/** Marked required: the attribute, aria-required, a "*" label or "required" nearby. */
+export function isRequired(el: HTMLElement): boolean {
+  return (
+    el.hasAttribute('required') ||
+    el.getAttribute('aria-required') === 'true' ||
+    ownLabels(el).some((l) => /[*✱]\s*$/.test((l.textContent || '').trim())) ||
+    /required/i.test(el.closest('div, p, li')?.textContent?.slice(0, 80) || '')
+  );
+}
+
 export function labelFor(el: HTMLElement): string {
   // 1. Its own <label> (for= / wrapping): where every major ATS puts the question.
   for (const label of ownLabels(el)) {
@@ -317,11 +327,7 @@ export function discoverFields(adapter: AtsAdapter): DiscoveredField[] {
       resolveStable(adapter, el) ||
       inferSemantic(label, name, autocomplete, type);
 
-    const required =
-      el.hasAttribute('required') ||
-      el.getAttribute('aria-required') === 'true' ||
-      ownLabels(el).some((l) => /[*✱]\s*$/.test((l.textContent || '').trim())) ||
-      /required/i.test(el.closest('div, p, li')?.textContent?.slice(0, 80) || '');
+    const required = isRequired(el);
 
     const options =
       el instanceof HTMLSelectElement

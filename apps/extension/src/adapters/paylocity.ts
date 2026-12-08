@@ -104,7 +104,6 @@ export const paylocityAdapter: AtsAdapter = {
     return fileInput([
       'input[type="file"][id*="Resume" i]',
       'input[type="file"][name*="Resume" i]',
-      'input[type="file"]',
     ]);
   },
   findCoverLetterInput() {

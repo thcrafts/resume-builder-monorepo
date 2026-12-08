@@ -52,7 +52,7 @@ export const leverAdapter: AtsAdapter = {
     );
   },
   findResumeInput() {
-    return fileInput(['input[name="resume"]', 'input[type="file"]']);
+    return fileInput(['input[name="resume"]']);
   },
   findCoverLetterInput() {
     return fileInput([

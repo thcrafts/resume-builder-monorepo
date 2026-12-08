@@ -58,7 +58,6 @@ export const ashbyAdapter: AtsAdapter = {
   findResumeInput() {
     return fileInput([
       'input[name*="_systemfield_resume"]',
-      'input[type="file"]',
     ]);
   },
   findCoverLetterInput() {

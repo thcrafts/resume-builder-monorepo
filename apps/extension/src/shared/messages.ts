@@ -39,6 +39,8 @@ export type ExtensionMessage =
   | { type: 'TAB_FILL_APPLICATION'; applicant: ApplicantPayload }
   | { type: 'FILL_APPLICATION'; applicant: ApplicantPayload }
   | { type: 'ANSWER_QUESTIONS'; resumeId: string; questions: string[] }
+  /** From the page while filling: the cover letter PDF, only when the form has a field for it. */
+  | { type: 'GET_COVER_LETTER'; resumeId: string }
   | { type: 'FILL_PROGRESS'; progress: FillProgress }
   | { type: 'CAPTURE_PROGRESS'; tabId?: number; message: string; capture?: ApplyCapture };
 

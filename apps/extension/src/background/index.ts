@@ -1,6 +1,17 @@
 import type { ExtensionMessage } from '../shared/messages';
 import type { ApplyCapture, PageContext } from '../shared/types';
-import { answerQuestions, getProfile, getResume, listResumes, login, markJobApplied, matchJob, probeNestApi } from './api';
+import { coverLetterUploadName } from '@resume-builder/shared';
+import {
+  answerQuestions,
+  getProfile,
+  getResume,
+  listResumes,
+  login,
+  markJobApplied,
+  matchJob,
+  probeNestApi,
+  tryDownloadCoverLetterPdf,
+} from './api';
 import { forgetTab, resolveTab, runCommand, runStep, runningStep } from './commands';
 // Static: see runtime.ts (no dynamic import() in the service worker).
 import { detectAdapter } from '../adapters';
@@ -239,6 +250,14 @@ async function handle(
         answer: result.answers[index] || '',
       }));
       return { pairs };
+    }
+    case 'GET_COVER_LETTER': {
+      await persistNestBase().catch(() => undefined);
+      const [cover, profile] = await Promise.all([
+        tryDownloadCoverLetterPdf(message.resumeId),
+        getProfile().catch(() => null),
+      ]);
+      return cover ? { base64: cover.base64, fileName: coverLetterUploadName(profile?.name) } : { base64: null };
     }
     case 'FILL_PROGRESS':
     case 'CAPTURE_PROGRESS': {

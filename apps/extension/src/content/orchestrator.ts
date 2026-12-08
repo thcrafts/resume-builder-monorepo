@@ -20,6 +20,7 @@ import {
   setFillStyle,
   sleep,
 } from './fillActor';
+import { dropFile, fileSlots, findDropZone, hasFile } from './files';
 import { matchSelectOption } from './matcher';
 import { hideOverlaySoon, markField, showOverlay } from './overlay';
 import { shouldLeaveField } from './skip';
@@ -80,40 +81,90 @@ async function applySemantic(
   return 'filled';
 }
 
-async function uploadResume(
-  adapter: AtsAdapter,
-  applicant: ApplicantPayload,
-): Promise<boolean> {
-  const input = adapter.findResumeInput();
-  if (!input || !applicant.resumeBase64) return false;
-  const file = fileFromBase64(
-    applicant.resumeBase64,
-    applicant.resumeFileName,
-    'application/pdf',
-  );
-  const ok = await fillFile(input, file);
-  if (ok) markField(input, 'filled');
-  if (ok && adapter.afterResumeUpload) await adapter.afterResumeUpload();
-  return ok;
+/** What one fill run attached, and the required file fields left to the user. */
+interface FileReport {
+  uploads: string[];
+  needsFiles: string[];
 }
 
-async function uploadCoverLetter(
-  adapter: AtsAdapter,
-  applicant: ApplicantPayload,
-): Promise<boolean> {
-  const input = adapter.findCoverLetterInput();
-  if (!input) return false;
+/** The cover letter PDF from the extension, asked for only when a form wants one. */
+async function coverLetterFile(applicant: ApplicantPayload): Promise<File | null> {
   if (applicant.coverLetterBase64 && applicant.coverLetterFileName) {
-    const file = fileFromBase64(
-      applicant.coverLetterBase64,
-      applicant.coverLetterFileName,
-      'application/pdf',
-    );
+    return fileFromBase64(applicant.coverLetterBase64, applicant.coverLetterFileName, 'application/pdf');
+  }
+  const reply = await new Promise<{ base64?: string | null; fileName?: string } | undefined>((resolve) =>
+    chrome.runtime.sendMessage({ type: 'GET_COVER_LETTER', resumeId: applicant.resumeId }, (r) => {
+      void chrome.runtime.lastError;
+      resolve(r as { base64?: string | null; fileName?: string } | undefined);
+    }),
+  );
+  if (!reply?.base64 || !reply.fileName) return null;
+  // Keep it for the next pages of a multi-page form.
+  applicant.coverLetterBase64 = reply.base64;
+  applicant.coverLetterFileName = reply.fileName;
+  return fileFromBase64(reply.base64, reply.fileName, 'application/pdf');
+}
+
+async function attach(input: HTMLInputElement | HTMLElement, file: File): Promise<boolean> {
+  if (input instanceof HTMLInputElement) {
     const ok = await fillFile(input, file);
     if (ok) markField(input, 'filled');
     return ok;
   }
-  return false;
+  dropFile(input, file);
+  markField(input, 'filled');
+  return true;
+}
+
+/**
+ * Put the resume into the resume field and the cover letter into a
+ * cover-letter field only; list required file fields Rolefit has nothing for.
+ * Fields that already hold a file (an earlier page, or the user) are left.
+ */
+async function uploadFiles(
+  adapter: AtsAdapter,
+  applicant: ApplicantPayload,
+  report: FileReport,
+): Promise<number> {
+  const slots = fileSlots();
+  const resumeInput =
+    adapter.findResumeInput() ?? slots.find((s) => s.role === 'resume')?.input ?? null;
+  let coverInput =
+    adapter.findCoverLetterInput() ?? slots.find((s) => s.role === 'cover')?.input ?? null;
+  if (coverInput === resumeInput) coverInput = null;
+  const labelOf = (input: HTMLInputElement) =>
+    slots.find((s) => s.input === input)?.label || 'file field';
+  let filled = 0;
+
+  const resumeTarget: HTMLInputElement | HTMLElement | null =
+    resumeInput ?? (slots.length ? null : findDropZone('resume'));
+  if (resumeTarget && applicant.resumeBase64 && !(resumeTarget instanceof HTMLInputElement && hasFile(resumeTarget))) {
+    const file = fileFromBase64(applicant.resumeBase64, applicant.resumeFileName, 'application/pdf');
+    if (await attach(resumeTarget, file)) {
+      filled += 1;
+      report.uploads.push(
+        `Resume → ${resumeTarget instanceof HTMLInputElement ? labelOf(resumeTarget) : 'upload area'}`,
+      );
+      if (adapter.afterResumeUpload) await adapter.afterResumeUpload();
+    }
+  }
+
+  if (coverInput && !hasFile(coverInput)) {
+    const file = await coverLetterFile(applicant);
+    if (file && (await attach(coverInput, file))) {
+      filled += 1;
+      report.uploads.push(`Cover letter → ${labelOf(coverInput)}`);
+    }
+  }
+
+  for (const slot of slots) {
+    if (slot.input === resumeInput || slot.input === coverInput || hasFile(slot.input)) continue;
+    if (slot.required && !report.needsFiles.includes(slot.label)) {
+      report.needsFiles.push(slot.label);
+      markField(slot.input, 'skipped');
+    }
+  }
+  return filled;
 }
 
 const WORK_COMPANY = /company name|^company$|employer/i;
@@ -248,14 +299,12 @@ async function fillVisibleStep(
   adapter: AtsAdapter,
   applicant: ApplicantPayload,
   step: number,
+  files: FileReport,
 ): Promise<{ filled: number; skipped: number }> {
   let filled = 0;
   let skipped = 0;
 
-  const resumeOk = await uploadResume(adapter, applicant);
-  if (resumeOk) filled += 1;
-  const coverOk = await uploadCoverLetter(adapter, applicant);
-  if (coverOk) filled += 1;
+  filled += await uploadFiles(adapter, applicant, files);
 
   await pauseBetweenSections();
   let fields = discoverFields(adapter);
@@ -394,11 +443,12 @@ export async function runFill(applicant: ApplicantPayload): Promise<FillProgress
 
   let filled = 0;
   let skipped = 0;
+  const files: FileReport = { uploads: [], needsFiles: [] };
 
   for (let step = 0; step < 8; step += 1) {
     if (captchaPresent() && step > 0) break;
     showOverlay('Rolefit Apply', `${adapter.id}: filling step ${step + 1} like a person`);
-    const result = await fillVisibleStep(adapter, applicant, step);
+    const result = await fillVisibleStep(adapter, applicant, step, files);
     filled += result.filled;
     skipped += result.skipped;
 
@@ -423,10 +473,13 @@ export async function runFill(applicant: ApplicantPayload): Promise<FillProgress
     skipped,
     done: true,
     stoppedBeforeSubmit: true,
+    uploads: files.uploads,
+    needsFiles: files.needsFiles,
   };
+  const needs = files.needsFiles.length ? ` Needs your file: ${files.needsFiles.join(', ')}.` : '';
   showOverlay(
     'Stopped before submit',
-    `Filled ${filled}. Skipped ${skipped}. Green = filled, yellow = guessed, red = skipped. You click Submit.`,
+    `Filled ${filled}. Skipped ${skipped}.${needs} Green = filled, yellow = guessed, red = skipped. You click Submit.`,
   );
   hideOverlaySoon();
   report(progress);

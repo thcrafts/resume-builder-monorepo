@@ -199,6 +199,10 @@ export interface FillProgress {
   done?: boolean;
   stoppedBeforeSubmit?: boolean;
   error?: string;
+  /** What was attached where, e.g. "Resume → Resume/CV". */
+  uploads?: string[];
+  /** Required file fields Rolefit has no file for (e.g. "Transcript"). */
+  needsFiles?: string[];
 }
 
 export interface PageContext {

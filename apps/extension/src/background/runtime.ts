@@ -1,4 +1,3 @@
-import { coverLetterUploadName } from '@resume-builder/shared';
 import type { ExtensionMessage } from '../shared/messages';
 import type { FillProgress } from '../shared/types';
 import {
@@ -6,7 +5,6 @@ import {
   getProfile,
   getResume,
   probeNestApi,
-  tryDownloadCoverLetterPdf,
 } from './api';
 import { getApiBaseUrl, getDefaults, saveSettings } from './storage';
 // Static on purpose: a dynamic import() in the service worker goes through
@@ -83,14 +81,12 @@ export async function fillActiveTab(resumeId: string, tabId?: number): Promise<{
     downloadResumePdf(resumeId),
     getDefaults(),
   ]);
-  const cover = await tryDownloadCoverLetterPdf(resumeId);
+  // The cover letter PDF is fetched by the page only when the form has a
+  // cover-letter upload (GET_COVER_LETTER): writing one may cost an AI call.
   const applicant = buildApplicant({
     profile,
     resume,
     resumeBase64,
-    coverLetterBase64: cover?.base64,
-    // "Eric Wang Cover Letter.pdf" when uploaded to the application.
-    coverLetterFileName: cover ? coverLetterUploadName(profile.name) : undefined,
     defaults,
   });
 
@@ -101,7 +97,13 @@ export async function fillActiveTab(resumeId: string, tabId?: number): Promise<{
     error?: string;
   }>(tab.id, { type: 'TAB_FILL_APPLICATION', applicant });
 
-  const used = responses.find((r) => r && r.ok && !r.skipped);
+  // The frame that actually found the form (an embedded form fills inside its
+  // iframe while the page around it reports "no form").
+  const ran = responses.filter((r) => r && r.ok && !r.skipped);
+  const used =
+    ran.find((r) => !r.progress?.error && (r.progress?.filled ?? 0) > 0) ??
+    ran.find((r) => !r.progress?.error) ??
+    ran[0];
   if (used?.error) throw new Error(used.error);
   if (!used) {
     throw new Error('No application form found on this page');

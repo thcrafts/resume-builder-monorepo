@@ -6,7 +6,6 @@ import {
 import type { SemanticKey } from '../shared/types';
 import {
   buttonByText,
-  fileInput,
   firstHeading,
   waitFor,
   type AtsAdapter,
@@ -57,8 +56,7 @@ export const genericAdapter: AtsAdapter = {
       document.querySelectorAll<HTMLInputElement>('input[type="file"]'),
     );
     return (
-      inputs.find((el) => /resume|cv/i.test(`${el.name} ${el.id} ${el.accept}`)) ||
-      fileInput(['input[type="file"]'])
+      inputs.find((el) => /resume|\bcv\b/i.test(`${el.name} ${el.id}`)) ?? null
     );
   },
   findCoverLetterInput() {

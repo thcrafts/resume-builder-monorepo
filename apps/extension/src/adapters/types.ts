@@ -83,13 +83,12 @@ export function fileInput(
   selectors: string[],
   root: ParentNode = document,
 ): HTMLInputElement | null {
+  // Exact selectors only. Guessing "the first file input" put the cover
+  // letter into the resume field on forms without a cover-letter upload;
+  // unlabeled fields are classified from their labels (content/files.ts).
   for (const selector of selectors) {
     const el = qs<HTMLInputElement>(selector, root);
     if (el && el.type === 'file') return el;
   }
-  return (
-    qsa<HTMLInputElement>('input[type="file"]', root).find((el) => visible(el)) ??
-    qsa<HTMLInputElement>('input[type="file"]', root)[0] ??
-    null
-  );
+  return null;
 }

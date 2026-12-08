@@ -35,6 +35,8 @@ import { Dialog } from "../../components/ui/dialog";
 import { getJob, type JobDetail } from "../../services/jobService";
 import { useJobBoard } from "../../components/jobs/JobBoardContext";
 import { JobPrefillCard } from "./JobPrefillCard";
+import { fallbackAnchorDownload, getFilenameFromContentDisposition } from "../../utils/downloadPdfWithOverwrite";
+import { markForAutoSave, saveResumeFile } from "../../utils/saveResumeFile";
 
 const aiGenerateSchema = yup
   .object({
@@ -306,6 +308,8 @@ const CreateResume: React.FC = () => {
       const response = await generateResumeStream(payload);
 
       if (response.resumeId) {
+        // Saved into the resume folder by itself when it finishes (AppShell).
+        markForAutoSave(response.resumeId);
         // Fire-and-forget: return to the list so another job can be started.
         toast.success(
           jobId
@@ -355,29 +359,15 @@ const CreateResume: React.FC = () => {
         aiVersion,
         ...(jobId ? { jobId } : {}),
       });
-      const pdfBlob = response.data;
-
-      const contentDisposition = response.headers["content-disposition"];
-      let filename = "resume.pdf";
-      if (contentDisposition) {
-        const filenameMatch = contentDisposition.match(
-          /filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/,
-        );
-        if (filenameMatch?.[1]) {
-          filename = filenameMatch[1].replace(/['"]/g, "");
-        }
+      const resumeId = response.headers["x-resume-id"];
+      if (resumeId) {
+        // Into the resume folder (or a download); shows its own toast.
+        await saveResumeFile(resumeId, "resume");
+      } else {
+        const filename = getFilenameFromContentDisposition(response.headers["content-disposition"], "Resume.pdf");
+        fallbackAnchorDownload(response.data, filename);
+        toast.success(`Resume saved and downloaded as ${filename}`);
       }
-
-      const url = window.URL.createObjectURL(pdfBlob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = filename;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      window.URL.revokeObjectURL(url);
-
-      toast.success("Resume saved and PDF downloaded successfully!");
       if (jobId) refreshJobBoard();
       navigate("/resumes");
     } catch (error: unknown) {

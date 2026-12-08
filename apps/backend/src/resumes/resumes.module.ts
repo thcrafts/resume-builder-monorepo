@@ -12,6 +12,7 @@ import { ResumeGenerationService } from './resume-generation.service';
 import { CoverLetterPdfService } from './cover-letter-pdf.service';
 import { ChunkedResumeBuilder } from './chunked-resume.builder';
 import { ResumeAtsService } from './resume-ats.service';
+import { ResumeFolderService } from './resume-folder.service';
 
 @Module({
   imports: [
@@ -30,6 +31,7 @@ import { ResumeAtsService } from './resume-ats.service';
     ResumeGenerationService,
     ChunkedResumeBuilder,
     ResumeAtsService,
+    ResumeFolderService,
   ],
   controllers: [ResumesController],
 })

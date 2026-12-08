@@ -11,5 +11,7 @@ export function getCorsOptions() {
   return {
     origin: getFrontendOrigins(),
     credentials: true,
+    // Download names and the from-JSON resume id, when the API is cross-origin.
+    exposedHeaders: ['Content-Disposition', 'X-Resume-Id'],
   } as const;
 }

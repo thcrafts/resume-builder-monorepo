@@ -29,6 +29,7 @@ import {
 import { socket } from "../../pages/resumes/socket";
 import { formatProgressLabel, type GenerateProgress } from "../../pages/resumes/resumeListHelpers";
 import { retryResume } from "../../services/resumeService";
+import { markForAutoSave } from "../../utils/saveResumeFile";
 import { useJobBoard } from "./JobBoardContext";
 import { JobFiltersPanel } from "./JobFiltersPanel";
 import { JobRow } from "./JobRow";
@@ -332,6 +333,7 @@ export function JobSidebar({ onNavigate, onClose }: { onNavigate?: () => void; o
         if (job.generation?.status !== "failed") return;
         try {
           await retryResume(job.generation.resumeId);
+          markForAutoSave(job.generation.resumeId);
           refresh(); // the job moves to Generating
         } catch (e) {
           const err = e as { response?: { data?: { message?: string } } };

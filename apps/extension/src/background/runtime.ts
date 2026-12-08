@@ -1,3 +1,4 @@
+import { coverLetterUploadName } from '@resume-builder/shared';
 import type { ExtensionMessage } from '../shared/messages';
 import type { FillProgress } from '../shared/types';
 import {
@@ -84,7 +85,8 @@ export async function fillActiveTab(resumeId: string): Promise<{
     resume,
     resumeBase64,
     coverLetterBase64: cover?.base64,
-    coverLetterFileName: cover?.filename,
+    // "Eric Wang Cover Letter.pdf" when uploaded to the application.
+    coverLetterFileName: cover ? coverLetterUploadName(profile.name) : undefined,
     defaults,
   });
 

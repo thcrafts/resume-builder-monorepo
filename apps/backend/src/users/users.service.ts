@@ -11,6 +11,8 @@ import { User, UserDocument } from './schemas/user.schema';
 import { InjectModel } from '@nestjs/mongoose';
 import * as bcrypt from 'bcrypt';
 import { EncryptionService } from '../crypto/encryption.service';
+import { isAbsolute } from 'path';
+import { resolveDownloadFolder } from '../common/download-folder';
 import {
   MISSING_OPENROUTER_KEY_MESSAGE,
   isGenerationMode,
@@ -53,6 +55,7 @@ export class UsersService {
         rest.resumeSettings as Partial<ResumeSettings> | undefined,
       ),
       hasOpenrouterApiKey: !!encryptedOpenrouterApiKey,
+      downloadFolder: resolveDownloadFolder(rest.downloadFolder),
     };
   }
 
@@ -169,6 +172,15 @@ export class UsersService {
     }
     if (updateUserDto.defaultAiVersion !== undefined) {
       user.defaultAiVersion = updateUserDto.defaultAiVersion;
+    }
+    if (updateUserDto.downloadFolder !== undefined) {
+      const folder = updateUserDto.downloadFolder.trim();
+      if (folder && !isAbsolute(folder)) {
+        throw new BadRequestException(
+          'Download folder must be a full path, e.g. C:\\Users\\you\\Documents\\Resumes',
+        );
+      }
+      user.downloadFolder = folder;
     }
     if (updateUserDto.defaultGenerateFromJson !== undefined) {
       user.defaultGenerateFromJson = updateUserDto.defaultGenerateFromJson;

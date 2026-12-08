@@ -21,7 +21,6 @@ import {
   deleteResume,
   updateResume,
   bulkDeleteResumes,
-  downloadResume,
   downloadCoverLetter,
   retryResume,
   regenerateResume,
@@ -35,7 +34,8 @@ import { resolveModelSelectionInCatalog } from "../../constants/aiModels";
 import { saveDuplicateResumeDraft } from "../../constants/duplicateResumeDraft";
 import { loadDownloadedResumePdfIds, markResumePdfDownloaded } from "../../constants/downloadedResumePdfs";
 import { getAxiosErrorStatus } from "../../utils/authSession";
-import { downloadPdfWithOverwrite } from "../../utils/downloadPdfWithOverwrite";
+import { fallbackAnchorDownload, getFilenameFromContentDisposition } from "../../utils/downloadPdfWithOverwrite";
+import { markForAutoSave, saveResumeFile } from "../../utils/saveResumeFile";
 import { useGenerationEvents } from "./useGenerationEvents";
 import {
   ROW_GRID,
@@ -266,58 +266,33 @@ const Resumes: React.FC = () => {
   // ---- handlers ----------------------------------------------------------------
   const handleDownload = async (resume: ResumeResponse) => {
     try {
-      const response = await downloadResume(resume._id);
-      const result = await downloadPdfWithOverwrite(response.data, {
-        contentDisposition: response.headers["content-disposition"],
-        fallbackFilename: "resume.pdf",
-      });
-      markResumePdfDownloaded(resume._id);
-      toggleIn(setDownloaded, resume._id, true);
-      toast.success(
-        result.mode === "overwrite"
-          ? `Resume downloaded (replaced ${result.filename})`
-          : result.mode === "created"
-            ? `Saved as ${result.filename}. Next download with this name replaces it.`
-            : "Resume downloaded",
-      );
+      // Saves into the resume folder (or downloads); it shows its own toast.
+      const result = await saveResumeFile(resume._id, "resume");
+      if (result.mode !== "failed") {
+        markResumePdfDownloaded(resume._id);
+        toggleIn(setDownloaded, resume._id, true);
+      }
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") return void toast.info("Download cancelled");
       toast.error("Failed to download resume");
     }
   };
 
-  const saveBlob = (blob: Blob, headers: Record<string, string>, fallback: string) => {
-    const match = headers["content-disposition"]?.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/);
-    const url = window.URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = match?.[1]?.replace(/['"]/g, "") || fallback;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    window.URL.revokeObjectURL(url);
-  };
+  const saveBlob = (blob: Blob, headers: Record<string, string>, fallback: string) =>
+    fallbackAnchorDownload(blob, getFilenameFromContentDisposition(headers["content-disposition"], fallback));
 
   const handleCoverLetter = async (resume: ResumeResponse, format: CoverLetterFormat) => {
     setMenu(null);
     toggleIn(setCoverBusy, resume._id, true);
     const had = !!(resume.hasCoverLetter || resume.coverLetter?.trim());
     try {
-      const response = await downloadCoverLetter(resume._id, format);
       if (format === "pdf") {
-        const result = await downloadPdfWithOverwrite(response.data, {
-          contentDisposition: response.headers["content-disposition"],
-          fallbackFilename: "Cover_Letter.pdf",
-        });
-        toast.success(
-          result.mode === "overwrite"
-            ? `Cover letter downloaded (replaced ${result.filename})`
-            : had
-              ? "Cover letter downloaded"
-              : "Cover letter written and downloaded",
-        );
+        // Saves into the resume folder (or downloads); it shows its own toast.
+        const result = await saveResumeFile(resume._id, "cover-letter");
+        if (result.mode === "failed") return;
       } else {
-        saveBlob(response.data, response.headers, "Cover_Letter.txt");
+        const response = await downloadCoverLetter(resume._id, format);
+        saveBlob(response.data, response.headers, "Cover Letter.txt");
         toast.success(had ? "Cover letter downloaded as TXT" : "Cover letter written and downloaded as TXT");
       }
       setResumes((prev) => prev.map((r) => (r._id === resume._id ? { ...r, hasCoverLetter: true } : r)));
@@ -344,6 +319,7 @@ const Resumes: React.FC = () => {
     setRetryingId(resume._id);
     try {
       await (mode === "regenerate" ? regenerateResume(resume._id) : retryResume(resume._id));
+      markForAutoSave(resume._id);
       clearProgress(resume._id);
       setResumes((prev) =>
         prev.map((r) =>

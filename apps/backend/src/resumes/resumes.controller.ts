@@ -16,6 +16,7 @@ import {
   BadRequestException,
   HttpException,
   Logger,
+  ForbiddenException,
 } from '@nestjs/common';
 import { type Response } from 'express';
 
@@ -50,7 +51,14 @@ import {
 } from './dto/update-resume.dto';
 import { sendAttachment } from '../common/download-headers';
 import { formatAiProviderError } from '../ai/format-ai-error';
-import { sanitizeFilename } from '@resume-builder/shared';
+import {
+  coverLetterFileName,
+  coverLetterUploadName,
+  resumeFileName,
+  uploadFileName,
+} from '@resume-builder/shared';
+import { isLocalRequest } from '../common/local-request';
+import { ResumeFolderService } from './resume-folder.service';
 import { JobApplicationsService } from '../jobs/job-applications.service';
 
 @Controller('resumes')
@@ -61,7 +69,41 @@ export class ResumesController {
     private resumesService: ResumesService,
     private resumeGenerationService: ResumeGenerationService,
     private jobApplications: JobApplicationsService,
+    private resumeFolder: ResumeFolderService,
   ) {}
+
+  /** Only the browser on the computer running the backend may use its folders. */
+  private assertLocal(req: AuthedRequest): void {
+    if (!isLocalRequest(req)) {
+      throw new ForbiddenException(
+        'The resume folder is only available on the computer running the app.',
+      );
+    }
+  }
+
+  /** Where this app saves resumes, and whether this browser may use it. */
+  @UseGuards(JwtAuthGuard)
+  @Get('folder')
+  async folderStatus(@Request() req: AuthedRequest) {
+    const local = isLocalRequest(req);
+    if (!local) return { local, folder: null, exists: false };
+    return { local, ...(await this.resumeFolder.status(req.user._id)) };
+  }
+
+  /** Check a folder path (default: the saved one); `create` makes it. */
+  @UseGuards(JwtAuthGuard)
+  @Post('folder/check')
+  async checkFolder(
+    @Request() req: AuthedRequest,
+    @Body() body: { path?: string; create?: boolean },
+  ) {
+    this.assertLocal(req);
+    return this.resumeFolder.check(
+      req.user._id,
+      typeof body?.path === 'string' ? body.path : undefined,
+      body?.create === true,
+    );
+  }
 
   @UseGuards(JwtAuthGuard)
   @Get()
@@ -247,7 +289,13 @@ export class ResumesController {
       fromJsonDto.jobId,
       resumeId,
     );
-    const filename = `${sanitizeFilename(userName)}.pdf`;
+    const filename = resumeFileName(
+      userName,
+      fromJsonDto.roleType,
+      fromJsonDto.companyName,
+    );
+    // Lets the web app save this resume into the resume folder.
+    res.setHeader('X-Resume-Id', resumeId);
     sendAttachment(res, 'application/pdf', filename, pdfBuffer);
   }
 
@@ -336,17 +384,41 @@ export class ResumesController {
   async downloadResume(
     @Request() req: AuthedRequest,
     @Param('id') id: string,
+    @Query('name') name: string | undefined,
     @Res() res: Response,
   ) {
+    const { roleType, companyName } = await this.resumesService.fileLabels(
+      id,
+      req.user._id,
+    );
     const pdfBuffer = await this.resumesService.downloadResumePDF(
       id,
       req.user._id,
     );
-    const userName = req.user.name;
-
-    // Set headers for PDF download - use user name for consistent filename
-    const filename = `${sanitizeFilename(userName)}.pdf`;
+    // Saved copies carry role + company; `?name=upload` (the extension, which
+    // attaches the file to job applications) gets just the person's name.
+    const filename =
+      name === 'upload'
+        ? uploadFileName(req.user.name)
+        : resumeFileName(req.user.name, roleType, companyName);
     sendAttachment(res, 'application/pdf', filename, pdfBuffer);
+  }
+
+  /** Render the resume (or `?kind=cover-letter`) into the user's resume folder. */
+  @UseGuards(JwtAuthGuard)
+  @Post(':id/save-to-folder')
+  async saveToFolder(
+    @Request() req: AuthedRequest,
+    @Param('id') id: string,
+    @Query('kind') kind: string | undefined,
+  ) {
+    this.assertLocal(req);
+    return this.resumeFolder.save(
+      req.user._id,
+      req.user.name,
+      id,
+      kind === 'cover-letter' ? 'cover-letter' : 'resume',
+    );
   }
 
   @UseGuards(JwtAuthGuard)
@@ -381,9 +453,18 @@ export class ResumesController {
     @Request() req: AuthedRequest,
     @Param('id') id: string,
     @Query('format') format: string | undefined,
+    @Query('name') name: string | undefined,
     @Res() res: Response,
   ) {
     const normalizedFormat = (format || 'pdf').toLowerCase();
+    const { roleType, companyName } = await this.resumesService.fileLabels(
+      id,
+      req.user._id,
+    );
+    const fileName = (userName: string, extension: string) =>
+      name === 'upload'
+        ? coverLetterUploadName(userName, extension)
+        : coverLetterFileName(userName, roleType, companyName, extension);
 
     if (normalizedFormat === 'txt') {
       const { coverLetterText, userName } =
@@ -391,7 +472,7 @@ export class ResumesController {
       sendAttachment(
         res,
         'text/plain; charset=utf-8',
-        `${sanitizeFilename(userName)}_Cover_Letter.txt`,
+        fileName(userName, 'txt'),
         coverLetterText,
       );
       return;
@@ -415,7 +496,7 @@ export class ResumesController {
     sendAttachment(
       res,
       'application/pdf',
-      `${sanitizeFilename(userName)}_Cover_Letter.pdf`,
+      fileName(userName, 'pdf'),
       pdfBuffer,
     );
   }

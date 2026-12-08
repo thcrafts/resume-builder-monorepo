@@ -43,6 +43,8 @@ export interface UserResponse {
   generationMode?: GenerationMode;
   resumeSettings?: ResumeSettings;
   hasOpenrouterApiKey?: boolean;
+  /** Folder on the computer running the app where resume PDFs are saved. */
+  downloadFolder?: string;
 }
 
 /** normal = tuned per-step models; optimized = cheapest vetted model. */
@@ -102,6 +104,7 @@ export interface UpdateProfileDto {
   defaultFromJsonAiVersion?: string;
   generationMode?: GenerationMode;
   resumeSettings?: Partial<ResumeSettings>;
+  downloadFolder?: string;
   openrouterApiKey?: string;
   clearOpenrouterApiKey?: boolean;
   currentPassword?: string;

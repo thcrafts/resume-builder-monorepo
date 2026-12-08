@@ -136,6 +136,13 @@ export class User {
   @Prop({ type: String, required: false, select: false })
   encryptedOpenrouterApiKey?: string;
 
+  /**
+   * Absolute folder on the computer running the backend where this app saves
+   * resume PDFs. Empty = the default (Documents\Resumes in the home folder).
+   */
+  @Prop({ type: String, default: '' })
+  downloadFolder: string;
+
   @Prop({
     type: ResumeSettingsEmbedded,
     default: () => ({ ...DEFAULT_RESUME_SETTINGS }),

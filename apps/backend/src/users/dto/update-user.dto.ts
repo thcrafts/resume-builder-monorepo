@@ -31,4 +31,6 @@ export class UpdateUserDto {
   currentPassword?: string;
   newPassword?: string;
   resumeSettings?: Partial<ResumeSettings>;
+  /** Absolute path; empty string resets to the default folder. */
+  downloadFolder?: string;
 }

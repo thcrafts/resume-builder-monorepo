@@ -104,6 +104,9 @@ function buildProxyOptions(targetRef: { value: string }): ProxyOptions {
       return targetRef.value
     },
     changeOrigin: true,
+    // Append the browser's address to X-Forwarded-For: the backend needs it to
+    // tell this PC's browser (may save into the local resume folder) from others.
+    xfwd: true,
     secure: false,
     timeout: 120_000,
     proxyTimeout: 120_000,

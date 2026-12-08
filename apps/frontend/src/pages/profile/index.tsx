@@ -64,6 +64,7 @@ import { Input } from "../../components/ui/input";
 import { Textarea } from "../../components/ui/textarea";
 import { Label } from "../../components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/card";
+import { ResumeFolderField } from "./ResumeFolderField";
 import { Alert, Checkbox, Select, Spinner } from "../../components/ui/misc";
 import { ContactsEditor } from "./ContactsEditor";
 import { CompaniesEditor } from "./CompaniesEditor";
@@ -521,6 +522,10 @@ const Profile: React.FC = () => {
               <CardTitle>Resume settings</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
+              <ResumeFolderField
+                value={user?.downloadFolder}
+                onSave={(downloadFolder) => persistProfile({ downloadFolder })}
+              />
               <div className="space-y-2">
                 <Label>Template</Label>
                 <Select

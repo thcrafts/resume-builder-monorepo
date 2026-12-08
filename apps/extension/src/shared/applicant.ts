@@ -3,7 +3,7 @@ import {
   computeYearsOfExperienceFromEducation,
   getMostRecentCompany,
   getPrimaryContact,
-  sanitizeFilename,
+  uploadFileName,
   sortCompaniesByOrder,
   type CompanyEntry,
 } from '@resume-builder/shared';
@@ -192,7 +192,8 @@ export function buildApplicant(input: {
         location: entry.location || '',
       })),
     );
-  const resumeFileName = `${sanitizeFilename(profile.name || 'resume')}.pdf`;
+  // Employers get just the person's name: "Eric Wang.pdf".
+  const resumeFileName = uploadFileName(profile.name);
 
   return {
     firstName,

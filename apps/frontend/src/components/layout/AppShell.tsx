@@ -8,6 +8,7 @@ import { JobBoardProvider } from "../jobs/JobBoardContext";
 import { JobSidebar } from "../jobs/JobSidebar";
 import { UserMenu } from "./UserMenu";
 import { socket } from "../../pages/resumes/socket";
+import { saveResumeFile, takeAutoSave } from "../../utils/saveResumeFile";
 
 const COLLAPSED_KEY = "appShell.sidebarCollapsed";
 
@@ -47,6 +48,19 @@ const AppShell: React.FC = () => {
     socket.connect();
     return () => {
       socket.disconnect();
+    };
+  }, []);
+  // Resumes this browser started are saved by themselves when they finish,
+  // whichever page is open (one app tab saves; see takeAutoSave).
+  React.useEffect(() => {
+    const onDone = ({ id }: { id: string }) => {
+      void takeAutoSave(String(id)).then((mine) => {
+        if (mine) void saveResumeFile(String(id), "resume", { auto: true }).catch(() => undefined);
+      });
+    };
+    socket.on("generate:done", onDone);
+    return () => {
+      socket.off("generate:done", onDone);
     };
   }, []);
   React.useEffect(() => setDrawerOpen(false), [location.pathname]);

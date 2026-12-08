@@ -31,6 +31,11 @@ type FileSystemFileHandleWithPermission = FileSystemFileHandle & {
   }) => Promise<PermissionState>;
 };
 
+/**
+ * File name from a Content-Disposition header. Prefers the UTF-8
+ * `filename*=UTF-8''…` form (names with spaces, accents, non-Latin letters),
+ * then the plain `filename="…"`.
+ */
 export function getFilenameFromContentDisposition(
   contentDisposition: string | undefined,
   fallback: string,
@@ -39,14 +44,18 @@ export function getFilenameFromContentDisposition(
     return fallback;
   }
 
-  const filenameMatch = contentDisposition.match(
-    /filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/,
-  );
-  if (filenameMatch?.[1]) {
-    return filenameMatch[1].replace(/['"]/g, "");
+  const extended = contentDisposition.match(/filename\*\s*=\s*([^']*)'[^']*'([^;]+)/i);
+  if (extended?.[2]) {
+    try {
+      return decodeURIComponent(extended[2].trim());
+    } catch {
+      // fall through to the plain form
+    }
   }
 
-  return fallback;
+  const filenameMatch = contentDisposition.match(/filename\s*=\s*("([^"]*)"|[^;\n]*)/i);
+  const plain = (filenameMatch?.[2] ?? filenameMatch?.[1] ?? "").trim();
+  return plain || fallback;
 }
 
 function supportsSaveFilePicker(): boolean {
@@ -64,6 +73,27 @@ function openDb(): Promise<IDBDatabase> {
         db.createObjectStore(STORE_NAME);
       }
     };
+  });
+}
+
+/** Read a value (file or folder handle) stored for this browser. */
+export async function idbGet<T>(key: string): Promise<T | null> {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const request = db.transaction(STORE_NAME, "readonly").objectStore(STORE_NAME).get(key);
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => resolve((request.result as T | undefined) ?? null);
+  });
+}
+
+/** Store a value (file or folder handle) for this browser; null deletes it. */
+export async function idbPut(key: string, value: unknown): Promise<void> {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const store = db.transaction(STORE_NAME, "readwrite").objectStore(STORE_NAME);
+    const request = value === null ? store.delete(key) : store.put(value, key);
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => resolve();
   });
 }
 
@@ -151,7 +181,7 @@ async function pickAndSavePdf(
   return handle;
 }
 
-function fallbackAnchorDownload(pdfBlob: Blob, filename: string): void {
+export function fallbackAnchorDownload(pdfBlob: Blob, filename: string): void {
   const url = window.URL.createObjectURL(pdfBlob);
   const link = document.createElement("a");
   link.href = url;

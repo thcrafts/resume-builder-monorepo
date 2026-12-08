@@ -659,6 +659,19 @@ export class ResumesService implements OnApplicationBootstrap {
     return this.resumeModel.findOne({ _id: id, userId }).exec();
   }
 
+  /** Role and company used in file names; 404 when the resume isn't the user's. */
+  async fileLabels(
+    id: string,
+    userId: string,
+  ): Promise<{ roleType: string; companyName: string }> {
+    const resume = await this.resumeModel
+      .findOne({ _id: id, userId }, { roleType: 1, companyName: 1 })
+      .lean()
+      .exec();
+    if (!resume) throw new NotFoundException(`Resume with id ${id} not found`);
+    return { roleType: resume.roleType, companyName: resume.companyName };
+  }
+
   async updateResumeMetadata(
     id: string,
     userId: string,

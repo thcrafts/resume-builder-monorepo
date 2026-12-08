@@ -15,6 +15,26 @@ function applyNoCacheHeaders(res: Response): void {
   );
 }
 
+/**
+ * `Content-Disposition` for a download. Names may hold spaces, accents and
+ * non-Latin letters: an ASCII-only `filename=` for old clients plus the
+ * UTF-8 `filename*=` that browsers prefer (RFC 6266 / 5987).
+ */
+export function contentDisposition(filename: string): string {
+  const ascii =
+    filename
+      .normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^\x20-\x7e]/g, '')
+      .replace(/["\\]/g, '')
+      .trim() || 'download';
+  const encoded = encodeURIComponent(filename).replace(
+    /['()*]/g,
+    (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+  return `attachment; filename="${ascii}"; filename*=UTF-8''${encoded}`;
+}
+
 export function sendAttachment(
   res: Response,
   contentType: string,
@@ -23,7 +43,7 @@ export function sendAttachment(
 ): void {
   applyNoCacheHeaders(res);
   res.setHeader('Content-Type', contentType);
-  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+  res.setHeader('Content-Disposition', contentDisposition(filename));
 
   if (Buffer.isBuffer(body)) {
     res.setHeader('Content-Length', body.length);

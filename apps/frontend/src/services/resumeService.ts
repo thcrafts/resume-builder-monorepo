@@ -273,6 +273,35 @@ export const downloadCoverLetter = async (
   );
 };
 
+/** Where this app saves resumes; `local` = this browser runs on the app's computer. */
+export interface ResumeFolderStatus {
+  local: boolean;
+  folder: string | null;
+  exists: boolean;
+}
+
+export const getResumeFolder = async () => {
+  const res = await api.get<ResumeFolderStatus>("/api/resumes/folder");
+  return res.data;
+};
+
+export const checkResumeFolder = async (path?: string, create = false) => {
+  const res = await api.post<{ folder: string; exists: boolean; created: boolean }>(
+    "/api/resumes/folder/check",
+    { path, create },
+  );
+  return res.data;
+};
+
+export type FolderFileKind = "resume" | "cover-letter";
+
+export const saveResumeToFolder = async (id: string, kind: FolderFileKind = "resume") => {
+  const res = await api.post<{ path: string; fileName: string; folder: string }>(
+    `/api/resumes/${id}/save-to-folder?kind=${kind}`,
+  );
+  return res.data;
+};
+
 export const retryResume = async (id: string) => {
   const res = await api.post<{ message: string }>(`/api/resumes/${id}/retry`);
   return res.data;

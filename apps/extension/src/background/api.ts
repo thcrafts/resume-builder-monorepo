@@ -150,14 +150,14 @@ export async function downloadResumePdf(id: string): Promise<string> {
 
 export async function tryDownloadCoverLetterPdf(
   id: string,
-): Promise<{ base64: string; filename: string } | null> {
+): Promise<{ base64: string } | null> {
   const res = await fetch(
     await apiUrl(`/api/resumes/${id}/download-cover-letter?format=pdf`),
     { headers: await authHeaders() },
   );
   if (!res.ok) return null;
   const base64 = await blobToBase64(await res.blob());
-  return { base64, filename: 'cover-letter.pdf' };
+  return { base64 };
 }
 
 export async function answerQuestions(

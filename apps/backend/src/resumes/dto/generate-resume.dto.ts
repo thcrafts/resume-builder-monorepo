@@ -11,6 +11,11 @@ export const generateResumeSchema = z.object({
     .string()
     .regex(/^[a-f0-9]{32}$/)
     .optional(),
+  /**
+   * Sent by the browser extension: use this job's existing resume instead of
+   * creating another (a second one for the same job is web-app only).
+   */
+  reuseExisting: z.boolean().optional(),
 });
 
 export type GenerateResumeDto = z.infer<typeof generateResumeSchema>;

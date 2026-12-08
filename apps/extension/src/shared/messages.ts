@@ -21,16 +21,17 @@ export type ExtensionMessage =
   | { type: 'SAVE_SETTINGS'; apiBaseUrl: string; defaults: ApplyDefaults; lanBases?: string[] }
   | { type: 'LIST_RESUMES'; lanBases?: string[] }
   | { type: 'GET_PAGE_CONTEXT' }
-  | { type: 'GET_CAPTURE' }
-  /** Page context + job-board match for the active tab (popup). */
-  | { type: 'GET_TAB_STATE' }
+  /** This tab's apply progress (each tab runs its own job). */
+  | { type: 'GET_CAPTURE'; tabId?: number }
+  /** Page context + job-board match for the popup's tab. */
+  | { type: 'GET_TAB_STATE'; tabId?: number }
   /** The signed-in user's profile (what forms get filled with). */
   | { type: 'GET_PROFILE' }
   /** Run one step from the popup; progress arrives as CAPTURE_PROGRESS. */
-  | { type: 'RUN_STEP'; step: StepName; resumeId?: string }
+  | { type: 'RUN_STEP'; step: StepName; resumeId?: string; tabId?: number }
   | { type: 'MARK_APPLIED'; jobId: string }
   | { type: 'RESET_CAPTURE' }
-  | { type: 'FILL_ACTIVE_TAB'; resumeId: string }
+  | { type: 'FILL_ACTIVE_TAB'; resumeId: string; tabId?: number }
   | { type: 'TAB_GET_PAGE_CONTEXT' }
   | { type: 'TAB_CAPTURE_JOB' }
   | { type: 'TAB_CAPTURE_QUESTIONS' }
@@ -39,7 +40,7 @@ export type ExtensionMessage =
   | { type: 'FILL_APPLICATION'; applicant: ApplicantPayload }
   | { type: 'ANSWER_QUESTIONS'; resumeId: string; questions: string[] }
   | { type: 'FILL_PROGRESS'; progress: FillProgress }
-  | { type: 'CAPTURE_PROGRESS'; message: string; capture?: ApplyCapture };
+  | { type: 'CAPTURE_PROGRESS'; tabId?: number; message: string; capture?: ApplyCapture };
 
 export type SessionResponse = {
   apiBaseUrl: string;

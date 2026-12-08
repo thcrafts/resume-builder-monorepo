@@ -170,6 +170,37 @@ export class ResumesController {
     res.setHeader('X-Accel-Buffering', 'no'); // Disable nginx buffering
 
     try {
+      // The extension never makes a second resume for a job: it gets the
+      // existing one (or the failed one is retried). The web app can.
+      if (generateResumeDto.reuseExisting) {
+        const existing = await this.resumesService.findReusableResume(
+          req.user._id,
+          generateResumeDto.jobId,
+          generateResumeDto.companyName,
+          generateResumeDto.roleType,
+        );
+        if (existing?.status === 'failed') {
+          await this.resumesService.retryResume(
+            existing.resumeId,
+            req.user._id,
+            req.user.name,
+            req.user.template,
+          );
+          res.write(
+            `data: ${JSON.stringify({ type: 'started', resumeId: existing.resumeId, retried: true })}\n\n`,
+          );
+          res.end();
+          return;
+        }
+        if (existing) {
+          res.write(
+            `data: ${JSON.stringify({ type: 'existing', resumeId: existing.resumeId, status: existing.status })}\n\n`,
+          );
+          res.end();
+          return;
+        }
+      }
+
       await this.resumesService.validateApiKeyForGeneration(req.user._id);
 
       // Create resume record with in_progress status first
@@ -357,20 +388,11 @@ export class ResumesController {
       answer: String(qa.answer),
     }));
 
-    // Get existing answers and append new ones
-    const existingAnswers = resume.answers || [];
-    const cleanedExistingAnswers = existingAnswers.map((qa) => ({
-      question: String(qa.question),
-      answer: String(qa.answer),
-    }));
-
-    const allAnswers = [...cleanedExistingAnswers, ...cleanedQaPairs];
-
-    // Update the resume with new answers
-    await this.resumesService.updateAnswers(
+    // Appended atomically: two tabs answering for the same resume both keep theirs.
+    await this.resumesService.appendAnswers(
       answerQuestionsDto.resumeId,
       req.user._id,
-      allAnswers,
+      cleanedQaPairs,
     );
 
     return {

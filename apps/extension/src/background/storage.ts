@@ -77,17 +77,50 @@ export async function clearSession(): Promise<void> {
   await chrome.storage.local.remove([KEYS.token, KEYS.user]);
 }
 
-export async function getCapture(): Promise<ApplyCapture | null> {
-  const stored = await chrome.storage.local.get(KEYS.capture);
-  return (stored[KEYS.capture] as ApplyCapture) || null;
+/*
+ * Progress of the apply steps, one record per browser tab, so several jobs can
+ * run at once in different tabs. One storage key per tab: tabs saving at the
+ * same moment never overwrite each other.
+ */
+const CAPTURE_PREFIX = `${KEYS.capture}:`;
+const CAPTURE_MAX_AGE_MS = 24 * 3600 * 1000;
+
+const captureKey = (tabId: number) => `${CAPTURE_PREFIX}${tabId}`;
+
+export async function getCapture(tabId: number): Promise<ApplyCapture | null> {
+  const key = captureKey(tabId);
+  const stored = await chrome.storage.local.get(key);
+  return (stored[key] as ApplyCapture) || null;
 }
 
-export async function saveCapture(capture: ApplyCapture): Promise<void> {
+export async function saveCapture(tabId: number, capture: ApplyCapture): Promise<void> {
   await chrome.storage.local.set({
-    [KEYS.capture]: { ...capture, updatedAt: Date.now() },
+    [captureKey(tabId)]: { ...capture, updatedAt: Date.now() },
   });
 }
 
-export async function clearCapture(): Promise<void> {
-  await chrome.storage.local.remove(KEYS.capture);
+/** Forget one tab's progress, or every tab's when no tab is given. */
+export async function clearCapture(tabId?: number): Promise<void> {
+  if (tabId !== undefined) {
+    await chrome.storage.local.remove(captureKey(tabId));
+    return;
+  }
+  const all = await chrome.storage.local.get(null);
+  const keys = Object.keys(all).filter((k) => k === KEYS.capture || k.startsWith(CAPTURE_PREFIX));
+  if (keys.length) await chrome.storage.local.remove(keys);
+}
+
+/** Drop records of closed tabs, stale ones, and the old single shared record. */
+export async function pruneCaptures(openTabIds: number[]): Promise<void> {
+  const open = new Set(openTabIds.map(String));
+  const all = await chrome.storage.local.get(null);
+  const stale = Object.entries(all)
+    .filter(([key, value]) => {
+      if (key === KEYS.capture) return true;
+      if (!key.startsWith(CAPTURE_PREFIX)) return false;
+      const updatedAt = (value as ApplyCapture | undefined)?.updatedAt ?? 0;
+      return !open.has(key.slice(CAPTURE_PREFIX.length)) || Date.now() - updatedAt > CAPTURE_MAX_AGE_MS;
+    })
+    .map(([key]) => key);
+  if (stale.length) await chrome.storage.local.remove(stale);
 }

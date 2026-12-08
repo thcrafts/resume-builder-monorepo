@@ -64,12 +64,16 @@ export async function sendToFrames<T>(
   return results;
 }
 
-export async function fillActiveTab(resumeId: string): Promise<{
+/** Fill the application form in `tabId` (default: the focused tab). */
+export async function fillActiveTab(resumeId: string, tabId?: number): Promise<{
   ok: true;
   ats?: string;
   progress?: FillProgress;
 }> {
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const tab =
+    tabId !== undefined
+      ? await chrome.tabs.get(tabId)
+      : (await chrome.tabs.query({ active: true, currentWindow: true }))[0];
   if (!tab?.id) throw new Error('No active tab');
   await injectContentScript(tab.id);
 

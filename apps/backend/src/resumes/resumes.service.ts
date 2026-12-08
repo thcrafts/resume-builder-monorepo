@@ -16,6 +16,7 @@ import { Types, Model } from 'mongoose';
 import { Resume } from './schemas/resume.schema';
 import type { StoredAtsScore } from './chunked-resume.builder';
 import { ResumeSearchService } from '../jobs/resume-search.service';
+import { normalizeCompany, normalizeTitle } from '../jobs/match';
 import { withAiUsage } from '../openrouter/usage-context';
 
 /** Resume list row: heavy fields are loaded on demand. */
@@ -442,32 +443,27 @@ export class ResumesService implements OnApplicationBootstrap {
   }
 
   /**
-   * Update answers for a resume
+   * Add answered questions to a resume. One atomic `$push`, so concurrent
+   * requests (two extension tabs, one resume) never drop each other's answers.
    */
-  async updateAnswers(
+  async appendAnswers(
     resumeId: string,
     userId: string,
     answers: Array<{ question: string; answer: string }>,
   ): Promise<void> {
-    const resume = await this.resumeModel
-      .findOne({ _id: resumeId, userId })
-      .exec();
-    if (!resume) {
-      throw new NotFoundException('Resume not found');
-    }
-
-    // Clean answers array to remove _id fields and ensure proper structure
-    const cleanedAnswers = answers.map((qa) => ({
+    const cleaned = answers.map((qa) => ({
       question: String(qa.question),
       answer: String(qa.answer),
     }));
-
-    await this.resumeModel
+    const result = await this.resumeModel
       .updateOne(
         { _id: resumeId, userId },
-        { $set: { answers: cleanedAnswers } },
+        { $push: { answers: { $each: cleaned } } },
       )
       .exec();
+    if (!result.matchedCount) {
+      throw new NotFoundException('Resume not found');
+    }
   }
 
   extractEmail(str: string) {
@@ -657,6 +653,81 @@ export class ResumesService implements OnApplicationBootstrap {
 
   async findOne(id: string, userId: string): Promise<Resume | null> {
     return this.resumeModel.findOne({ _id: id, userId }).exec();
+  }
+
+  /**
+   * This user's resume for the same job: the same board job, else the same
+   * company + title (normalized like the job board's "applied before").
+   * Prefers a finished one, then one still generating, then a failed one.
+   */
+  async findReusableResume(
+    userId: string,
+    jobId: string | undefined,
+    company: string,
+    title: string,
+  ): Promise<{
+    resumeId: string;
+    status: 'completed' | 'in_progress' | 'failed';
+  } | null> {
+    const statuses = ['completed', 'in_progress', 'failed'];
+    const projection = { status: 1, companyName: 1, roleType: 1, updatedAt: 1 };
+    type Row = {
+      _id: unknown;
+      status?: string;
+      companyName?: string;
+      roleType?: string;
+      updatedAt?: Date;
+    };
+    let rows: Row[] = [];
+    if (jobId) {
+      rows = await this.resumeModel
+        .find({ userId, jobId, status: { $in: statuses } }, projection)
+        .lean()
+        .exec();
+    }
+    if (!rows.length) {
+      const c = normalizeCompany(company);
+      const t = normalizeTitle(title);
+      if (!c || !t) return null;
+      const ids = await this.resumeSearch
+        .sameCompanyAndTitle(userId, company, title)
+        .catch(() => null);
+      const candidates: Row[] = ids
+        ? ids.length
+          ? await this.resumeModel
+              .find(
+                { _id: { $in: ids }, userId, status: { $in: statuses } },
+                projection,
+              )
+              .lean()
+              .exec()
+          : []
+        : await this.resumeModel
+            .find({ userId, status: { $in: statuses } }, projection)
+            .sort({ updatedAt: -1 })
+            .limit(2000)
+            .lean()
+            .exec();
+      rows = candidates.filter(
+        (r) =>
+          normalizeCompany(r.companyName ?? '') === c &&
+          normalizeTitle(r.roleType ?? '') === t,
+      );
+    }
+    const rank = (s?: string) =>
+      s === 'completed' ? 0 : s === 'in_progress' ? 1 : 2;
+    const best = [...rows].sort(
+      (a, b) =>
+        rank(a.status) - rank(b.status) ||
+        new Date(b.updatedAt ?? 0).getTime() -
+          new Date(a.updatedAt ?? 0).getTime(),
+    )[0];
+    return best
+      ? {
+          resumeId: String(best._id),
+          status: best.status as 'completed' | 'in_progress' | 'failed',
+        }
+      : null;
   }
 
   /** Role and company used in file names; 404 when the resume isn't the user's. */

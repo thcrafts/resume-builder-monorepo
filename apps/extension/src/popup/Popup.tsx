@@ -65,24 +65,42 @@ function send<T>(message: unknown, timeoutMs = 25000): Promise<T> {
   });
 }
 
+/** The web app next to this API (port 3001 → 5173), for things only it does. */
+function webAppUrl(apiBaseUrl: string, path: string): string {
+  try {
+    const url = new URL(apiBaseUrl);
+    if (url.port === '3001') url.port = '5173';
+    url.pathname = path;
+    url.search = '';
+    return url.toString();
+  } catch {
+    return `http://localhost:5173${path}`;
+  }
+}
+
 const shortDate = (iso?: string | null) =>
   iso ? new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '';
 
-/** Same job: board id, same posting path, or same company + role. */
+/** The tab this popup was opened on: every request and progress update is for it. */
+const popupTabId: Promise<number | undefined> = chrome.tabs
+  .query({ active: true, currentWindow: true })
+  .then(([t]) => t?.id)
+  .catch(() => undefined);
+
+/**
+ * This tab's saved progress still describes the page it shows: the same board
+ * job, or the same site (the posting and its application form). Each tab has
+ * its own progress, so another tab's job never shows up here.
+ */
 function captureIsFor(capture: ApplyCapture | null, page: PageContext | null, match: JobMatch | null): boolean {
   if (!capture) return false;
   if (match?.job && capture.jobId) return capture.jobId === match.job.id;
-  if (!page?.url) return false;
+  if (!page?.url || !capture.sourceUrl) return false;
   try {
-    const a = new URL(capture.sourceUrl);
-    const b = new URL(page.url);
-    const strip = (p: string) => p.replace(/\/(apply|application)\/?$/i, '').replace(/\/$/, '');
-    if (a.host === b.host && strip(a.pathname) === strip(b.pathname)) return true;
+    return new URL(capture.sourceUrl).host === new URL(page.url).host;
   } catch {
-    /* compare by name below */
+    return false;
   }
-  const company = match?.job?.company || page.companyGuess;
-  return !!capture.companyName && tokenOverlap(capture.companyName, company) >= 0.72;
 }
 
 /** `applied`: sent with an application; `latest`: newest built for the role. */
@@ -217,7 +235,8 @@ export function Popup() {
   const [saved, setSaved] = useState('');
 
   const refreshCapture = useCallback(async () => {
-    const res = await send<{ capture?: ApplyCapture | null }>({ type: 'GET_CAPTURE' }, 4000).catch(() => null);
+    const tabId = await popupTabId;
+    const res = await send<{ capture?: ApplyCapture | null }>({ type: 'GET_CAPTURE', tabId }, 4000).catch(() => null);
     setCapture(res?.capture ?? null);
     return res?.capture ?? null;
   }, []);
@@ -227,8 +246,9 @@ export function Popup() {
     setError('');
     try {
       const lanBases = await discoverLanApiBases();
+      const tabId = await popupTabId;
       const [state, listed] = await Promise.all([
-        send<TabState>({ type: 'GET_TAB_STATE' }, 15000).catch(() => ({ page: null, match: null, running: null })),
+        send<TabState>({ type: 'GET_TAB_STATE', tabId }, 15000).catch(() => ({ page: null, match: null, running: null })),
         send<{ resumes?: ResumeListItem[] }>({ type: 'LIST_RESUMES', lanBases }),
       ]);
       setTab(state);
@@ -262,12 +282,16 @@ export function Popup() {
       }
     })();
     void chrome.commands.getAll().then(setShortcuts).catch(() => undefined);
-    const onMessage = (m: { type?: string; capture?: ApplyCapture }) => {
-      if (m.type === 'CAPTURE_PROGRESS' && m.capture) {
-        setCapture(m.capture);
+    const onMessage = (m: { type?: string; tabId?: number; capture?: ApplyCapture }) => {
+      if (m.type !== 'CAPTURE_PROGRESS' || !m.capture) return;
+      const capture = m.capture;
+      void popupTabId.then((tabId) => {
+        // Progress from a job running in another tab is not this popup's.
+        if (m.tabId !== undefined && tabId !== undefined && m.tabId !== tabId) return;
+        setCapture(capture);
         // From here the saved capture status says what is running.
         setTab((t) => (t.running ? { ...t, running: null } : t));
-      }
+      });
     };
     chrome.runtime.onMessage.addListener(onMessage);
     return () => chrome.runtime.onMessage.removeListener(onMessage);
@@ -308,6 +332,10 @@ export function Popup() {
     !!relevant.companyName &&
     ['ready', 'answering', 'answered', 'filling', 'filled'].includes(relevant.status);
   const haveResume = !!selected || tailored;
+  // This exact job already has its resume (tailored here, or sent with an
+  // application to this job / company + role): the extension never makes a
+  // second one — that is done in the web app.
+  const jobHasResume = tailored || preferred?.tag === 'applied';
   const answered = relevant?.status === 'answered' || (relevant?.answers.length ?? 0) > 0;
   const filled = relevant?.status === 'filled';
   const runningStep: StepName | null =
@@ -356,7 +384,12 @@ export function Popup() {
     setMarkedApplied(false);
     try {
       setTab((t) => ({ ...t, running: step }));
-      await send({ type: 'RUN_STEP', step, resumeId: step === 'tailor' ? undefined : resumeId || undefined });
+      await send({
+        type: 'RUN_STEP',
+        step,
+        tabId: await popupTabId,
+        resumeId: step === 'tailor' ? undefined : resumeId || undefined,
+      });
     } catch (err) {
       setTab((t) => ({ ...t, running: null }));
       setError(friendly(err));
@@ -644,9 +677,23 @@ export function Popup() {
             }
             state={runningStep === 'tailor' ? 'running' : haveResume ? 'done' : 'next'}
           >
-            {runningStep !== 'tailor' ? (
+            {runningStep !== 'tailor' && !jobHasResume ? (
               <button type="button" className={haveResume ? '' : 'primary'} disabled={busy} onClick={() => void run('tailor')}>
-                {haveResume ? 'Tailor a new one' : 'Tailor resume'}
+                Tailor resume
+              </button>
+            ) : null}
+            {runningStep !== 'tailor' && jobHasResume ? (
+              <button
+                type="button"
+                className="link"
+                title="A second resume for the same job is made in the web app"
+                onClick={() =>
+                  void chrome.tabs.create({
+                    url: webAppUrl(apiBaseUrl, '/resumes/new') + (match?.job?.id ? `?jobId=${match.job.id}` : ''),
+                  })
+                }
+              >
+                Need another version? Make it in the web app ↗
               </button>
             ) : null}
             {selected ? (

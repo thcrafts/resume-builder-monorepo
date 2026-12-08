@@ -11,6 +11,7 @@ import {
   extractJobPosting,
   getJob,
   getProfile,
+  getResume,
   matchJob,
   startResumeGeneration,
   waitForResume,
@@ -27,10 +28,19 @@ const APP = 'Rolefit Apply';
 /** A board description shorter than this is not worth skipping extraction for. */
 const MIN_BOARD_DESCRIPTION = 200;
 
-let running: StepName | null = null;
+/*
+ * Every step belongs to the tab it was started in: several jobs can run at
+ * once in different tabs. Overlays, the badge and the saved progress always
+ * go to that tab, never to whichever tab happens to be focused.
+ */
+const running = new Map<number, StepName>();
 
-export function runningStep(): StepName | null {
-  return running;
+export function runningStep(tabId: number | undefined): StepName | null {
+  return tabId === undefined ? null : running.get(tabId) ?? null;
+}
+
+export function forgetTab(tabId: number): void {
+  running.delete(tabId);
 }
 
 async function activeTab(): Promise<chrome.tabs.Tab> {
@@ -39,31 +49,38 @@ async function activeTab(): Promise<chrome.tabs.Tab> {
   return tab;
 }
 
-function broadcast(message: string, capture?: ApplyCapture): void {
+/** The tab a step runs in: the popup's tab, the hotkey's tab, else the focused one. */
+export async function resolveTab(tabId?: number): Promise<chrome.tabs.Tab> {
+  if (tabId !== undefined) {
+    const tab = await chrome.tabs.get(tabId).catch(() => null);
+    if (tab?.id !== undefined) return tab;
+  }
+  return activeTab();
+}
+
+function broadcast(tabId: number, message: string, capture?: ApplyCapture): void {
   chrome.runtime.sendMessage(
-    { type: 'CAPTURE_PROGRESS', message, capture } satisfies ExtensionMessage,
+    { type: 'CAPTURE_PROGRESS', tabId, message, capture } satisfies ExtensionMessage,
     () => void chrome.runtime.lastError,
   );
 }
 
-async function setBadge(text: string, color = '#2563eb'): Promise<void> {
+async function setBadge(tabId: number, text: string, color = '#2563eb'): Promise<void> {
   try {
-    await chrome.action.setBadgeBackgroundColor({ color });
-    await chrome.action.setBadgeText({ text });
+    await chrome.action.setBadgeBackgroundColor({ tabId, color });
+    await chrome.action.setBadgeText({ tabId, text });
   } catch {
-    /* ignore */
+    /* the tab may be gone */
   }
 }
 
-async function overlay(tabId: number | undefined, title: string, detail: string): Promise<void> {
-  const tab = await activeTab().catch(() => null);
-  const id = tab?.id ?? tabId;
-  if (id) await showTabOverlay(id, title, detail);
+async function overlay(tabId: number, title: string, detail: string): Promise<void> {
+  await showTabOverlay(tabId, title, detail).catch(() => undefined);
 }
 
 async function requireLogin(tabId: number): Promise<void> {
   if (await getToken()) return;
-  await showTabOverlay(tabId, APP, 'Click the Rolefit icon in the toolbar and sign in first.');
+  await overlay(tabId, APP, 'Click the Rolefit icon in the toolbar and sign in first.');
   throw new Error('Sign in first: click the Rolefit icon in the toolbar.');
 }
 
@@ -98,8 +115,8 @@ async function scrapeQuestions(tabId: number): Promise<QuestionCapture> {
   return withText[0] ?? { questions: [], pageText: '', hasForm: false };
 }
 
-async function upsertCapture(patch: Partial<ApplyCapture>): Promise<ApplyCapture> {
-  const current = (await getCapture()) || {
+async function upsertCapture(tabId: number, patch: Partial<ApplyCapture>): Promise<ApplyCapture> {
+  const current = (await getCapture(tabId)) || {
     sourceUrl: '',
     companyName: '',
     roleType: '',
@@ -112,14 +129,14 @@ async function upsertCapture(patch: Partial<ApplyCapture>): Promise<ApplyCapture
     updatedAt: Date.now(),
   };
   const next: ApplyCapture = { ...current, ...patch, updatedAt: Date.now() };
-  await saveCapture(next);
+  await saveCapture(tabId, next);
   return next;
 }
 
 /** Report a stage to the popup (and keep it for when the popup reopens). */
-async function stage(patch: Partial<ApplyCapture> & { stage: string }): Promise<ApplyCapture> {
-  const capture = await upsertCapture(patch);
-  broadcast(patch.stage, capture);
+async function stage(tabId: number, patch: Partial<ApplyCapture> & { stage: string }): Promise<ApplyCapture> {
+  const capture = await upsertCapture(tabId, patch);
+  broadcast(tabId, patch.stage, capture);
   return capture;
 }
 
@@ -136,27 +153,75 @@ function sameJobPage(a: string, b: string): boolean {
 }
 
 /**
- * Steps 2 / 3 started on a page step 1 never saw (a resume you picked): move
- * the saved status to this page so the popup shows its progress and errors.
+ * Steps 2 / 3 started on a page this tab's step 1 never saw (a resume you
+ * picked, or the tab moved on to another site): start this tab's record over
+ * for the page. On the same site (e.g. the posting's application form) the
+ * tab keeps its resume.
  */
 async function adoptTab(tab: chrome.tabs.Tab, resumeId: string | undefined): Promise<ApplyCapture | null> {
-  const capture = await getCapture();
+  const tabId = tab.id!;
+  const capture = await getCapture(tabId);
   if (tab.url && (!capture?.sourceUrl || !sameJobPage(capture.sourceUrl, tab.url))) {
-    return upsertCapture({
+    let sameSite = false;
+    try {
+      sameSite = !!capture?.sourceUrl && new URL(capture.sourceUrl).host === new URL(tab.url).host;
+    } catch {
+      sameSite = false;
+    }
+    return upsertCapture(tabId, {
       sourceUrl: tab.url,
-      jobId: null,
-      companyName: '',
-      roleType: '',
+      jobId: sameSite ? capture?.jobId ?? null : null,
+      companyName: sameSite ? capture?.companyName ?? '' : '',
+      roleType: sameSite ? capture?.roleType ?? '' : '',
       jobDescription: '',
       questions: [],
       answers: [],
-      resumeId: resumeId ?? capture?.resumeId ?? null,
-      status: 'ready',
+      resumeId: resumeId ?? (sameSite ? capture?.resumeId ?? null : null),
+      status: sameSite && capture ? capture.status : 'ready',
       stage: undefined,
       failureMessage: undefined,
     });
   }
   return capture;
+}
+
+/**
+ * A resume already built for this job (the board job's, or one sent with an
+ * earlier application to the same company + role) that is ready or still
+ * being written. Checked before any AI call.
+ */
+async function existingResumeFor(match: JobMatch | null): Promise<{ id: string; status: string } | null> {
+  const ids = [
+    match?.job?.application?.resumeId,
+    ...(match?.appliedBefore ?? []).map((a) => a.resumeId),
+  ].filter((id): id is string => !!id);
+  for (const id of [...new Set(ids)]) {
+    const resume = await getResume(id).catch(() => null);
+    if (resume?.status === 'completed' || resume?.status === 'in_progress') {
+      return { id, status: resume.status };
+    }
+  }
+  return null;
+}
+
+/** Use the resume this job already has (a second one is made in the web app). */
+async function useExistingResume(
+  tabId: number,
+  resumeId: string,
+  stillWriting: boolean,
+  job: { companyName: string; roleType: string },
+): Promise<void> {
+  if (stillWriting) {
+    await stage(tabId, { status: 'generating', resumeId, stage: 'Your resume for this job is still being written…' });
+    await waitForResume(resumeId);
+  }
+  await stage(tabId, { status: 'ready', resumeId, stage: 'Using the resume you already have for this job' });
+  await setBadge(tabId, '✓', '#059669');
+  await overlay(
+    tabId,
+    'Resume ready',
+    `${job.companyName} — ${job.roleType}\nYou already have a resume for this job, so Rolefit uses it. To make another, use the web app.`,
+  );
 }
 
 async function safeMatch(page: PageCapture): Promise<JobMatch | null> {
@@ -172,16 +237,31 @@ async function safeMatch(page: PageCapture): Promise<JobMatch | null> {
  * posting reuses its stored description (no AI extraction) and is linked so
  * it moves to Applied when the resume is ready.
  */
-async function tailorResume(): Promise<void> {
-  const tab = await activeTab();
-  await requireLogin(tab.id!);
+async function tailorResume(tab: chrome.tabs.Tab): Promise<void> {
+  const tabId = tab.id!;
+  await requireLogin(tabId);
   await persistNestBase();
-  await setBadge('1');
-  await overlay(tab.id, 'Tailoring your resume', 'Reading the job posting…');
-  await stage({ status: 'extracting', stage: 'Reading the job posting…', resumeId: null, questions: [], answers: [], failureMessage: undefined });
+  await setBadge(tabId, '1');
+  await overlay(tabId, 'Tailoring your resume', 'Reading the job posting…');
+  await stage(tabId, { status: 'extracting', stage: 'Reading the job posting…', resumeId: null, questions: [], answers: [], failureMessage: undefined });
 
-  const page = await scrapeJob(tab.id!);
+  const page = await scrapeJob(tabId);
   const match = await safeMatch(page);
+  const known = await existingResumeFor(match);
+  if (known) {
+    await stage(tabId, {
+      sourceUrl: page.pageUrl,
+      jobId: match?.job?.id ?? null,
+      companyName: match?.job?.company || page.companyGuess,
+      roleType: match?.job?.title || page.roleGuess,
+      stage: 'Found your resume for this job',
+    });
+    await useExistingResume(tabId, known.id, known.status === 'in_progress', {
+      companyName: match?.job?.company || page.companyGuess,
+      roleType: match?.job?.title || page.roleGuess,
+    });
+    return;
+  }
   let job = { companyName: page.companyGuess, roleType: page.roleGuess, jobDescription: page.pageText };
   let jobId: string | null = null;
 
@@ -195,7 +275,7 @@ async function tailorResume(): Promise<void> {
       /* fall back to the page below */
     }
   }
-  await stage({ sourceUrl: page.pageUrl, jobId, companyName: job.companyName, roleType: job.roleType, stage: 'Understanding the job…' });
+  await stage(tabId, { sourceUrl: page.pageUrl, jobId, companyName: job.companyName, roleType: job.roleType, stage: 'Understanding the job…' });
 
   if (!job.jobDescription) {
     const extracted = await extractJobPosting({
@@ -212,55 +292,65 @@ async function tailorResume(): Promise<void> {
     };
   }
 
-  await stage({
+  await stage(tabId, {
     status: 'generating',
     stage: `Tailoring your resume for ${job.companyName}…`,
     companyName: job.companyName,
     roleType: job.roleType,
     jobDescription: job.jobDescription,
   });
-  await overlay(tab.id, 'Tailoring your resume', `${job.companyName} — ${job.roleType}\nThis takes about a minute. You can keep browsing.`);
+  await overlay(tabId, 'Tailoring your resume', `${job.companyName} — ${job.roleType}\nThis takes about a minute. You can keep browsing.`);
 
   const profile = await getProfile();
-  const resumeId = await startResumeGeneration({
+  const started = await startResumeGeneration({
     ...job,
     aiModel: profile.defaultAiModel || 'anthropic',
     aiVersion: profile.defaultAiVersion || 'anthropic/claude-sonnet-4.6',
     ...(jobId ? { jobId } : {}),
   });
-  await stage({ resumeId, stage: 'Writing your summary, experience and skills…' });
+  const resumeId = started.resumeId;
+  if (started.existing) {
+    await useExistingResume(tabId, resumeId, started.existing === 'in_progress', job);
+    return;
+  }
+  await stage(tabId, {
+    resumeId,
+    stage: started.retried
+      ? 'Your earlier resume for this job failed — writing it again…'
+      : 'Writing your summary, experience and skills…',
+  });
   await waitForResume(resumeId);
-  await stage({ status: 'ready', stage: 'Resume ready' });
-  await setBadge('✓', '#059669');
-  await overlay(tab.id, 'Resume ready', `${job.companyName} — ${job.roleType}\nOpen the application form, then draft answers or fill it.`);
+  await stage(tabId, { status: 'ready', stage: 'Resume ready' });
+  await setBadge(tabId, '✓', '#059669');
+  await overlay(tabId, 'Resume ready', `${job.companyName} — ${job.roleType}\nOpen the application form, then draft answers or fill it.`);
 }
 
 /** Step 2 — draft answers for the questions on this application form. */
-async function draftAnswers(resumeId?: string): Promise<void> {
-  const tab = await activeTab();
-  await requireLogin(tab.id!);
+async function draftAnswers(tab: chrome.tabs.Tab, resumeId?: string): Promise<void> {
+  const tabId = tab.id!;
+  await requireLogin(tabId);
   await persistNestBase();
   let capture = await adoptTab(tab, resumeId);
   const id = resumeId || capture?.resumeId;
   if (!id) throw new Error('Tailor or pick a resume first (step 1).');
-  if (resumeId && resumeId !== capture?.resumeId) capture = await upsertCapture({ resumeId });
+  if (resumeId && resumeId !== capture?.resumeId) capture = await upsertCapture(tabId, { resumeId });
 
   if (capture?.status === 'generating' || capture?.status === 'extracting') {
-    await stage({ stage: 'Waiting for your resume to finish…' });
+    await stage(tabId, { stage: 'Waiting for your resume to finish…' });
     await waitForResume(id);
-    await upsertCapture({ status: 'ready' });
+    await upsertCapture(tabId, { status: 'ready' });
   }
 
-  await setBadge('2');
-  await overlay(tab.id, 'Drafting answers', 'Reading the questions on this form…');
-  await stage({ status: 'answering', stage: 'Reading the questions on this form…' });
-  const scraped = await scrapeQuestions(tab.id!);
+  await setBadge(tabId, '2');
+  await overlay(tabId, 'Drafting answers', 'Reading the questions on this form…');
+  await stage(tabId, { status: 'answering', stage: 'Reading the questions on this form…' });
+  const scraped = await scrapeQuestions(tabId);
   if (!scraped.questions.length && scraped.hasForm) {
     // A form with only contact fields (name, email, resume…): nothing to ask
     // the AI — don't send the whole page as "questions".
-    await stage({ status: 'answered', questions: [], answers: [], stage: 'No extra questions on this form — go straight to Fill.' });
-    await setBadge('✓', '#059669');
-    await overlay(tab.id, 'No questions to answer', 'This form only asks for your details. Fill it next — Rolefit never submits.');
+    await stage(tabId, { status: 'answered', questions: [], answers: [], stage: 'No extra questions on this form — go straight to Fill.' });
+    await setBadge(tabId, '✓', '#059669');
+    await overlay(tabId, 'No questions to answer', 'This form only asks for your details. Fill it next — Rolefit never submits.');
     return;
   }
   // No form detected (questions pasted in an email / plain page): send the text.
@@ -268,42 +358,43 @@ async function draftAnswers(resumeId?: string): Promise<void> {
   if (!scraped.questions.length && !fallback.length) {
     throw new Error('No questions found here. Open the application form and try again.');
   }
-  await stage({
+  await stage(tabId, {
     questions: scraped.questions,
     stage: scraped.questions.length ? `Drafting ${scraped.questions.length} answer(s)…` : 'Drafting answers…',
   });
   const payload = scraped.questions.length ? scraped.questions.map((q, i) => `${i + 1}. ${q}`).join('\n') : fallback[0];
   const result = await answerQuestions(id, payload);
   const answers = result.questions.map((question, i) => ({ question, answer: result.answers[i] || '' }));
-  await stage({ status: 'answered', questions: result.questions, answers, stage: `${answers.length} answer(s) ready` });
-  await setBadge('✓', '#059669');
-  await overlay(tab.id, 'Answers ready', `${answers.length} answer(s) drafted. Fill the form next — Rolefit never submits.`);
+  await stage(tabId, { status: 'answered', questions: result.questions, answers, stage: `${answers.length} answer(s) ready` });
+  await setBadge(tabId, '✓', '#059669');
+  await overlay(tabId, 'Answers ready', `${answers.length} answer(s) drafted. Fill the form next — Rolefit never submits.`);
 }
 
 /** Step 3 — fill this form from the resume and answers. Never submits. */
-async function fillForm(resumeId?: string): Promise<void> {
-  const tab = await activeTab();
-  await requireLogin(tab.id!);
+async function fillForm(tab: chrome.tabs.Tab, resumeId?: string): Promise<void> {
+  const tabId = tab.id!;
+  await requireLogin(tabId);
   await persistNestBase();
   const capture = await adoptTab(tab, resumeId);
   const id = resumeId || capture?.resumeId;
   if (!id) throw new Error('Tailor or pick a resume first (step 1).');
-  if (resumeId && resumeId !== capture?.resumeId) await upsertCapture({ resumeId });
+  if (resumeId && resumeId !== capture?.resumeId) await upsertCapture(tabId, { resumeId });
   if (capture?.status === 'generating' || capture?.status === 'extracting') {
-    await stage({ stage: 'Waiting for your resume to finish…' });
+    await stage(tabId, { stage: 'Waiting for your resume to finish…' });
     await waitForResume(id);
   }
 
-  await setBadge('3');
-  await overlay(tab.id, 'Filling the form', 'Typing like a person. Rolefit never clicks Submit.');
-  await stage({ status: 'filling', stage: 'Filling the form…' });
-  const result = await fillActiveTab(id);
+  await setBadge(tabId, '3');
+  await overlay(tabId, 'Filling the form', 'Rolefit never clicks Submit.');
+  await stage(tabId, { status: 'filling', stage: 'Filling the form…' });
+  // Always this step's tab, even if another tab is focused by now.
+  const result = await fillActiveTab(id, tabId);
   const p = result.progress;
-  await stage({
+  await stage(tabId, {
     status: 'filled',
     stage: p ? `Filled ${p.filled} field(s)${p.skipped ? `, ${p.skipped} left for you` : ''}. Review, then submit.` : 'Filled. Review, then submit.',
   });
-  await setBadge('✓', '#059669');
+  await setBadge(tabId, '✓', '#059669');
 }
 
 const STEP_OF_COMMAND: Record<string, StepName> = {
@@ -312,32 +403,34 @@ const STEP_OF_COMMAND: Record<string, StepName> = {
   [COMMAND_FILL_APPLICATION]: 'fill',
 };
 
-/** Run one step (popup button or hotkey). One step at a time. */
-export async function runStep(step: StepName, resumeId?: string): Promise<void> {
-  if (running) {
-    await overlay(undefined, APP, 'Still working on the previous step — one moment.');
-    throw new Error('Still working on the previous step.');
+/** Run one step (popup button or hotkey). One step at a time per tab. */
+export async function runStep(step: StepName, tabId?: number, resumeId?: string): Promise<void> {
+  const tab = await resolveTab(tabId);
+  const id = tab.id!;
+  if (running.has(id)) {
+    await overlay(id, APP, 'Still working on the previous step in this tab — one moment.');
+    throw new Error('Still working on the previous step in this tab.');
   }
-  running = step;
+  running.set(id, step);
   try {
     // A new attempt: forget the previous step's error.
-    await upsertCapture({ failureMessage: undefined });
-    if (step === 'tailor') await tailorResume();
-    else if (step === 'answer') await draftAnswers(resumeId);
-    else await fillForm(resumeId);
+    await upsertCapture(id, { failureMessage: undefined });
+    if (step === 'tailor') await tailorResume(tab);
+    else if (step === 'answer') await draftAnswers(tab, resumeId);
+    else await fillForm(tab, resumeId);
   } catch (error) {
     const text = error instanceof Error ? error.message : String(error);
-    await setBadge('!', '#dc2626');
-    const capture = await upsertCapture({ status: 'failed', failureMessage: text, stage: text }).catch(() => undefined);
-    await overlay(undefined, APP, text);
-    broadcast(text, capture);
+    await setBadge(id, '!', '#dc2626');
+    const capture = await upsertCapture(id, { status: 'failed', failureMessage: text, stage: text }).catch(() => undefined);
+    await overlay(id, APP, text);
+    broadcast(id, text, capture);
     throw error;
   } finally {
-    running = null;
+    running.delete(id);
   }
 }
 
-export async function runCommand(command: string): Promise<void> {
+export async function runCommand(command: string, tabId?: number): Promise<void> {
   const step = STEP_OF_COMMAND[command];
-  if (step) await runStep(step);
+  if (step) await runStep(step, tabId);
 }

@@ -1,7 +1,7 @@
 import type { ExtensionMessage } from '../shared/messages';
-import type { PageContext } from '../shared/types';
-import { answerQuestions, getProfile, listResumes, login, markJobApplied, matchJob, probeNestApi } from './api';
-import { runCommand, runStep, runningStep } from './commands';
+import type { ApplyCapture, PageContext } from '../shared/types';
+import { answerQuestions, getProfile, getResume, listResumes, login, markJobApplied, matchJob, probeNestApi } from './api';
+import { forgetTab, resolveTab, runCommand, runStep, runningStep } from './commands';
 // Static: see runtime.ts (no dynamic import() in the service worker).
 import { detectAdapter } from '../adapters';
 import {
@@ -18,6 +18,8 @@ import {
   getDefaults,
   getToken,
   getUser,
+  pruneCaptures,
+  saveCapture,
   saveSession,
   saveSettings,
 } from './storage';
@@ -37,11 +39,6 @@ async function ensureOriginPermission(apiBaseUrl: string): Promise<void> {
   }
 }
 
-async function activeTab(): Promise<chrome.tabs.Tab> {
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (!tab?.id) throw new Error('No active tab');
-  return tab;
-}
 
 chrome.runtime.onMessage.addListener((message: ExtensionMessage, sender, sendResponse) => {
   void handle(message, sender)
@@ -53,6 +50,17 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, sender, sendRes
   return true;
 });
 
+// Each tab keeps its own progress: drop it when the tab closes, and tidy up
+// records of tabs closed while the browser was off.
+chrome.tabs.onRemoved.addListener((tabId) => {
+  forgetTab(tabId);
+  void clearCapture(tabId);
+});
+void chrome.tabs
+  .query({})
+  .then((tabs) => pruneCaptures(tabs.map((t) => t.id).filter((id): id is number => id !== undefined)))
+  .catch(() => undefined);
+
 // First install: open the short welcome guide (pin the icon, the 3 steps).
 chrome.runtime.onInstalled.addListener((details) => {
   if (details.reason === 'install') {
@@ -60,8 +68,34 @@ chrome.runtime.onInstalled.addListener((details) => {
   }
 });
 
-async function pageContext(): Promise<PageContext> {
-  const tab = await activeTab();
+/**
+ * A record that says "busy" while no step runs in this tab (Chrome restarted
+ * the background worker mid-step): settle it from the server instead of
+ * leaving the tab stuck.
+ */
+async function reconcileCapture(tabId: number): Promise<ApplyCapture | null> {
+  const capture = await getCapture(tabId);
+  if (!capture || runningStep(tabId)) return capture;
+  const busy = ['extracting', 'generating', 'answering', 'filling'];
+  if (!busy.includes(capture.status)) return capture;
+  let patch: Partial<ApplyCapture>;
+  if (capture.status === 'generating' && capture.resumeId) {
+    const resume = await getResume(capture.resumeId).catch(() => null);
+    if (!resume || resume.status === 'in_progress') return capture; // still being built
+    patch =
+      resume.status === 'failed'
+        ? { status: 'failed', failureMessage: 'Generating the resume failed. Try again.', stage: 'Generating the resume failed.' }
+        : { status: 'ready', stage: 'Resume ready' };
+  } else {
+    patch = { status: 'failed', failureMessage: 'This step was interrupted. Run it again.', stage: 'Interrupted' };
+  }
+  const next: ApplyCapture = { ...capture, ...patch, updatedAt: Date.now() };
+  await saveCapture(tabId, next);
+  return next;
+}
+
+async function pageContext(tabId?: number): Promise<PageContext> {
+  const tab = await resolveTab(tabId);
   if (!tab.id || !tab.url || !/^https?:/.test(tab.url)) {
     return { url: tab.url || '', title: tab.title || '', ats: 'generic', companyGuess: '', roleGuess: '', isApplyPage: false };
   }
@@ -80,8 +114,8 @@ async function pageContext(): Promise<PageContext> {
   };
 }
 
-chrome.commands.onCommand.addListener((command) => {
-  void runCommand(command).catch((error: unknown) => {
+chrome.commands.onCommand.addListener((command, tab) => {
+  void runCommand(command, tab?.id).catch((error: unknown) => {
     console.warn('Hotkey failed', error);
   });
 });
@@ -103,7 +137,9 @@ async function handle(
       };
     }
     case 'GET_CAPTURE': {
-      return { capture: await getCapture() };
+      const tab = await resolveTab(message.tabId).catch(() => null);
+      if (tab?.id === undefined) return { capture: null };
+      return { capture: await reconcileCapture(tab.id) };
     }
     case 'PROBE_API': {
       const apiBaseUrl = await persistNestBase(
@@ -155,9 +191,10 @@ async function handle(
       return pageContext();
     }
     case 'GET_TAB_STATE': {
-      const page = await pageContext().catch(() => null);
+      const page = await pageContext(message.tabId).catch(() => null);
+      const running = runningStep(message.tabId ?? (await resolveTab().catch(() => null))?.id);
       if (!page?.url || !/^https?:/.test(page.url) || !(await getToken())) {
-        return { page, match: null, running: runningStep() };
+        return { page, match: null, running };
       }
       await persistNestBase().catch(() => undefined);
       const match = await matchJob({
@@ -165,7 +202,7 @@ async function handle(
         company: page.companyGuess,
         title: page.roleGuess,
       }).catch(() => null);
-      return { page, match, running: runningStep() };
+      return { page, match, running };
     }
     case 'GET_PROFILE': {
       await persistNestBase().catch(() => undefined);
@@ -174,8 +211,9 @@ async function handle(
     case 'RUN_STEP': {
       // Long-running: answer now, report progress via CAPTURE_PROGRESS so the
       // popup can close and reopen without losing anything.
-      if (runningStep()) return { error: 'Still working on the previous step.' };
-      void runStep(message.step, message.resumeId).catch(() => undefined);
+      const tab = await resolveTab(message.tabId);
+      if (runningStep(tab.id)) return { error: 'Still working on the previous step in this tab.' };
+      void runStep(message.step, tab.id, message.resumeId).catch(() => undefined);
       return { started: true };
     }
     case 'MARK_APPLIED': {
@@ -184,11 +222,11 @@ async function handle(
     }
     case 'RESET_CAPTURE': {
       await clearCapture();
-      try {
-        await chrome.action.setBadgeText({ text: '' });
-      } catch {
-        /* ignore */
-      }
+      // Badges are per tab: clear every tab's.
+      const tabs = await chrome.tabs.query({}).catch(() => []);
+      await Promise.all(
+        tabs.map((t) => (t.id !== undefined ? chrome.action.setBadgeText({ tabId: t.id, text: '' }).catch(() => undefined) : undefined)),
+      );
       return { ok: true };
     }
     case 'ANSWER_QUESTIONS': {
@@ -208,7 +246,7 @@ async function handle(
     }
     case 'FILL_ACTIVE_TAB': {
       await persistNestBase();
-      return fillActiveTab(message.resumeId);
+      return fillActiveTab(message.resumeId, message.tabId);
     }
     case 'FILL_APPLICATION':
     case 'TAB_GET_PAGE_CONTEXT':

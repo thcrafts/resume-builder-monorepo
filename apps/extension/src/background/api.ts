@@ -246,6 +246,13 @@ export async function markJobApplied(id: string): Promise<void> {
   if (!res.ok) throw new Error(await readError(res));
 }
 
+/** A new resume, or this job's existing one (`existing`), or a failed one retried. */
+export interface StartedResume {
+  resumeId: string;
+  existing: 'completed' | 'in_progress' | null;
+  retried: boolean;
+}
+
 export async function startResumeGeneration(input: {
   companyName: string;
   roleType: string;
@@ -254,31 +261,36 @@ export async function startResumeGeneration(input: {
   aiVersion?: string;
   /** Job-board posting: the server marks it applied when the resume is done. */
   jobId?: string;
-}): Promise<string> {
+}): Promise<StartedResume> {
   const res = await fetch(await apiUrl('/api/resumes/generate'), {
     method: 'POST',
     headers: await authHeaders({ 'Content-Type': 'application/json' }),
-    body: JSON.stringify(input),
+    // The extension never creates a second resume for a job: the server
+    // returns the existing one (or retries a failed one) instead.
+    body: JSON.stringify({ ...input, reuseExisting: true }),
   });
   if (!res.ok) throw new Error(await readError(res));
   const text = await res.text();
   for (const line of text.split('\n')) {
     if (!line.startsWith('data: ')) continue;
-    let event: { type?: string; message?: string; resumeId?: string };
+    let event: { type?: string; message?: string; resumeId?: string; status?: string; retried?: boolean };
     try {
-      event = JSON.parse(line.slice(6)) as {
-        type?: string;
-        message?: string;
-        resumeId?: string;
-      };
+      event = JSON.parse(line.slice(6)) as typeof event;
     } catch {
       continue;
     }
     if (event.type === 'error') {
       throw new Error(event.message || 'Resume generation failed');
     }
+    if (event.type === 'existing' && event.resumeId) {
+      return {
+        resumeId: event.resumeId,
+        existing: event.status === 'in_progress' ? 'in_progress' : 'completed',
+        retried: false,
+      };
+    }
     if (event.type === 'started' && event.resumeId) {
-      return event.resumeId;
+      return { resumeId: event.resumeId, existing: null, retried: event.retried === true };
     }
   }
   throw new Error('Did not receive a resume id from generate');

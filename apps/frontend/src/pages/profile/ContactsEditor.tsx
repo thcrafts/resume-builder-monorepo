@@ -1,3 +1,4 @@
+import { newId } from "@/lib/id";
 import * as React from "react";
 import type { ContactEntry } from "@resume-builder/shared";
 import { Plus, Trash2 } from "lucide-react";
@@ -8,7 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/ca
 
 function newContact(): ContactEntry {
   return {
-    id: crypto.randomUUID(),
+    id: newId(),
     label: "",
     address: "",
     email: "",

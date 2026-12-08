@@ -1,3 +1,4 @@
+import { newId } from "@/lib/id";
 import * as React from "react";
 import {
   validateCompanyFieldsForSave,
@@ -22,7 +23,7 @@ function withSyncedSortOrder(companies: CompanyEntry[]): CompanyEntry[] {
 
 function newCompany(): CompanyEntry {
   return {
-    id: crypto.randomUUID(),
+    id: newId(),
     company: "",
     title: "",
     date_range: "",

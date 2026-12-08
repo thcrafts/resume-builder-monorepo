@@ -139,7 +139,11 @@ terminal): `infra` (Docker), `backend` (API), `frontend` (website) and
    - **General** — the AI model and the **Normal / Optimization** switch.
      **Normal** uses your chosen model (best quality);
      **Optimization** uses the cheapest suitable model to save money.
-   - **Resume settings** — template and resume options.
+   - **Resume settings** — template, resume options, and the **Resume folder**
+     (required): where Rolefit saves every resume PDF, by default
+     `C:\Users\<you>\Documents\Resumes`. If the folder doesn't exist, a
+     message offers **Create folder**. Other websites keep using your normal
+     Downloads folder.
    - **Prompts** — optional; leave the defaults unless you want to change how
      resumes are written.
 
@@ -162,7 +166,15 @@ boards, newest first. Search by title or company, filter by region and date.
    When the resume is ready, the job moves to **Applied**. If generation
    fails, the job goes back to **Not applied** with a **Generation failed ·
    Retry** button.
-4. Download the PDF, or open the job posting link and apply.
+4. The PDF is saved into your resume folder by itself, named
+   `Eric Wang_Software Engineer_Acme.pdf` (your name, the role, the company).
+   **Download** on the Resumes page saves it there again. The extension uploads
+   it to applications as just `Eric Wang.pdf`.
+
+   Saving into the folder works when you open Rolefit on the computer running
+   it (`localhost` or that computer's network address, http or https). On
+   another computer, Settings lets you choose a folder in Chrome or Edge over
+   https; otherwise the file goes to that browser's Downloads folder.
 
 **Resume for a job that isn't on the board:** on the **Resumes** page click
 **Generate resume**, type the company, role and job description, and generate.

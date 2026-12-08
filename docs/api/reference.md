@@ -31,20 +31,23 @@ Auth header for protected routes: `Authorization: Bearer <access_token>`.
 | `PUT` | `/api/users/:id` | JWT + Admin | Update user |
 | `DELETE` | `/api/users/:id` | JWT + Admin | Delete user |
 
-## Resumes (15)
+## Resumes (18)
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
 | `GET` | `/api/resumes` | JWT | Slim list (no JSON/JD/cover letter); optional query: `companyName`, `roleType`, `startDate`, `endDate` |
 | `GET` | `/api/resumes/search?q=` | JWT | `{ ids }` matching company or role (Typesense, typo-tolerant); `ids: null` = search offline |
 | `GET` | `/api/resumes/templates/:template/preview` | JWT | Sample template PDF |
+| `GET` | `/api/resumes/folder` | JWT | `{ local, folder, exists }`: the resume folder, when the browser runs on the computer running the app (`local`) |
+| `POST` | `/api/resumes/folder/check` | JWT, local only | Body `{ path?, create? }` → `{ folder, exists, created }` |
+| `POST` | `/api/resumes/:id/save-to-folder?kind=resume\|cover-letter` | JWT, local only | Render and write `Name_Role_Company.pdf` into the resume folder → `{ path, fileName, folder }`; `409 FOLDER_MISSING` / `FILE_LOCKED` |
 | `POST` | `/api/resumes/generate` | JWT | SSE: `{ type:'started', resumeId }` then background AI |
 | `POST` | `/api/resumes/extract-job-posting` | JWT | Company, title and description from page text (extension) |
 | `POST` | `/api/resumes/from-json` | JWT | Manual resume; returns PDF |
 | `POST` | `/api/resumes/answer-questions` | JWT | Body `{ resumeId, questions }` |
 | `GET` | `/api/resumes/:id` | JWT | Get resume |
 | `PUT` | `/api/resumes/:id` | JWT | Rename: `{ companyName, roleType }` |
-| `GET` | `/api/resumes/:id/download` | JWT | Resume PDF |
+| `GET` | `/api/resumes/:id/download` | JWT | Resume PDF, named `Name_Role_Company.pdf`; `?name=upload` → `Name.pdf` (extension) |
 | `POST` | `/api/resumes/:id/retry` | JWT | Restart failed AI generation |
 | `POST` | `/api/resumes/:id/regenerate` | JWT | Generate a completed resume again |
 | `GET` | `/api/resumes/:id/download-cover-letter?format=pdf\|txt` | JWT | Cover letter (written on first download) |
@@ -60,12 +63,18 @@ Auth header for protected routes: `Authorization: Bearer <access_token>`.
   "jobDescription": "string",
   "aiModel": "string",
   "aiVersion": "string",
-  "jobId": "string (optional)"
+  "jobId": "string (optional)",
+  "reuseExisting": "boolean (optional, the extension)"
 }
 ```
 
 `jobId` (a collected job's id) puts the job under **Generating** on the job
 board; it becomes **Applied** when the resume completes.
+
+`reuseExisting` (sent by the extension): when the user already has a resume
+for this job (same `jobId`, else same normalized company + title), nothing is
+created: `data: {"type":"existing","resumeId":"…","status":"completed|in_progress"}`.
+A failed one is retried instead: `{ "type":"started", "resumeId":"…", "retried":true }`.
 
 SSE error shape: `data: {"type":"error","message":"..."}`.
 
@@ -83,7 +92,9 @@ SSE error shape: `data: {"type":"error","message":"..."}`.
 }
 ```
 
-With `jobId`, the job is marked applied right away.
+With `jobId`, the job is marked applied right away. The PDF response carries
+the new resume's id in `X-Resume-Id`, so the web app can save it into the
+resume folder.
 
 ## AI (1)
 
@@ -117,11 +128,11 @@ With `jobId`, the job is marked applied right away.
 | Health | 1 |
 | Auth | 2 |
 | Users | 8 |
-| Resumes | 15 |
+| Resumes | 18 |
 | AI | 1 |
 | Jobs | 5 |
 | Stats | 4 |
-| **REST total** | **36** |
+| **REST total** | **39** |
 
 ## WebSocket (Socket.IO)
 

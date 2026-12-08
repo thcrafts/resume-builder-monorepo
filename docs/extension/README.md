@@ -18,16 +18,27 @@
 |---|---|
 | **1. Tailor resume** | Reads the posting. A job on your Rolefit board reuses its stored description (no AI extraction) and is linked, so it moves to *Applied* when the resume is ready. Other sites: company, title and description are extracted from the page. |
 | **2. Draft answers** (optional) | Reads the questions on the application form and drafts answers from the resume. |
-| **3. Fill form** | Types your details like a person and uploads the resume (and cover letter if one exists). Fields it is unsure about stay for you. **Never clicks Submit.** After submitting, *Mark as applied* (board jobs). |
+| **3. Fill form** | Fills your details and uploads the resume as `Your Name.pdf` into the resume field. A cover letter (`Your Name Cover Letter.pdf`) goes only into a cover-letter field, and is written only when the form has one. Other **required** file fields (e.g. a transcript) are listed as "Needs your file". Fields it is unsure about stay for you. **Never clicks Submit.** After submitting, *Mark as applied* (board jobs). |
 
 Before step 1 the popup shows the job, whether it is on your board and a red
 **"You applied to this role before"** warning (same company + title as an
 earlier resume or application).
 
-If you applied before, step 1 is already done: the popup selects, in order,
-the resume sent with your application to this job, the one from your latest
-earlier application to the same company + role, or the latest resume you
-built for it. *Tailor a new one* and *pick one you built* stay available.
+**One resume per job from the extension.** If this job already has a resume
+(the board job's, or one sent with an earlier application to the same company
++ role), step 1 is already done and there is no *Tailor* button: the popup
+links to the web app, where another version can be made. Tailoring (button
+or hotkey) also asks the server first: it returns the job's finished resume,
+waits for one still being written, or retries a failed one instead of
+creating a second. *Pick one you built* stays available.
+
+**Several jobs at once.** Each tab runs its own steps and keeps its own
+progress: start step 1 in one tab and work on another job in a second tab
+meanwhile. The badge, overlays and Fill always go to the tab a step started
+in.
+
+**Fill style** (⚙ → Filling): **Instant** (default) fills each field at once;
+**Type letter by letter** types like a person.
 
 ### Your details
 

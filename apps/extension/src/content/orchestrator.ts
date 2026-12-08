@@ -17,6 +17,7 @@ import {
   fillSelect,
   fillText,
   pauseBetweenSections,
+  setFillStyle,
   sleep,
 } from './fillActor';
 import { matchSelectOption } from './matcher';
@@ -365,6 +366,7 @@ function captchaPresent(): boolean {
 }
 
 export async function runFill(applicant: ApplicantPayload): Promise<FillProgress> {
+  setFillStyle(applicant.defaults?.fillStyle);
   const adapter = detectAdapter();
   showOverlay(
     'Rolefit Apply',

@@ -42,7 +42,11 @@ export interface ApplyDefaults {
   heardAbout: string;
   smsOptIn: boolean;
   workedHereBefore: 'yes' | 'no';
+  /** instant = each field filled at once; type = typed letter by letter. */
+  fillStyle?: FillStyle;
 }
+
+export type FillStyle = 'instant' | 'type';
 
 export const DEFAULT_APPLY_DEFAULTS: ApplyDefaults = {
   workAuthorization: '',
@@ -51,6 +55,7 @@ export const DEFAULT_APPLY_DEFAULTS: ApplyDefaults = {
   heardAbout: '',
   smsOptIn: false,
   workedHereBefore: 'no',
+  fillStyle: 'instant',
 };
 
 /** Nest origin. Never use :5173 — that is the web app proxy and sharing it breaks resume fetch. */

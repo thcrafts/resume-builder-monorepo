@@ -1,3 +1,5 @@
+import type { FillStyle } from '../shared/types';
+
 export function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -6,12 +8,26 @@ export function jitter(min: number, max: number): number {
   return min + Math.random() * (max - min);
 }
 
+/** How fields are filled; set once per fill run from the user's settings. */
+let fillStyle: FillStyle = 'instant';
+
+export function setFillStyle(style: FillStyle | undefined): void {
+  fillStyle = style === 'type' ? 'type' : 'instant';
+}
+
+const instant = () => fillStyle === 'instant';
+
+/** A human-like pause when typing, a short fixed one when filling instantly. */
+function pause(min: number, max: number, instantMs: number): Promise<void> {
+  return sleep(instant() ? instantMs : jitter(min, max));
+}
+
 export async function pauseBetweenFields(): Promise<void> {
-  await sleep(jitter(180, 520));
+  await pause(180, 520, 50);
 }
 
 export async function pauseBetweenSections(): Promise<void> {
-  await sleep(jitter(600, 1100));
+  await pause(600, 1100, 200);
 }
 
 function nativeValueSetter(el: HTMLInputElement | HTMLTextAreaElement) {
@@ -29,8 +45,8 @@ function dispatchInput(el: HTMLElement, extra?: Event): void {
 }
 
 export async function scrollIntoView(el: HTMLElement): Promise<void> {
-  el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'smooth' });
-  await sleep(jitter(150, 280));
+  el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: instant() ? 'auto' : 'smooth' });
+  await pause(150, 280, 0);
 }
 
 export async function focusClick(el: HTMLElement): Promise<void> {
@@ -39,7 +55,7 @@ export async function focusClick(el: HTMLElement): Promise<void> {
   el.focus();
   el.click();
   el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
-  await sleep(jitter(40, 90));
+  await pause(40, 90, 0);
 }
 
 async function typeValue(
@@ -52,7 +68,13 @@ async function typeValue(
   dispatchInput(el);
   el.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'a' }));
 
-  if (value.length > 180) {
+  if (instant()) {
+    // The whole value at once; frameworks (React, Vue) read the input event.
+    setter?.call(el, value);
+    el.dispatchEvent(
+      new InputEvent('input', { bubbles: true, data: value, inputType: 'insertText' }),
+    );
+  } else if (value.length > 180) {
     const chunk = 12;
     for (let i = 0; i < value.length; i += chunk) {
       const next = value.slice(0, i + chunk);
@@ -85,9 +107,13 @@ export async function fillText(el: HTMLElement, value: string): Promise<void> {
   if (el.isContentEditable) {
     await focusClick(el);
     el.textContent = '';
-    for (const char of value) {
-      document.execCommand('insertText', false, char);
-      await sleep(jitter(24, 60));
+    if (instant()) {
+      document.execCommand('insertText', false, value);
+    } else {
+      for (const char of value) {
+        document.execCommand('insertText', false, char);
+        await sleep(jitter(24, 60));
+      }
     }
     dispatchInput(el);
     await pauseBetweenFields();

@@ -7,6 +7,7 @@ import {
   DEFAULT_APPLY_DEFAULTS,
   type ApplyCapture,
   type ApplyDefaults,
+  type FillStyle,
   type JobMatch,
   type PageContext,
   type ProfileResponse,
@@ -489,6 +490,19 @@ export function Popup() {
           ) : (
             <div className="muted small">Loading…</div>
           )}
+        </div>
+        <div className="card">
+          <h2>Filling</h2>
+          <label>
+            Fill style
+            <select
+              value={defaults.fillStyle ?? 'instant'}
+              onChange={(e) => setDefaults({ ...defaults, fillStyle: e.target.value as FillStyle })}
+            >
+              <option value="instant">Instant — fill each field at once</option>
+              <option value="type">Type letter by letter</option>
+            </select>
+          </label>
         </div>
         <div className="card">
           <h2>Answers for common questions</h2>

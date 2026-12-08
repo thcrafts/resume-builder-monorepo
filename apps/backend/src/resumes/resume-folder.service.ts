@@ -3,7 +3,12 @@ import { InjectModel } from '@nestjs/mongoose';
 import { mkdir, stat, writeFile } from 'fs/promises';
 import type { Model } from 'mongoose';
 import { isAbsolute, join } from 'path';
-import { coverLetterFileName, resumeFileName } from '@resume-builder/shared';
+import {
+  coverLetterFileName,
+  coverLetterUploadName,
+  resumeFileName,
+  uploadFileName,
+} from '@resume-builder/shared';
 
 import { resolveDownloadFolder } from '../common/download-folder';
 import { User } from '../users/schemas/user.schema';
@@ -73,12 +78,17 @@ export class ResumeFolderService {
     return { folder, exists: true, created: true };
   }
 
-  /** Render the resume (or its cover letter) and write it into the folder. */
+  /**
+   * Render the resume (or its cover letter) and write it into the folder as
+   * "Eric Wang.pdf", or with `withRoleAndCompany` as
+   * "Eric Wang_Software Engineer_Acme.pdf".
+   */
   async save(
     userId: string,
     userName: string,
     resumeId: string,
     kind: FolderFileKind,
+    withRoleAndCompany = false,
   ): Promise<{ path: string; fileName: string; folder: string }> {
     const { folder, exists } = await this.status(userId);
     if (!exists) {
@@ -97,10 +107,14 @@ export class ResumeFolderService {
     if (kind === 'cover-letter') {
       await this.resumes.ensureCoverLetterText(resumeId, userId);
       pdf = await this.resumes.downloadCoverLetterPDF(resumeId, userId);
-      fileName = coverLetterFileName(userName, roleType, companyName);
+      fileName = withRoleAndCompany
+        ? coverLetterFileName(userName, roleType, companyName)
+        : coverLetterUploadName(userName);
     } else {
       pdf = await this.resumes.downloadResumePDF(resumeId, userId);
-      fileName = resumeFileName(userName, roleType, companyName);
+      fileName = withRoleAndCompany
+        ? resumeFileName(userName, roleType, companyName)
+        : uploadFileName(userName);
     }
     const path = join(folder, fileName);
     try {

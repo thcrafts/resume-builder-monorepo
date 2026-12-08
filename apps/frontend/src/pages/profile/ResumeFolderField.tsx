@@ -22,7 +22,7 @@ function errorMessage(error: unknown, fallback: string): string {
 
 /**
  * Settings → Resume settings: the folder this app saves resume PDFs into
- * (as "Name_Role_Company.pdf"). Required.
+ * ("Your Name.pdf"; the extension's copies are "Name_Role_Company.pdf"). Required.
  * - Browser on the computer running the app: a full path, saved by the app.
  * - Another computer: a folder chosen in this browser when it allows it,
  *   otherwise the browser's Downloads folder.
@@ -184,7 +184,8 @@ export function ResumeFolderField({
       ) : !changed && exists ? (
         <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-          Resumes are saved here as "Name_Role_Company.pdf". Other websites keep using your Downloads folder.
+          Resumes are saved here as "Your Name.pdf" (each save replaces it); resumes the extension tailors are
+          kept as "Name_Role_Company.pdf". Other websites keep using your Downloads folder.
         </p>
       ) : null}
     </div>

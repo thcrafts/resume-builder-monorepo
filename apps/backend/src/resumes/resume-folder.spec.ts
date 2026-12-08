@@ -33,17 +33,25 @@ describe('ResumeFolderService', () => {
   });
   afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-  it('saves the resume with role and company in the name', async () => {
+  it('saves web downloads under the account name only', async () => {
     const { svc } = service(root);
     const saved = await svc.save('u1', 'Eric Wang', 'r1', 'resume');
-    expect(saved.fileName).toBe('Eric Wang_Software Engineer_Acme.pdf');
+    expect(saved.fileName).toBe('Eric Wang.pdf');
     expect(readFileSync(join(root, saved.fileName), 'utf8')).toBe('%PDF-1');
+  });
+
+  it("adds role and company for the extension's copies", async () => {
+    const { svc } = service(root);
+    const saved = await svc.save('u1', 'Eric Wang', 'r1', 'resume', true);
+    expect(saved.fileName).toBe('Eric Wang_Software Engineer_Acme.pdf');
   });
 
   it('saves the cover letter next to it', async () => {
     const { svc, resumes } = service(root);
     const saved = await svc.save('u1', 'Eric Wang', 'r1', 'cover-letter');
-    expect(saved.fileName).toBe(
+    expect(saved.fileName).toBe('Eric Wang Cover Letter.pdf');
+    const full = await svc.save('u1', 'Eric Wang', 'r1', 'cover-letter', true);
+    expect(full.fileName).toBe(
       'Eric Wang Cover Letter_Software Engineer_Acme.pdf',
     );
     expect(resumes.ensureCoverLetterText).toHaveBeenCalled();

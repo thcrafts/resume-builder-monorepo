@@ -47,6 +47,8 @@ export default defineManifest({
     'scripting',
     'tabs',
     'webNavigation',
+    // Saves a copy of a tailored resume when the app's folder isn't reachable.
+    'downloads',
   ],
   host_permissions: [
     'http://localhost/*',

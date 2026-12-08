@@ -148,6 +148,58 @@ export async function downloadResumePdf(id: string): Promise<string> {
   return blobToBase64(await res.blob());
 }
 
+/**
+ * Keep a copy of a resume the extension tailored, named with the role and
+ * company ("Eric Wang_Software Engineer_Acme.pdf"): in the app's resume folder
+ * when the app runs on this computer, else in the browser's Downloads.
+ * Returns where it went; never throws (a copy is a convenience).
+ */
+export async function saveResumeCopy(id: string): Promise<string | null> {
+  try {
+    const res = await fetch(await apiUrl(`/api/resumes/${id}/save-to-folder?name=full`), {
+      method: 'POST',
+      headers: await authHeaders(),
+    });
+    if (res.ok) {
+      const saved = (await res.json()) as { path?: string };
+      return saved.path ?? null;
+    }
+    if (res.status === 409) {
+      // The resume folder is missing: say so instead of saving elsewhere.
+      const body = (await res.json().catch(() => ({}))) as { message?: string };
+      return body.message ? `not saved — ${body.message}` : null;
+    }
+    // 403: the app runs on another computer — use this browser's Downloads.
+    const pdf = await fetch(await apiUrl(`/api/resumes/${id}/download?name=full`), {
+      headers: await authHeaders(),
+    });
+    if (!pdf.ok) return null;
+    const fileName = filenameFrom(pdf.headers.get('content-disposition')) || 'Resume.pdf';
+    const base64 = await blobToBase64(await pdf.blob());
+    await chrome.downloads.download({
+      url: `data:application/pdf;base64,${base64}`,
+      filename: fileName,
+      conflictAction: 'overwrite',
+    });
+    return `Downloads/${fileName}`;
+  } catch {
+    return null;
+  }
+}
+
+function filenameFrom(header: string | null): string | null {
+  if (!header) return null;
+  const extended = header.match(/filename\*\s*=\s*[^']*'[^']*'([^;]+)/i);
+  if (extended?.[1]) {
+    try {
+      return decodeURIComponent(extended[1].trim());
+    } catch {
+      /* fall back to the plain name */
+    }
+  }
+  return header.match(/filename\s*=\s*"([^"]*)"/i)?.[1] ?? null;
+}
+
 export async function tryDownloadCoverLetterPdf(
   id: string,
 ): Promise<{ base64: string } | null> {

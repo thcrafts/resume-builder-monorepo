@@ -16,7 +16,7 @@
 
 | Step | What happens |
 |---|---|
-| **1. Tailor resume** | Reads the posting. A job on your Rolefit board reuses its stored description (no AI extraction) and is linked, so it moves to *Applied* when the resume is ready. Other sites: company, title and description are extracted from the page. |
+| **1. Tailor resume** | Reads the posting. A job on your Rolefit board reuses its stored description (no AI extraction) and is linked, so it moves to *Applied* when the resume is ready. Other sites: company, title and description are extracted from the page. When it is ready, a copy is saved as `Your Name_Role_Company.pdf` in your resume folder (Rolefit → Settings), or in Downloads when the app runs on another computer. |
 | **2. Draft answers** (optional) | Reads the questions on the application form and drafts answers from the resume. |
 | **3. Fill form** | Fills your details and uploads the resume as `Your Name.pdf` into the resume field. A cover letter (`Your Name Cover Letter.pdf`) goes only into a cover-letter field, and is written only when the form has one. Other **required** file fields (e.g. a transcript) are listed as "Needs your file". Fields it is unsure about stay for you. **Never clicks Submit.** After submitting, *Mark as applied* (board jobs). |
 

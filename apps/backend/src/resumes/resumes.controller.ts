@@ -320,11 +320,8 @@ export class ResumesController {
       fromJsonDto.jobId,
       resumeId,
     );
-    const filename = resumeFileName(
-      userName,
-      fromJsonDto.roleType,
-      fromJsonDto.companyName,
-    );
+    // The web app names files after the account only: "Eric Wang.pdf".
+    const filename = uploadFileName(userName);
     // Lets the web app save this resume into the resume folder.
     res.setHeader('X-Resume-Id', resumeId);
     sendAttachment(res, 'application/pdf', filename, pdfBuffer);
@@ -417,22 +414,27 @@ export class ResumesController {
       id,
       req.user._id,
     );
-    // Saved copies carry role + company; `?name=upload` (the extension, which
-    // attaches the file to job applications) gets just the person's name.
+    // The web app's files are just the account name ("Eric Wang.pdf");
+    // `?name=full` (the extension's saved copies) adds role and company.
     const filename =
-      name === 'upload'
-        ? uploadFileName(req.user.name)
-        : resumeFileName(req.user.name, roleType, companyName);
+      name === 'full'
+        ? resumeFileName(req.user.name, roleType, companyName)
+        : uploadFileName(req.user.name);
     sendAttachment(res, 'application/pdf', filename, pdfBuffer);
   }
 
-  /** Render the resume (or `?kind=cover-letter`) into the user's resume folder. */
+  /**
+   * Render the resume (or `?kind=cover-letter`) into the user's resume
+   * folder: "Eric Wang.pdf" from the web app, or with `?name=full` (the
+   * extension) "Eric Wang_Software Engineer_Acme.pdf".
+   */
   @UseGuards(JwtAuthGuard)
   @Post(':id/save-to-folder')
   async saveToFolder(
     @Request() req: AuthedRequest,
     @Param('id') id: string,
     @Query('kind') kind: string | undefined,
+    @Query('name') name: string | undefined,
   ) {
     this.assertLocal(req);
     return this.resumeFolder.save(
@@ -440,6 +442,7 @@ export class ResumesController {
       req.user.name,
       id,
       kind === 'cover-letter' ? 'cover-letter' : 'resume',
+      name === 'full',
     );
   }
 
@@ -484,9 +487,9 @@ export class ResumesController {
       req.user._id,
     );
     const fileName = (userName: string, extension: string) =>
-      name === 'upload'
-        ? coverLetterUploadName(userName, extension)
-        : coverLetterFileName(userName, roleType, companyName, extension);
+      name === 'full'
+        ? coverLetterFileName(userName, roleType, companyName, extension)
+        : coverLetterUploadName(userName, extension);
 
     if (normalizedFormat === 'txt') {
       const { coverLetterText, userName } =

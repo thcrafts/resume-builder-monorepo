@@ -166,10 +166,12 @@ boards, newest first. Search by title or company, filter by region and date.
    When the resume is ready, the job moves to **Applied**. If generation
    fails, the job goes back to **Not applied** with a **Generation failed ·
    Retry** button.
-4. The PDF is saved into your resume folder by itself, named
-   `Eric Wang_Software Engineer_Acme.pdf` (your name, the role, the company).
-   **Download** on the Resumes page saves it there again. The extension uploads
-   it to applications as just `Eric Wang.pdf`.
+4. The PDF is saved into your resume folder by itself as `Eric Wang.pdf`
+   (your account name; each save replaces the previous one). **Download** on
+   the Resumes page saves it there the same way. A resume the browser
+   extension tailors is kept as `Eric Wang_Software Engineer_Acme.pdf` (with
+   the role and company), and the extension uploads it to applications as
+   just `Eric Wang.pdf`.
 
    Saving into the folder works when you open Rolefit on the computer running
    it (`localhost` or that computer's network address, http or https). On

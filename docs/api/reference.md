@@ -40,14 +40,14 @@ Auth header for protected routes: `Authorization: Bearer <access_token>`.
 | `GET` | `/api/resumes/templates/:template/preview` | JWT | Sample template PDF |
 | `GET` | `/api/resumes/folder` | JWT | `{ local, folder, exists }`: the resume folder, when the browser runs on the computer running the app (`local`) |
 | `POST` | `/api/resumes/folder/check` | JWT, local only | Body `{ path?, create? }` → `{ folder, exists, created }` |
-| `POST` | `/api/resumes/:id/save-to-folder?kind=resume\|cover-letter` | JWT, local only | Render and write `Name_Role_Company.pdf` into the resume folder → `{ path, fileName, folder }`; `409 FOLDER_MISSING` / `FILE_LOCKED` |
+| `POST` | `/api/resumes/:id/save-to-folder?kind=resume\|cover-letter&name=full` | JWT, local only | Render and write the PDF into the resume folder: `Name.pdf`, or with `name=full` (extension) `Name_Role_Company.pdf` → `{ path, fileName, folder }`; `409 FOLDER_MISSING` / `FILE_LOCKED` |
 | `POST` | `/api/resumes/generate` | JWT | SSE: `{ type:'started', resumeId }` then background AI |
 | `POST` | `/api/resumes/extract-job-posting` | JWT | Company, title and description from page text (extension) |
 | `POST` | `/api/resumes/from-json` | JWT | Manual resume; returns PDF |
 | `POST` | `/api/resumes/answer-questions` | JWT | Body `{ resumeId, questions }` |
 | `GET` | `/api/resumes/:id` | JWT | Get resume |
 | `PUT` | `/api/resumes/:id` | JWT | Rename: `{ companyName, roleType }` |
-| `GET` | `/api/resumes/:id/download` | JWT | Resume PDF, named `Name_Role_Company.pdf`; `?name=upload` → `Name.pdf` (extension) |
+| `GET` | `/api/resumes/:id/download` | JWT | Resume PDF, named after the account (`Name.pdf`); `?name=full` → `Name_Role_Company.pdf` |
 | `POST` | `/api/resumes/:id/retry` | JWT | Restart failed AI generation |
 | `POST` | `/api/resumes/:id/regenerate` | JWT | Generate a completed resume again |
 | `GET` | `/api/resumes/:id/download-cover-letter?format=pdf\|txt` | JWT | Cover letter (written on first download) |

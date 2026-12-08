@@ -13,6 +13,7 @@ import {
   getProfile,
   getResume,
   matchJob,
+  saveResumeCopy,
   startResumeGeneration,
   waitForResume,
 } from './api';
@@ -320,9 +321,15 @@ async function tailorResume(tab: chrome.tabs.Tab): Promise<void> {
       : 'Writing your summary, experience and skills…',
   });
   await waitForResume(resumeId);
-  await stage(tabId, { status: 'ready', stage: 'Resume ready' });
+  // A copy named with the role and company: "Eric Wang_Software Engineer_Acme.pdf".
+  const savedTo = await saveResumeCopy(resumeId);
+  await stage(tabId, { status: 'ready', stage: savedTo ? `Resume ready — saved to ${savedTo}` : 'Resume ready' });
   await setBadge(tabId, '✓', '#059669');
-  await overlay(tabId, 'Resume ready', `${job.companyName} — ${job.roleType}\nOpen the application form, then draft answers or fill it.`);
+  await overlay(
+    tabId,
+    'Resume ready',
+    `${job.companyName} — ${job.roleType}${savedTo ? `\nSaved to ${savedTo}` : ''}\nOpen the application form, then draft answers or fill it.`,
+  );
 }
 
 /** Step 2 — draft answers for the questions on this application form. */

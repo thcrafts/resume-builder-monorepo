@@ -7,6 +7,7 @@ dist-ssr/
 build/
 coverage/
 .nyc_output/
+*.tsbuildinfo
 
 # Logs
 logs/
@@ -53,8 +54,10 @@ pids/
 *.pid.lock
 report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 
-# Python job service
-apps/service/.venv/
+# Python job service (any virtualenv, incl. renamed backups like .venv.backup-*)
+.venv/
+.venv*/
+venv/
 apps/service/data/
 apps/service/.env
 __pycache__/

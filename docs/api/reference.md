@@ -49,7 +49,7 @@ Auth header for protected routes: `Authorization: Bearer <access_token>`.
 | `PUT` | `/api/resumes/:id` | JWT | Rename: `{ companyName, roleType }` |
 | `GET` | `/api/resumes/:id/download` | JWT | Resume PDF, named after the account (`Name.pdf`); `?name=full` → `Name_Role_Company.pdf` |
 | `POST` | `/api/resumes/:id/retry` | JWT | Restart failed AI generation |
-| `POST` | `/api/resumes/:id/regenerate` | JWT | Generate a completed resume again |
+| `POST` | `/api/resumes/:id/regenerate` | JWT | Generate a completed resume again. Optional body `{ mode?: "normal" \| "optimized", model?: "provider/model-id" }` for this run only: `mode` replaces the profile's generation mode; `model` runs every step on that model. Empty body = profile settings |
 | `GET` | `/api/resumes/:id/download-cover-letter?format=pdf\|txt` | JWT | Cover letter (written on first download) |
 | `DELETE` | `/api/resumes/bulk/delete` | JWT | Body `{ ids: string[] }` |
 | `DELETE` | `/api/resumes/:id` | JWT | Delete resume |

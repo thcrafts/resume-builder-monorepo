@@ -15,6 +15,8 @@ import {
   getFilenameFromContentDisposition,
   idbGet,
   idbPut,
+  supportsSaveFilePicker,
+  tryOverwriteStoredHandle,
 } from "./downloadPdfWithOverwrite";
 
 /*
@@ -195,10 +197,33 @@ async function saveInBrowser(id: string, kind: FolderFileKind, options: SaveOpti
     }
   }
   if (options.auto) {
-    // No click: the save dialog isn't allowed, so a plain download.
-    fallbackAnchorDownload(blob, fileName);
-    toast.success(`Downloaded ${fileName}`);
-    return { mode: "download", fileName };
+    // A plain download can't replace a file (the browser adds " (1)").
+    if (!supportsSaveFilePicker()) {
+      fallbackAnchorDownload(blob, fileName);
+      toast.success(`Downloaded ${fileName}`);
+      return { mode: "download", fileName };
+    }
+    if (await tryOverwriteStoredHandle(fileName, blob, { mayAsk: false }).catch(() => false)) {
+      toast.success(`Replaced ${fileName}`);
+      return { mode: "overwrite", fileName };
+    }
+    // Asking for access or a place to save needs a click.
+    const toastId = toast.info(
+      <ActionToast
+        text={`Resume ready: ${fileName}`}
+        action="Save (replace)"
+        onAction={() => {
+          toast.dismiss(toastId);
+          void saveInBrowser(id, kind, { auto: false }).catch((error: unknown) => {
+            if (!(error instanceof DOMException && error.name === "AbortError")) {
+              toast.error("Could not save the resume");
+            }
+          });
+        }}
+      />,
+      { autoClose: false },
+    );
+    return { mode: "failed", fileName };
   }
   const result = await downloadPdfWithOverwrite(blob, {
     contentDisposition: `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`,

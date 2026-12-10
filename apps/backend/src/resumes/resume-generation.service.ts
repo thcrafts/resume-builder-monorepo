@@ -17,10 +17,18 @@ import { formatAiProviderError } from '../ai/format-ai-error';
 import {
   DEFAULT_GENERATION_MODE,
   isGenerationMode,
+  type GenerationMode,
 } from '@resume-builder/shared';
 import { withAiUsage } from '../openrouter/usage-context';
 import { ChunkedResumeBuilder } from './chunked-resume.builder';
 import { JobApplicationsService } from '../jobs/job-applications.service';
+
+/** Per-run choices (Regenerate); unset fields use the user's settings. */
+export interface GenerationOverrides {
+  mode?: GenerationMode;
+  /** OpenRouter model id that runs every step instead of the mode's models. */
+  model?: string;
+}
 
 @Injectable()
 export class ResumeGenerationService {
@@ -46,6 +54,7 @@ export class ResumeGenerationService {
     userId: string,
     userName: string,
     userTemplate?: string,
+    overrides: GenerationOverrides = {},
   ) {
     try {
       const resume = await this.resumeModel
@@ -63,13 +72,16 @@ export class ResumeGenerationService {
       const apiKeys = await this.usersService.getApiKeysForUser(userId);
       const resumeSettings = await this.usersService.getResumeSettings(userId);
 
-      const mode = isGenerationMode(user.generationMode)
-        ? user.generationMode
-        : DEFAULT_GENERATION_MODE;
+      const mode = isGenerationMode(overrides.mode)
+        ? overrides.mode
+        : isGenerationMode(user.generationMode)
+          ? user.generationMode
+          : DEFAULT_GENERATION_MODE;
       const { resumeJson, threadId, primaryModel, generationMeta } =
         await withAiUsage({ userId, resumeId, purpose: 'resume', mode }, () =>
           this.chunkedBuilder.run({
             mode,
+            model: overrides.model,
             resumeId,
             jobDescription: resume.jobDescription,
             roleType: resume.roleType,

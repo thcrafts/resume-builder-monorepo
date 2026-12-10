@@ -53,7 +53,10 @@ import { UsersService } from '../users/users.service';
 import { getResumePdfSettings } from '@resume-builder/shared';
 import { formatAiProviderError } from '../ai/format-ai-error';
 import { CoverLetterPdfService } from './cover-letter-pdf.service';
-import { ResumeGenerationService } from './resume-generation.service';
+import {
+  ResumeGenerationService,
+  type GenerationOverrides,
+} from './resume-generation.service';
 import {
   isValidTemplate,
   MISSING_OPENROUTER_KEY_MESSAGE,
@@ -182,6 +185,7 @@ export class ResumesService implements OnApplicationBootstrap {
     userId: string,
     userName: string,
     userTemplate?: string,
+    overrides?: GenerationOverrides,
   ): Promise<void> {
     const resume = await this.resumeModel
       .findOne({ _id: resumeId, userId })
@@ -215,7 +219,7 @@ export class ResumesService implements OnApplicationBootstrap {
       .exec();
 
     this.resumeGenerationService
-      .generateResume(resumeId, userId, userName, userTemplate)
+      .generateResume(resumeId, userId, userName, userTemplate, overrides)
       .catch((error) => {
         // generateResume already marked the resume failed.
         this.logger.error(

@@ -75,6 +75,15 @@ sequenceDiagram
   Svc-->>UI: PDF attachment (application/pdf)
 ```
 
+### Regenerate a completed resume
+
+**Regenerate…** in a resume's ⋯ menu opens a dialog:
+
+- **Normal / Optimization** — starts at the profile's mode; applies to this run only (the profile is unchanged).
+- **Use a specific model for every step** (optional) — every AI step runs on the chosen model instead of the mode's models.
+
+`POST /api/resumes/:id/regenerate` with `{ mode?, model? }` → `retryResume(..., overrides)` → `ResumeGenerationService.generateResume(..., overrides)` → `ChunkedResumeBuilder.resolveStepModels(mode, model)`. First-time generation, Retry and the extension send no overrides and use the profile's mode.
+
 ### Retry failed AI resume
 
 ```mermaid

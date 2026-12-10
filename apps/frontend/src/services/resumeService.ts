@@ -3,6 +3,7 @@ import ApiClient from "./apiClient";
 import { fetchBlobDownload, fetchBlobPost } from "./blobDownload";
 import { notifySessionExpired } from "../utils/sessionExpiredHandler";
 import { getAuthHeaders } from "../utils/authSession";
+import type { GenerationMode } from "./userService";
 
 export interface GenerateResumeDto {
   companyName: string;
@@ -307,9 +308,17 @@ export const retryResume = async (id: string) => {
   return res.data;
 };
 
-export const regenerateResume = async (id: string) => {
+/** Regenerate choices for one run; unset fields use the profile's settings. */
+export interface RegenerateOptions {
+  mode?: GenerationMode;
+  /** OpenRouter model id that runs every step instead of the mode's models. */
+  model?: string;
+}
+
+export const regenerateResume = async (id: string, options: RegenerateOptions = {}) => {
   const res = await api.post<{ message: string }>(
     `/api/resumes/${id}/regenerate`,
+    options,
   );
   return res.data;
 };

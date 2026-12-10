@@ -27,8 +27,10 @@ import {
   searchResumeIds,
   type ResumeResponse,
   type CoverLetterFormat,
+  type RegenerateOptions,
 } from "../../services/resumeService";
 import QuestionsDialog from "../../components/resumes/QuestionsDialog";
+import RegenerateDialog from "../../components/resumes/RegenerateDialog";
 import { useAiModels } from "../../components/common/AiModelsContext";
 import { resolveModelSelectionInCatalog } from "../../constants/aiModels";
 import { saveDuplicateResumeDraft } from "../../constants/duplicateResumeDraft";
@@ -226,6 +228,7 @@ const Resumes: React.FC = () => {
   const [downloaded, setDownloaded] = React.useState<Set<string>>(() => loadDownloadedResumePdfIds());
   const [coverBusy, setCoverBusy] = React.useState<Set<string>>(new Set());
   const [retryingId, setRetryingId] = React.useState<string | null>(null);
+  const [regenTarget, setRegenTarget] = React.useState<ResumeResponse | null>(null);
   const [jobBusy, setJobBusy] = React.useState<Set<string>>(new Set());
   const [menu, setMenu] = React.useState<MenuState>(null);
   const menuRef = React.useRef<HTMLDivElement>(null);
@@ -314,11 +317,11 @@ const Resumes: React.FC = () => {
     }
   };
 
-  const handleRestart = async (resume: ResumeResponse, mode: "retry" | "regenerate") => {
+  const handleRestart = async (resume: ResumeResponse, mode: "retry" | "regenerate", options?: RegenerateOptions) => {
     setMenu(null);
     setRetryingId(resume._id);
     try {
-      await (mode === "regenerate" ? regenerateResume(resume._id) : retryResume(resume._id));
+      await (mode === "regenerate" ? regenerateResume(resume._id, options) : retryResume(resume._id));
       markForAutoSave(resume._id);
       clearProgress(resume._id);
       setResumes((prev) =>
@@ -723,9 +726,12 @@ const Resumes: React.FC = () => {
                 role="menuitem"
                 className={menuItem}
                 disabled={menu.resume.status !== "completed" || menu.resume.generationSource === "manual" || retryingId === menu.resume._id}
-                onClick={() => void handleRestart(menu.resume, "regenerate")}
+                onClick={() => {
+                  setRegenTarget(menu.resume);
+                  setMenu(null);
+                }}
               >
-                <RefreshCw className="h-4 w-4 text-muted-foreground" /> Regenerate
+                <RefreshCw className="h-4 w-4 text-muted-foreground" /> Regenerate…
               </button>
               <div className="my-1 h-px bg-border" />
               <button
@@ -743,6 +749,15 @@ const Resumes: React.FC = () => {
           )}
         </div>
       ) : null}
+
+      <RegenerateDialog
+        resume={regenTarget}
+        onClose={() => setRegenTarget(null)}
+        onConfirm={(resume, options) => {
+          setRegenTarget(null);
+          void handleRestart(resume, "regenerate", options);
+        }}
+      />
 
       <Dialog
         open={Boolean(metaResume)}

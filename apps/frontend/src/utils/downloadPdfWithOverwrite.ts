@@ -58,7 +58,7 @@ export function getFilenameFromContentDisposition(
   return plain || fallback;
 }
 
-function supportsSaveFilePicker(): boolean {
+export function supportsSaveFilePicker(): boolean {
   return typeof window !== "undefined" && "showSaveFilePicker" in window;
 }
 
@@ -126,26 +126,6 @@ async function storeFileHandle(
   });
 }
 
-async function ensureReadWritePermission(
-  handle: FileSystemFileHandleWithPermission,
-): Promise<boolean> {
-  const opts = { mode: "readwrite" as const };
-
-  if (typeof handle.queryPermission === "function") {
-    const state = await handle.queryPermission(opts);
-    if (state === "granted") {
-      return true;
-    }
-  }
-
-  if (typeof handle.requestPermission === "function") {
-    const state = await handle.requestPermission(opts);
-    return state === "granted";
-  }
-
-  return true;
-}
-
 async function writeToFileHandle(
   handle: FileSystemFileHandle,
   pdfBlob: Blob,
@@ -192,6 +172,45 @@ export function fallbackAnchorDownload(pdfBlob: Blob, filename: string): void {
   window.URL.revokeObjectURL(url);
 }
 
+/**
+ * Overwrite the file this browser saved under `filename` before. Without a
+ * click (`mayAsk` false) only works when write access is already granted.
+ * False when there is no such file or no access; a stale handle is dropped.
+ */
+export async function tryOverwriteStoredHandle(
+  filename: string,
+  pdfBlob: Blob,
+  options: { mayAsk: boolean },
+): Promise<boolean> {
+  if (!supportsSaveFilePicker()) return false;
+  const handle = (await getStoredFileHandle(filename).catch(() => null)) as
+    | FileSystemFileHandleWithPermission
+    | null;
+  if (!handle) return false;
+
+  const opts = { mode: "readwrite" as const };
+  let state = await handle.queryPermission?.(opts);
+  if (state !== "granted" && options.mayAsk) {
+    state = await handle.requestPermission?.(opts);
+  }
+  if (state !== "granted") return false;
+
+  try {
+    await writeToFileHandle(handle, pdfBlob);
+    return true;
+  } catch (error) {
+    // Moved or deleted since: forget it so the next save asks where to save.
+    if (
+      error instanceof DOMException &&
+      (error.name === "NotFoundError" || error.name === "NotAllowedError")
+    ) {
+      await idbPut(filename, null).catch(() => undefined);
+      return false;
+    }
+    throw error;
+  }
+}
+
 export type PdfOverwriteDownloadResult = {
   mode: "overwrite" | "created" | "fallback";
   filename: string;
@@ -221,15 +240,8 @@ export async function downloadPdfWithOverwrite(
   }
 
   try {
-    const existing = await getStoredFileHandle(filename);
-    if (existing) {
-      const allowed = await ensureReadWritePermission(
-        existing as FileSystemFileHandleWithPermission,
-      );
-      if (allowed) {
-        await writeToFileHandle(existing, pdfBlob);
-        return { mode: "overwrite", filename };
-      }
+    if (await tryOverwriteStoredHandle(filename, pdfBlob, { mayAsk: true })) {
+      return { mode: "overwrite", filename };
     }
 
     await pickAndSavePdf(filename, pdfBlob);

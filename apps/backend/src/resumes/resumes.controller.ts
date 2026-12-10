@@ -46,6 +46,10 @@ import {
 } from './dto/extract-job-posting.dto';
 import { type FromJsonDto, fromJsonSchema } from './dto/from-json.dto';
 import {
+  type RegenerateResumeDto,
+  regenerateResumeSchema,
+} from './dto/regenerate-resume.dto';
+import {
   type UpdateResumeDto,
   updateResumeSchema,
 } from './dto/update-resume.dto';
@@ -461,12 +465,19 @@ export class ResumesController {
 
   @UseGuards(JwtAuthGuard)
   @Post(':id/regenerate')
-  async regenerate(@Request() req: AuthedRequest, @Param('id') id: string) {
+  @UsePipes(new ZodValidationPipe(regenerateResumeSchema))
+  async regenerate(
+    @Request() req: AuthedRequest,
+    @Param('id') id: string,
+    @Body() regenerateDto: RegenerateResumeDto,
+  ) {
+    // Mode / model apply to this run only; the profile setting is unchanged.
     await this.resumesService.retryResume(
       id,
       req.user._id,
       req.user.name,
       req.user.template,
+      { mode: regenerateDto.mode, model: regenerateDto.model },
     );
 
     return { message: 'Resume regeneration started' };

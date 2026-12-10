@@ -168,9 +168,22 @@ export class ChunkedResumeBuilder {
 
   /**
    * normal: the tuned per-step defaults. optimized: every step on the
-   * cheapest vetted economy model OpenRouter lists right now.
+   * cheapest vetted economy model OpenRouter lists right now. A chosen
+   * model (Regenerate) runs every step instead.
    */
-  async resolveStepModels(mode: GenerationMode): Promise<StepModels> {
+  async resolveStepModels(
+    mode: GenerationMode,
+    model?: string,
+  ): Promise<StepModels> {
+    if (model) {
+      return {
+        jdExtraction: model,
+        summary: model,
+        experience: model,
+        skills: model,
+        experienceSkills: model,
+      };
+    }
     if (mode === 'optimized') {
       const economy = await this.modelsService.getEconomyModel();
       return {
@@ -241,6 +254,8 @@ export class ChunkedResumeBuilder {
     apiKeys: UserApiKeys;
     resumeSettings: ResumeSettings;
     mode?: GenerationMode;
+    /** Run every step on this model instead of the mode's models. */
+    model?: string;
   }): Promise<ChunkedGenerationResult> {
     const mode = options.mode ?? 'normal';
     const validation = validateCandidateProfile({
@@ -260,7 +275,7 @@ export class ChunkedResumeBuilder {
     const sortedCompanies = sortCompaniesByOrder(options.user.companies);
     const cleanedJd = cleanText(options.jobDescription);
 
-    const models = await this.resolveStepModels(mode);
+    const models = await this.resolveStepModels(mode, options.model);
     const {
       summary: summaryModel,
       experience: experienceModel,

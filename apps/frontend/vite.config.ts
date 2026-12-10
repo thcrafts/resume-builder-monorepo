@@ -11,6 +11,7 @@ import {
 } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
+import basicSsl from '@vitejs/plugin-basic-ssl'
 
 const sharedRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -175,13 +176,19 @@ export default defineConfig(async ({ mode }) => {
   }, 15_000)
   refreshTimer.unref?.()
 
+  // VITE_HTTPS=1: serve over https with a self-signed certificate, so other
+  // computers on the network get a secure page (browsers only let secure
+  // pages overwrite a saved file or write into a chosen folder).
+  const https = env.VITE_HTTPS === '1'
+  if (https) console.log('[vite] https on (self-signed certificate)')
+
   const apiProxy = buildProxyOptions(targetRef)
   const socketProxy = buildProxyOptions(targetRef)
   socketProxy.ws = true
 
   return {
     customLogger: createQuietProxyLogger(),
-    plugins: [react(), tailwindcss()],
+    plugins: [react(), tailwindcss(), ...(https ? [basicSsl()] : [])],
     resolve: {
       extensionAlias: {
         '.js': ['.ts', '.js'],

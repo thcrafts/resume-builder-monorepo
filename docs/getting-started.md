@@ -178,6 +178,18 @@ boards, newest first. Search by title or company, filter by region and date.
    another computer, Settings lets you choose a folder in Chrome or Edge over
    https; otherwise the file goes to that browser's Downloads folder.
 
+   **Replacing instead of "Eric Wang (1).pdf" (other computers).** A browser
+   can only replace an existing file from a secure page (`https` or
+   `localhost`). On plain `http://192.168.x.x:5173` every download is a new
+   file. Open Rolefit over https (see step 7), then either choose a folder in
+   **Settings → Resume folder**, or download once and pick *Replace* in the
+   save dialog. Later downloads replace that file. A resume that finishes
+   generating replaces it by itself when the browser already has access;
+   otherwise a **Save (replace)** button appears.
+
+   **Regenerate…** (⋯ menu on a resume) asks for Normal or Optimization for
+   that run, and optionally one model to use for every step.
+
 **Resume for a job that isn't on the board:** on the **Resumes** page click
 **Generate resume**, type the company, role and job description, and generate.
 You can also switch the builder to *From JSON* to save a resume you already
@@ -248,6 +260,15 @@ Each person registers their own account and uses their own OpenRouter key.
 4. Others open `http://192.168.1.20:5173` (your IP) in their browser and register.
 5. Extension users on other computers set the server address to
    `http://192.168.1.20:3001`.
+
+**Recommended: https for other computers.** Add `VITE_HTTPS=1` to
+`apps/frontend/.env` (create it from `.env.example`) and restart
+`npm run dev`. Others then open `https://192.168.1.20:5173` and accept the
+certificate warning once (*Advanced → Proceed*). Over https, downloaded
+resumes replace the old file instead of piling up as "Name (1).pdf", and a
+resume folder can be chosen in Settings. Alternative without https, in Chrome
+or Edge only: open `chrome://flags/#unsafely-treat-insecure-origin-as-secure`
+(`edge://flags/...`), add `http://192.168.1.20:5173`, enable it and relaunch.
 
 **Check:** from a phone or second computer on the same network, the sign-in
 page opens.

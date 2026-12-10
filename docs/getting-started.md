@@ -113,10 +113,13 @@ terminal): `infra` (Docker), `backend` (API), `frontend` (website) and
 
 | What | Address |
 |---|---|
-| Website | <http://localhost:5173> |
+| Website | <https://localhost:5173> |
 | API | <http://localhost:3001/api> |
 
-**Check:** open <http://localhost:5173> — you see the sign-in page.
+**Check:** open <https://localhost:5173> — you see the sign-in page. The
+first time, the browser warns about the certificate (the website uses its own
+self-signed one): click **Advanced → Proceed to localhost**. Each browser asks
+once. Plain `http://` does not work on port 5173.
 
 > The job collector needs a few minutes on the first run to fill the job board
 > (it looks back 3 days). After that it keeps checking for new postings on its
@@ -173,19 +176,21 @@ boards, newest first. Search by title or company, filter by region and date.
    the role and company), and the extension uploads it to applications as
    just `Eric Wang.pdf`.
 
-   Saving into the folder works when you open Rolefit on the computer running
-   it (`localhost` or that computer's network address, http or https). On
-   another computer, Settings lets you choose a folder in Chrome or Edge over
-   https; otherwise the file goes to that browser's Downloads folder.
+   **Each save replaces the file**, never "Eric Wang (1).pdf":
 
-   **Replacing instead of "Eric Wang (1).pdf" (other computers).** A browser
-   can only replace an existing file from a secure page (`https` or
-   `localhost`). On plain `http://192.168.x.x:5173` every download is a new
-   file. Open Rolefit over https (see step 7), then either choose a folder in
-   **Settings → Resume folder**, or download once and pick *Replace* in the
-   save dialog. Later downloads replace that file. A resume that finishes
-   generating replaces it by itself when the browser already has access;
-   otherwise a **Save (replace)** button appears.
+   - *On the computer running Rolefit* (`https://localhost:5173`): the app
+     writes the file into the folder from **Settings → Resume folder**
+     (default `Documents\Resumes`). When Rolefit runs inside WSL, that is the
+     Windows folder (`C:\Users\you\Documents\Resumes`), and Windows paths
+     can be typed in Settings.
+   - *On another computer* (Chrome or Edge): choose a folder once in
+     **Settings → Resume folder**. Every save, including the automatic one
+     when a resume finishes, replaces the file there. Without a chosen folder,
+     the first **Download** asks where to save; pick *Replace* and later
+     downloads replace that file. When the browser needs permission again
+     (after a restart), a **Save (replace)** button appears.
+   - Firefox and Safari can't replace files from a web page: they always save
+     a new copy in Downloads. Use Chrome or Edge.
 
    **Regenerate…** (⋯ menu on a resume) asks for Normal or Optimization for
    that run, and optionally one model to use for every step.
@@ -257,18 +262,29 @@ Each person registers their own account and uses their own OpenRouter key.
 
    Make sure the network is set to **Private** in Windows settings.
 3. Start Rolefit as usual with `npm run dev`.
-4. Others open `http://192.168.1.20:5173` (your IP) in their browser and register.
+4. Others open `https://192.168.1.20:5173` (your IP) in their browser, accept
+   the certificate warning once (**Advanced → Proceed**), and register.
 5. Extension users on other computers set the server address to
    `http://192.168.1.20:3001`.
 
-**Recommended: https for other computers.** Add `VITE_HTTPS=1` to
-`apps/frontend/.env` (create it from `.env.example`) and restart
-`npm run dev`. Others then open `https://192.168.1.20:5173` and accept the
-certificate warning once (*Advanced → Proceed*). Over https, downloaded
-resumes replace the old file instead of piling up as "Name (1).pdf", and a
-resume folder can be chosen in Settings. Alternative without https, in Chrome
-or Edge only: open `chrome://flags/#unsafely-treat-insecure-origin-as-secure`
-(`edge://flags/...`), add `http://192.168.1.20:5173`, enable it and relaunch.
+The website is served over https so that browsers on other computers may
+replace downloaded resumes (over plain http they save "Name (1).pdf").
+`VITE_HTTPS=0` in `apps/frontend/.env` switches back to http.
+
+**Rolefit inside WSL:** by default other computers can't reach programs
+running in WSL. Put this in `C:\Users\<you>\.wslconfig` (Windows 11 22H2+),
+then run `wsl --shutdown` and start Rolefit again:
+
+```ini
+[wsl2]
+networkingMode=mirrored
+```
+
+and, once, in an **admin** PowerShell:
+
+```powershell
+Set-NetFirewallHyperVVMSetting -Name '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -DefaultInboundAction Allow
+```
 
 **Check:** from a phone or second computer on the same network, the sign-in
 page opens.

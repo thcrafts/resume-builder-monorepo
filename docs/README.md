@@ -46,7 +46,7 @@ with nothing installed) or the quick install in the
 `npm run dev`.
 
 - Backend: http://localhost:3001/api  
-- Frontend: http://localhost:5173  
+- Frontend: https://localhost:5173 (self-signed certificate; `VITE_HTTPS=0` = http)  
 
 Optional frontend env (`apps/frontend/.env`):
 

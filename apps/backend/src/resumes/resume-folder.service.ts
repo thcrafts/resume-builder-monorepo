@@ -2,7 +2,7 @@ import { ConflictException, Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { mkdir, stat, writeFile } from 'fs/promises';
 import type { Model } from 'mongoose';
-import { isAbsolute, join } from 'path';
+import { join } from 'path';
 import {
   coverLetterFileName,
   coverLetterUploadName,
@@ -10,7 +10,11 @@ import {
   uploadFileName,
 } from '@resume-builder/shared';
 
-import { resolveDownloadFolder } from '../common/download-folder';
+import {
+  isAbsoluteFolder,
+  resolveDownloadFolder,
+  toFsPath,
+} from '../common/download-folder';
 import { User } from '../users/schemas/user.schema';
 import { ResumesService } from './resumes.service';
 
@@ -53,7 +57,7 @@ export class ResumeFolderService {
 
   async status(userId: string): Promise<FolderState> {
     const folder = await this.folderFor(userId);
-    return { folder, exists: await isDirectory(folder) };
+    return { folder, exists: await isDirectory(toFsPath(folder)) };
   }
 
   /** Check a folder (default: the saved one), creating it when asked. */
@@ -63,18 +67,18 @@ export class ResumeFolderService {
     create: boolean,
   ): Promise<FolderState & { created: boolean }> {
     const folder = path?.trim() || (await this.folderFor(userId));
-    if (!isAbsolute(folder)) {
+    if (!isAbsoluteFolder(folder)) {
       throw new ConflictException({
         code: 'FOLDER_INVALID',
         folder,
         message: 'The resume folder must be a full path.',
       });
     }
-    if (await isDirectory(folder)) {
+    if (await isDirectory(toFsPath(folder))) {
       return { folder, exists: true, created: false };
     }
     if (!create) return { folder, exists: false, created: false };
-    await mkdir(folder, { recursive: true });
+    await mkdir(toFsPath(folder), { recursive: true });
     return { folder, exists: true, created: true };
   }
 
@@ -116,9 +120,12 @@ export class ResumeFolderService {
         ? resumeFileName(userName, roleType, companyName)
         : uploadFileName(userName);
     }
-    const path = join(folder, fileName);
+    // Shown as typed (C:\...\Name.pdf in WSL); written through toFsPath.
+    const path = /^[A-Za-z]:[\\/]/.test(folder)
+      ? `${folder.replace(/[\\/]+$/, '')}\\${fileName}`
+      : join(folder, fileName);
     try {
-      await writeFile(path, pdf);
+      await writeFile(join(toFsPath(folder), fileName), pdf);
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
       if (code === 'EBUSY' || code === 'EPERM' || code === 'EACCES') {

@@ -11,8 +11,10 @@ import { User, UserDocument } from './schemas/user.schema';
 import { InjectModel } from '@nestjs/mongoose';
 import * as bcrypt from 'bcrypt';
 import { EncryptionService } from '../crypto/encryption.service';
-import { isAbsolute } from 'path';
-import { resolveDownloadFolder } from '../common/download-folder';
+import {
+  isAbsoluteFolder,
+  resolveDownloadFolder,
+} from '../common/download-folder';
 import {
   MISSING_OPENROUTER_KEY_MESSAGE,
   isGenerationMode,
@@ -175,7 +177,7 @@ export class UsersService {
     }
     if (updateUserDto.downloadFolder !== undefined) {
       const folder = updateUserDto.downloadFolder.trim();
-      if (folder && !isAbsolute(folder)) {
+      if (folder && !isAbsoluteFolder(folder)) {
         throw new BadRequestException(
           'Download folder must be a full path, e.g. C:\\Users\\you\\Documents\\Resumes',
         );

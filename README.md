@@ -77,7 +77,7 @@ Starts infrastructure, backend, frontend and the job collector together, and
 first re-runs the setup checks quickly (anything missing is fixed on the spot —
 so after cloning, `npm run dev` alone also works). Ctrl+C stops everything.
 
-- App: http://localhost:5173 — register, then add your OpenRouter API key in **Settings**
+- App: https://localhost:5173 — accept the certificate warning once (Advanced → Proceed), register, then add your OpenRouter API key in **Settings**
 - API: http://localhost:3001/api
 - Typesense: http://localhost:8118
 

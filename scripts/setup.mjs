@@ -201,7 +201,7 @@ if (!QUICK && !CHECK) {
   npm run infra:up       / infra:down / infra:status    Docker infrastructure
   npm run doctor         check the installation
 
-  App: http://localhost:5173   API: http://localhost:3001/api
+  App: https://localhost:5173   API: http://localhost:3001/api
 `);
 }
 if (CHECK) console.log(green('\nEverything looks good.'));

@@ -176,11 +176,15 @@ export default defineConfig(async ({ mode }) => {
   }, 15_000)
   refreshTimer.unref?.()
 
-  // VITE_HTTPS=1: serve over https with a self-signed certificate, so other
-  // computers on the network get a secure page (browsers only let secure
-  // pages overwrite a saved file or write into a chosen folder).
-  const https = env.VITE_HTTPS === '1'
-  if (https) console.log('[vite] https on (self-signed certificate)')
+  // https (self-signed) unless VITE_HTTPS=0: browsers only let a secure page
+  // overwrite a saved file or write into a chosen folder, and other computers
+  // on the network only get a secure page over https.
+  const https = env.VITE_HTTPS !== '0'
+  console.log(
+    https
+      ? '[vite] https on (self-signed certificate; VITE_HTTPS=0 turns it off)'
+      : '[vite] https off: other computers save "Name (1).pdf" instead of replacing',
+  )
 
   const apiProxy = buildProxyOptions(targetRef)
   const socketProxy = buildProxyOptions(targetRef)

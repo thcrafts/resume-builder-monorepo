@@ -18,8 +18,11 @@ yarn-debug.log*
 yarn-error.log*
 lerna-debug.log*
 
-# Environment
+# Environment: real values (secrets) stay local; the *.env.example templates
+# are committed. Copy one to .env next to it and fill it in.
 .env
+.env.*
+!.env.example
 *.local
 
 # OS

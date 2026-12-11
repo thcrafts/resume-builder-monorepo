@@ -7,6 +7,7 @@ import {
   defineConfig,
   loadEnv,
   type Logger,
+  type Plugin,
   type ProxyOptions,
 } from 'vite'
 import react from '@vitejs/plugin-react'
@@ -77,6 +78,45 @@ async function resolveNestProxyTarget(port: string): Promise<string> {
   if (lan) return `http://${lan}:${port}`
   // Last resort only — Cursor often owns this and returns 404.
   return `http://127.0.0.1:${port}`
+}
+
+/**
+ * Plain http on the https port gets a redirect to https instead of an empty
+ * reply: people type "192.168.1.20:5173" and the browser picks http. A TLS
+ * handshake starts with byte 0x16; any other first byte is plain http.
+ */
+function redirectHttpToHttps(): Plugin {
+  return {
+    name: 'rolefit:redirect-http-to-https',
+    configureServer(server) {
+      const tlsServer = server.httpServer
+      if (!tlsServer) return
+      const tlsListeners = tlsServer.listeners('connection') as Array<
+        (socket: net.Socket) => void
+      >
+      tlsServer.removeAllListeners('connection')
+      tlsServer.on('connection', (socket: net.Socket) => {
+        socket.once('data', (chunk: Buffer) => {
+          socket.pause()
+          socket.unshift(chunk)
+          if (chunk[0] === 0x16) {
+            for (const listener of tlsListeners) listener.call(tlsServer, socket)
+            socket.resume()
+            return
+          }
+          const head = chunk.toString('latin1')
+          const path = /^[A-Z]+ (\S+) HTTP/.exec(head)?.[1] ?? '/'
+          const host = /\r\nhost:\s*([^\r\n]+)/i.exec(head)?.[1]?.trim()
+          const location = `https://${host || 'localhost'}${path.startsWith('/') ? path : '/'}`
+          socket.end(
+            `HTTP/1.1 301 Moved Permanently\r\nLocation: ${location}\r\n` +
+              'Content-Length: 0\r\nConnection: close\r\n\r\n',
+          )
+        })
+        socket.on('error', () => socket.destroy())
+      })
+    },
+  }
 }
 
 /** Drop Vite's noisy proxy stacks when the browser aborts mid-response. */
@@ -192,7 +232,11 @@ export default defineConfig(async ({ mode }) => {
 
   return {
     customLogger: createQuietProxyLogger(),
-    plugins: [react(), tailwindcss(), ...(https ? [basicSsl()] : [])],
+    plugins: [
+      react(),
+      tailwindcss(),
+      ...(https ? [basicSsl(), redirectHttpToHttps()] : []),
+    ],
     resolve: {
       extensionAlias: {
         '.js': ['.ts', '.js'],

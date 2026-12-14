@@ -304,6 +304,13 @@ class Store:
                                       {"$set": {"closedAt": datetime.now(UTC), "indexed": False}})
         return saved
 
+    def close_expired_feed_jobs(self, platform: str, now: datetime) -> int:
+        result = self.jobs.update_many(
+            {"platformKey": platform, "expiresAt": {"$lte": now}, "closedAt": None},
+            {"$set": {"closedAt": now, "indexed": False}},
+        )
+        return result.modified_count
+
     def latest_posted_at(self) -> datetime | None:
         """Posting time of the newest job collected so far (future dates ignored)."""
         doc = self.jobs.find_one({"postedAt": {"$lte": datetime.now(UTC)}}, {"postedAt": 1},
@@ -349,6 +356,8 @@ class Store:
                 "salary": row["salary"],
                 "employmentType": row["employment_type"],
             }
+            if row.get("expires_at"):
+                doc["expiresAt"] = row["expires_at"]
             # Same URL twice in one batch: keep one, on the earlier day.
             twin = by_url.get(doc["canonicalUrl"]) if doc["canonicalUrl"] else None
             if twin:
@@ -377,6 +386,7 @@ class Store:
                 # Keep the stored job's identity (board, external id); refresh the rest.
                 for key in ("platform", "platformKey", "boardSlug", "externalId", "companySlug"):
                     doc.pop(key)
+                doc.pop("expiresAt", None)
                 doc["_id"] = stored["_id"]
                 existing[stored["_id"]] = stored
             target = merged.get(doc["_id"])

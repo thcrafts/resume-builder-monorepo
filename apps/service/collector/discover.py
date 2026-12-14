@@ -14,7 +14,7 @@ import re
 from collections import Counter
 from pathlib import Path
 from urllib.parse import urlparse
-from urllib.request import Request, urlopen
+from . import net
 
 from .config import DATA_DIR
 
@@ -135,9 +135,7 @@ def parse_openats(text):
 
 
 def fetch(url):
-    req = Request(url, headers={"User-Agent": "WorldwideATSCollector/3.0 (public source attribution)", "Accept": "text/plain,application/json,text/csv"})
-    with urlopen(req, timeout=90) as response:
-        return response.read().decode("utf-8-sig")
+    return net.fetch(url, retries=1, timeout=30, conditional=True)
 
 
 def read_local(out, path):

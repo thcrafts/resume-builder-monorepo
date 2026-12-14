@@ -27,7 +27,7 @@ from collections import Counter, deque
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from datetime import datetime, timedelta
 
-from . import discover, net
+from . import discover, himalayas, monthly, net
 from .adapters import SUPPORTED, ScanContext, jobs_workable_global, process_board
 from .company_names import CompanyNames
 from .compat import UTC
@@ -67,7 +67,7 @@ def wait_seconds(seconds: float) -> None:
 
 def load_boards(cfg: RunnerConfig, force_refresh: bool = False) -> list[tuple[str, str, str]]:
     path = discover.BOARDS_FILE
-    stale = not path.exists() or (time.time() - path.stat().st_mtime > cfg.discover_hours * 3600)
+    stale = not path.exists()
     if stale or force_refresh:
         log("refreshing board directory from public sources…")
         failures: list[str] = []
@@ -189,6 +189,12 @@ class Service:
         self.queue: deque = deque()
         self.in_flight: dict[Future, tuple] = {}
         self.workable_future: Future | None = None
+        self.himalayas_future: Future | None = None
+        self.review_future: Future | None = None
+        self.review_month = ""
+        self.review_retry_at = 0.0
+        self.flushed_usage: dict[str, int] = {}
+        self.flushed_recovered = 0
         self.run_id = None
         self.coverage: dict = {}
         self.transport_failures: dict[str, float] = {}
@@ -197,7 +203,7 @@ class Service:
         self.next_probe = 0.0
         self.recovery_keys: set[str] = set()
         self.ramp_until = 0.0
-        self.recovery_start_jobs = 0
+        self.recovery_new_jobs = 0
         self.recovery_start_boards = 0
         self.recovery_start_bytes = 0
         self.recovery_failed: set[str] = set()
@@ -228,9 +234,25 @@ class Service:
             self.pending_checkpoints = []
         except Exception as exc:  # noqa: BLE001
             log(f"checkpoint write failed: {exc}")
+        month = datetime.now(UTC).strftime("%Y-%m")
+        usage = net.network_usage()
+        increments = {name: total - self.flushed_usage.get(name, 0) for name, total in usage.items()}
+        increments["recoveredJobs"] = self.stats["recovered"] - self.flushed_recovered
+        if any(increments.values()):
+            self.store.state.update_one({"_id": f"collector_usage:{month}"}, {
+                "$inc": {f"value.{name}": count for name, count in increments.items()}
+            }, upsert=True)
+            self.flushed_usage = usage
+            self.flushed_recovered = self.stats["recovered"]
         self.stats["indexed"] += self.store.index_pending(limit=100_000 if final else 5000)
         self.store.acquire_lease()  # renew
-        self.store.update_run(self.run_id, boardsChecked=self.stats["boards"], jobsUpserted=self.stats["jobs"],
+        network = {
+            "status": "paused" if self.outage_since else "recovering" if self.recovery_keys else "online",
+            "pendingBoards": len(self.recovery_keys),
+            "incompleteBoards": len(self.recovery_failed),
+            "outageSince": self.outage_since,
+        }
+        self.store.update_run(self.run_id, network=network, boardsChecked=self.stats["boards"], jobsUpserted=self.stats["jobs"],
                               detailsSkipped=self.stats["skipped"], errors=self.stats["errors"],
                               errorSamples=self.errors, coverage=self.coverage)
 
@@ -245,17 +267,20 @@ class Service:
         downtime = now - self.outage_since
         self.outage_since = None
         self.transport_failures.clear()
+        self.store.set_state("network_recovery_active", True)
         self.store.set_state("network_outage_since", None)
         self.probe_delay = 15
         self.ramp_until = time.monotonic() + RECOVERY_RAMP_SECONDS
         interrupted = {key for key, cp in self.checkpoints.items() if cp.get("transportFailed")}
         self.recovery_keys.update(interrupted)
-        self.recovery_start_jobs = self.stats["newJobs"]
+        self.recovery_new_jobs = 0
         self.recovery_start_boards = self.stats["boards"]
         self.recovery_start_bytes = net.network_usage().get("bytes", 0)
         self.recovery_failed.clear()
         # Limit recovery to boards still in the current directory.
         self.recovery_keys.intersection_update(map(board_key, self.boards))
+        if not self.recovery_keys:
+            self.store.set_state("network_recovery_active", False)
         self.refill_queue()
         log(f"connection restored after {str(downtime).split('.')[0]}; "
             f"catching up on {len(self.recovery_keys):,} interrupted boards")
@@ -281,7 +306,7 @@ class Service:
     # -- workable global feed --
 
     def maybe_start_workable(self, executor: ThreadPoolExecutor) -> None:
-        if self.workable_future is not None:
+        if self.cfg.workable_global_hours == 0 or self.workable_future is not None:
             return
         last = self.store.get_state("workable_global_at")
         if last and datetime.now(UTC) - last < timedelta(hours=self.cfg.workable_global_hours):
@@ -313,12 +338,96 @@ class Service:
         if ok:
             self.store.set_state("workable_global_succeeded_at", self.workable_started_at)
 
+    def maybe_start_himalayas(self, executor: ThreadPoolExecutor) -> None:
+        if self.himalayas_future is not None:
+            return
+        now = datetime.now(UTC)
+        last_attempt = self.store.get_state("himalayas_attempt_at")
+        if last_attempt and now - last_attempt < timedelta(hours=2):
+            return
+        self.store.set_state("himalayas_attempt_at", now)
+        previous = self.store.get_state("himalayas_recent_coverage_at") or self.store.get_state("himalayas_succeeded_at")
+
+        def task():
+            since = board_window(now, previous, self.iv)
+            rows, complete = himalayas.collect(Settings(roles=self.cfg.roles, since=since), now)
+            metrics: dict = {}
+            self.store.upsert(rows, metrics)
+            self.store.close_expired_feed_jobs("himalayas", now)
+            return len(rows), metrics.get("newJobs", 0), complete
+
+        self.himalayas_future = executor.submit(task)
+
+    def finish_himalayas(self) -> None:
+        future, self.himalayas_future = self.himalayas_future, None
+        try:
+            matched, new, complete = future.result()
+        except Exception as exc:  # feed failures are independent of ATS scans
+            self.record_error(f"Himalayas: {str(exc)[:140]}")
+            log(f"Himalayas feed unavailable: {str(exc)[:120]}")
+            return
+        self.stats["newJobs"] += new
+        self.stats["jobs"] += matched
+        # A bounded feed remains useful after an outage even if the oldest
+        # requested page was outside its coverage. Record this explicitly.
+        if complete:
+            self.store.set_state("himalayas_succeeded_at", self.store.get_state("himalayas_attempt_at"))
+        self.store.set_state("himalayas_recent_coverage_at", self.store.get_state("himalayas_attempt_at"))
+        if not complete:
+            self.store.set_state("himalayas_coverage_gap", True)
+        log(f"Himalayas: {matched:,} matching listings, {new:,} new unique jobs"
+            + ("; page limit reached, some older jobs may be missing" if not complete else ""))
+
+    def maybe_start_review(self, executor: ThreadPoolExecutor) -> None:
+        month = datetime.now(UTC).strftime("%Y-%m")
+        if self.review_future is not None or self.review_month == month or time.monotonic() < self.review_retry_at:
+            return
+        self.review_month = month
+        if self.store.get_state(monthly.key_for(month)):
+            return
+
+        def scan(board):
+            return scan_board(self.cfg, self.store, self.names, board, None, self.iv)
+
+        self.review_future = executor.submit(
+            monthly.review, self.store, month, scan,
+            lambda: STOP.is_set() or self.outage_since is not None, log,
+        )
+
+    def finish_review(self) -> None:
+        future, self.review_future = self.review_future, None
+        try:
+            report = future.result()
+        except Exception as exc:
+            self.record_error(f"monthly board review: {type(exc).__name__}")
+            log(f"monthly review interrupted: {type(exc).__name__}; progress retained for retry")
+            report = None
+        if report is None:
+            self.review_month = ""
+            self.review_retry_at = time.monotonic() + 300
+            return
+        self.flush()
+        usage = self.store.get_state(f"collector_usage:{report['month']}") or {}
+        report["network"] = usage
+        report["himalayasCoverageGap"] = bool(self.store.get_state("himalayas_coverage_gap"))
+        if report["himalayasCoverageGap"]:
+            report["status"] = "gaps"
+        self.store.set_state(monthly.key_for(report["month"]), report)
+        self.store.state.delete_one({"_id": f"monthly_review_work:{report['month']}"})
+        self.boards = load_boards(self.cfg) or self.boards
+        outcome = "completed with gaps" if report["status"] == "gaps" else "complete"
+        log(f"monthly review {report['month']} {outcome}: {report['sourcesChecked']} sources checked, "
+            f"{report['boardsVerified']:,} boards verified, {report['boardsAdded']:,} added, "
+            f"{report['matchingJobs']:,} unique matching jobs, {report['incompleteBoards']:,} incomplete boards, "
+            f"{len(report['sourceFailures'])} source failures, {usage.get('recoveredJobs', 0):,} jobs recovered, "
+            f"{usage.get('requests', 0):,} requests, {usage.get('bytes', 0):,} bytes downloaded")
+
     # -- queue --
 
     def refill_queue(self) -> None:
         now = datetime.now(UTC)
         boards = self.boards
-        if self.store.get_state("workable_global_ok"):
+        if self.cfg.workable_global_hours and self.store.get_state("workable_global_ok"):
             boards = [b for b in boards if b[0] != "workable"]
         busy = {board_key(b) for b in self.in_flight.values()}
         limit = self.cfg.max_boards or 0
@@ -346,11 +455,14 @@ class Service:
         self.stats["newJobs"] += result.get("newJobs", 0)
         if key in self.recovery_keys:
             self.recovery_keys.remove(key)
+            self.recovery_new_jobs += result.get("newJobs", 0)
+            self.stats["recovered"] += result.get("newJobs", 0)
             if fields["scanStatus"] != "complete":
                 self.recovery_failed.add(key)
             if not self.recovery_keys:
-                recovered = self.stats["newJobs"] - self.recovery_start_jobs
-                self.stats["recovered"] += recovered
+                recovered = self.recovery_new_jobs
+                self.flush()
+                self.store.set_state("network_recovery_active", False)
                 status = "catch-up finished with gaps" if self.recovery_failed else "catch-up finished"
                 log(f"{status}: {self.stats['boards'] - self.recovery_start_boards:,} scan attempts, "
                     f"{recovered:,} new matching jobs, {len(self.recovery_failed):,} incomplete boards, "
@@ -365,12 +477,19 @@ class Service:
         self.checkpoints = self.store.load_checkpoints()
         if not self.once:
             self.outage_since = self.store.get_state("network_outage_since")
+            if self.outage_since is None and self.store.get_state("network_recovery_active"):
+                self.recovery_keys = {
+                    board_key(b) for b in self.boards
+                    if self.checkpoints.get(board_key(b), {}).get("transportFailed")
+                }
+                if not self.recovery_keys:
+                    self.store.set_state("network_recovery_active", False)
         self.refill_queue()
         c = self.coverage
         log(f"session start: {c['boardsTotal']:,} boards, {c['boardsTotal'] - c['boardsScannedEver']:,} never scanned, "
             f"{c['boardsDue']:,} due now; oldest checkpoint {c['oldestCheckpoint'] or 'n/a'}")
         last_flush = last_refill = last_reload = time.monotonic()
-        executor = ThreadPoolExecutor(max_workers=self.cfg.workers + 1)
+        executor = ThreadPoolExecutor(max_workers=self.cfg.workers + 3)
         status = "completed"
         try:
             while not STOP.is_set():
@@ -381,6 +500,8 @@ class Service:
                     last_reload = now_m
                 if self.outage_since is None and not self.once:
                     self.maybe_start_workable(executor)
+                    self.maybe_start_himalayas(executor)
+                    self.maybe_start_review(executor)
                 if not self.queue and now_m - last_refill > QUEUE_REFRESH_SECONDS and not self.once:
                     self.refill_queue()
                     last_refill = now_m
@@ -391,12 +512,18 @@ class Service:
                     fut = executor.submit(scan_board, self.cfg, self.store, self.names, board, cp, self.iv)
                     self.in_flight[fut] = board
 
-                waiting = list(self.in_flight) + ([self.workable_future] if self.workable_future else [])
+                waiting = list(self.in_flight) + [f for f in (self.workable_future, self.himalayas_future, self.review_future) if f]
                 if waiting:
                     done, _ = wait(waiting, timeout=5, return_when=FIRST_COMPLETED)
                     for fut in done:
                         if fut is self.workable_future:
                             self.finish_workable()
+                            continue
+                        if fut is self.himalayas_future:
+                            self.finish_himalayas()
+                            continue
+                        if fut is self.review_future:
+                            self.finish_review()
                             continue
                         self.in_flight.pop(fut, None)
                         self.handle(fut.result())

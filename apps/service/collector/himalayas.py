@@ -1,0 +1,67 @@
+"""Import the public Himalayas feed with source attribution and expiry."""
+from datetime import datetime
+from urllib.parse import urlencode, urlparse
+
+from . import net
+from .adapters import make_record
+from .compat import UTC
+from .filters import regions
+
+API_URL = "https://himalayas.app/jobs/api"
+MAX_PAGES = 10
+
+
+def collect(settings, now: datetime) -> tuple[list[dict], bool]:
+    rows = []
+    cursor = None
+    for _ in range(MAX_PAGES):
+        query = {"limit": 20}
+        if cursor:
+            query["cursor"] = cursor
+        page = net.get_json(f"{API_URL}?{urlencode(query)}")
+        jobs = page["jobs"]
+        if not isinstance(jobs, list):
+            raise ValueError("invalid Himalayas jobs")
+        for job in jobs:
+            url = job.get("applicationLink") or ""
+            if urlparse(url).hostname != "himalayas.app" or not job.get("guid"):
+                continue
+            try:
+                posted = datetime.fromtimestamp(job["pubDate"], UTC)
+                expires = datetime.fromtimestamp(job["expiryDate"], UTC)
+            except (KeyError, ValueError, OSError, OverflowError, TypeError):
+                continue
+            if expires <= now:
+                continue
+            countries = job.get("locationRestrictions") or []
+            zones = job.get("timezoneRestrictions") or []
+            location = ", ".join(countries or zones) or "Worldwide"
+            record = make_record(settings, "Himalayas", job.get("companyName"), "himalayas", {
+                "id": job["guid"],
+                "title": job.get("title"),
+                "url": url,
+                "location": location,
+                "remote": True,
+                "description": job.get("description") or job.get("excerpt"),
+                "date": posted.isoformat(),
+                "date_source": "pubDate",
+                "employment_type": job.get("employmentType"),
+            })
+            if record:
+                # Do not let worldwide wording in a description override feed restrictions.
+                record["regions"] = (regions([location], "") if countries or zones else ["Worldwide"])
+                record["expires_at"] = expires
+                rows.append(record)
+        next_cursor = page.get("nextCursor")
+        if not next_cursor:
+            return rows, True
+        if next_cursor == cursor:
+            raise ValueError("Himalayas repeated its pagination cursor")
+        cursor = next_cursor
+        # The browse feed is newest first.
+        if settings.since and jobs and all(
+            isinstance(job.get("pubDate"), (int, float)) and job["pubDate"] < settings.since.timestamp()
+            for job in jobs
+        ):
+            return rows, True
+    return rows, False

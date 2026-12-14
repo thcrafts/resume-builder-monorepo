@@ -49,7 +49,6 @@ class RunnerConfig:
     cold_interval_min: int
     roles: str
     workable_global_hours: int
-    discover_hours: int
     host_interval_ms: int
     max_boards: int
 
@@ -68,8 +67,7 @@ class RunnerConfig:
             warm_interval_min=max(15, _int("WARM_INTERVAL_MIN", 240)),
             cold_interval_min=max(30, _int("COLD_INTERVAL_MIN", 720)),
             roles=os.environ.get("COLLECT_ROLES", "software-ai"),
-            workable_global_hours=max(1, _int("WORKABLE_GLOBAL_INTERVAL_H", 6)),
-            discover_hours=max(1, _int("DISCOVER_INTERVAL_H", 24)),
+            workable_global_hours=max(0, _int("WORKABLE_GLOBAL_INTERVAL_H", 0)),
             host_interval_ms=max(0, _int("HOST_MIN_INTERVAL_MS", 100)),
             max_boards=max(0, _int("COLLECT_MAX_BOARDS", 0)),
         )

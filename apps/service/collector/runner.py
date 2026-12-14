@@ -41,6 +41,8 @@ PROGRESS_EVERY = 200
 QUEUE_REFRESH_SECONDS = 60
 BOARD_RELOAD_SECONDS = 3600
 MAX_IDLE_SECONDS = 300
+OUTAGE_WINDOW_SECONDS = 60
+RECOVERY_RAMP_SECONDS = 60
 WORKABLE_FEED = ("workable", "Workable", "workable_global_feed")
 
 
@@ -137,7 +139,7 @@ def scan_board(cfg: RunnerConfig, store: Store, names: CompanyNames, board, chec
             if not before or before.get("name") != name:
                 store.apply_company_name(board, name, source)
         result["saved"] = store.save_board(board, rows, scanned_ok=err is None, since=since,
-                                           seen_ids=ctx.seen_known)
+                                           seen_ids=ctx.seen_known, metrics=result)
     except Exception as exc:  # noqa: BLE001 - Mongo hiccup: report, keep going
         result["err"] = result["err"] or f"store {board[0]}/{board[2]}: {type(exc).__name__}: {str(exc)[:120]}"
         result["store_failed"] = True
@@ -166,6 +168,7 @@ def checkpoint_fields(result: dict, checkpoint: dict | None, iv: Intervals) -> d
         "deadFailures": dead_failures,
         "scanStatus": "complete" if ok else "partial" if ctx.incomplete and not result.get("store_failed") else "failed",
         "pendingRequests": list(ctx.incomplete),
+        "transportFailed": net.transport_error(err or "") or any(map(net.transport_error, ctx.incomplete.values())),
         "nextDueAt": next_due(now, ok=ok, dead=dead_failures >= 2, failures=failures, last_match_at=last_match, iv=iv),
     }
 
@@ -188,6 +191,16 @@ class Service:
         self.workable_future: Future | None = None
         self.run_id = None
         self.coverage: dict = {}
+        self.transport_failures: dict[str, float] = {}
+        self.outage_since: datetime | None = None
+        self.probe_delay = 15
+        self.next_probe = 0.0
+        self.recovery_keys: set[str] = set()
+        self.ramp_until = 0.0
+        self.recovery_start_jobs = 0
+        self.recovery_start_boards = 0
+        self.recovery_start_bytes = 0
+        self.recovery_failed: set[str] = set()
 
     # -- bookkeeping --
 
@@ -220,6 +233,50 @@ class Service:
         self.store.update_run(self.run_id, boardsChecked=self.stats["boards"], jobsUpserted=self.stats["jobs"],
                               detailsSkipped=self.stats["skipped"], errors=self.stats["errors"],
                               errorSamples=self.errors, coverage=self.coverage)
+
+    def check_network(self, now_m: float) -> None:
+        if self.outage_since is None or now_m < self.next_probe:
+            return
+        if not net.online():
+            self.probe_delay = min(300, self.probe_delay * 2)
+            self.next_probe = time.monotonic() + self.probe_delay
+            return
+        now = datetime.now(UTC)
+        downtime = now - self.outage_since
+        self.outage_since = None
+        self.transport_failures.clear()
+        self.store.set_state("network_outage_since", None)
+        self.probe_delay = 15
+        self.ramp_until = time.monotonic() + RECOVERY_RAMP_SECONDS
+        interrupted = {key for key, cp in self.checkpoints.items() if cp.get("transportFailed")}
+        self.recovery_keys.update(interrupted)
+        self.recovery_start_jobs = self.stats["newJobs"]
+        self.recovery_start_boards = self.stats["boards"]
+        self.recovery_start_bytes = net.network_usage().get("bytes", 0)
+        self.recovery_failed.clear()
+        # Limit recovery to boards still in the current directory.
+        self.recovery_keys.intersection_update(map(board_key, self.boards))
+        self.refill_queue()
+        log(f"connection restored after {str(downtime).split('.')[0]}; "
+            f"catching up on {len(self.recovery_keys):,} interrupted boards")
+
+    def track_network(self, board, fields) -> None:
+        platform = board[0]
+        if fields["scanStatus"] == "complete":
+            self.transport_failures.pop(platform, None)
+            return
+        if not fields["transportFailed"] or self.once or self.outage_since is not None:
+            return
+        now_m = time.monotonic()
+        self.transport_failures = {
+            name: at for name, at in self.transport_failures.items() if now_m - at <= OUTAGE_WINDOW_SECONDS
+        }
+        self.transport_failures[platform] = now_m
+        if len(self.transport_failures) >= 3:
+            self.outage_since = datetime.now(UTC)
+            self.next_probe = now_m + self.probe_delay
+            self.store.set_state("network_outage_since", self.outage_since)
+            log("network unavailable across multiple job platforms; pausing new scans and retaining checkpoints")
 
     # -- workable global feed --
 
@@ -265,7 +322,9 @@ class Service:
             boards = [b for b in boards if b[0] != "workable"]
         busy = {board_key(b) for b in self.in_flight.values()}
         limit = self.cfg.max_boards or 0
-        picked = [b for b in due_boards(boards, self.checkpoints, board_key, now, 0) if board_key(b) not in busy]
+        recovery = [b for b in boards if board_key(b) in self.recovery_keys]
+        due = due_boards(boards, self.checkpoints, board_key, now, 0)
+        picked = [b for b in dict.fromkeys(recovery + due) if board_key(b) not in busy]
         if limit:
             picked = picked[: max(0, limit - self.stats["boards"] - len(self.in_flight))]
         self.queue = deque(picked)
@@ -283,6 +342,19 @@ class Service:
         fields = checkpoint_fields(result, self.checkpoints.get(key), self.iv)
         self.checkpoints[key] = {**(self.checkpoints.get(key) or {}), **fields}
         self.pending_checkpoints.append((key, fields, sorted(ctx.new_rejected)))
+        self.track_network(board, fields)
+        self.stats["newJobs"] += result.get("newJobs", 0)
+        if key in self.recovery_keys:
+            self.recovery_keys.remove(key)
+            if fields["scanStatus"] != "complete":
+                self.recovery_failed.add(key)
+            if not self.recovery_keys:
+                recovered = self.stats["newJobs"] - self.recovery_start_jobs
+                self.stats["recovered"] += recovered
+                status = "catch-up finished with gaps" if self.recovery_failed else "catch-up finished"
+                log(f"{status}: {self.stats['boards'] - self.recovery_start_boards:,} scan attempts, "
+                    f"{recovered:,} new matching jobs, {len(self.recovery_failed):,} incomplete boards, "
+                    f"{net.network_usage().get('bytes', 0) - self.recovery_start_bytes:,} bytes downloaded")
         if self.stats["boards"] % PROGRESS_EVERY == 0:
             log(f"scanned {self.stats['boards']:,} boards (queue {len(self.queue):,}); jobs upserted "
                 f"{self.stats['jobs']:,}; detail calls skipped {self.stats['skipped']:,}; errors {self.stats['errors']:,}")
@@ -291,6 +363,8 @@ class Service:
         self.run_id = self.store.start_run(mode="once" if self.once else "continuous")
         self.boards = load_boards(self.cfg)
         self.checkpoints = self.store.load_checkpoints()
+        if not self.once:
+            self.outage_since = self.store.get_state("network_outage_since")
         self.refill_queue()
         c = self.coverage
         log(f"session start: {c['boardsTotal']:,} boards, {c['boardsTotal'] - c['boardsScannedEver']:,} never scanned, "
@@ -301,15 +375,17 @@ class Service:
         try:
             while not STOP.is_set():
                 now_m = time.monotonic()
-                if not self.once and now_m - last_reload > BOARD_RELOAD_SECONDS:
+                self.check_network(now_m)
+                if self.outage_since is None and not self.once and now_m - last_reload > BOARD_RELOAD_SECONDS:
                     self.boards = load_boards(self.cfg) or self.boards
                     last_reload = now_m
-                if not self.once:
+                if self.outage_since is None and not self.once:
                     self.maybe_start_workable(executor)
                 if not self.queue and now_m - last_refill > QUEUE_REFRESH_SECONDS and not self.once:
                     self.refill_queue()
                     last_refill = now_m
-                while self.queue and len(self.in_flight) < self.cfg.workers and not STOP.is_set():
+                workers = min(4, self.cfg.workers) if now_m < self.ramp_until else self.cfg.workers
+                while self.queue and self.outage_since is None and len(self.in_flight) < workers and not STOP.is_set():
                     board = self.queue.popleft()
                     cp = self.checkpoints.get(board_key(board))
                     fut = executor.submit(scan_board, self.cfg, self.store, self.names, board, cp, self.iv)
@@ -326,13 +402,20 @@ class Service:
                         self.handle(fut.result())
                 elif self.once:
                     break
+                elif self.outage_since is not None:
+                    if now_m - last_flush > FLUSH_EVERY_SECONDS:
+                        self.flush()
+                        last_flush = time.monotonic()
+                    wait_seconds(min(5, max(0.1, self.next_probe - time.monotonic())))
+                    continue
                 else:
                     nxt = earliest_due(self.checkpoints, datetime.now(UTC))
                     sleep_for = MAX_IDLE_SECONDS if nxt is None else min(
                         MAX_IDLE_SECONDS, max(5.0, (nxt - datetime.now(UTC)).total_seconds()))
                     self.flush()
-                    log(f"idle: {len(self.boards):,} boards, none due; next scan at "
-                        f"{nxt.astimezone().strftime('%H:%M') if nxt else 'n/a'}")
+                    retry_count = sum(bool(cp.get("lastError")) for cp in self.checkpoints.values())
+                    log(f"idle: {len(self.boards):,} boards tracked, {retry_count:,} waiting to retry; next scan at "
+                        f"{nxt.astimezone().strftime('%Y-%m-%d %H:%M:%S %Z') if nxt else 'n/a'}")
                     wait_seconds(sleep_for)
                     self.refill_queue()
                     last_refill = time.monotonic()

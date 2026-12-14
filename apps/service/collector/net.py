@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import gzip
 import http.client
 import json
+from collections import Counter, OrderedDict
 import ssl
 import threading
 import time
@@ -32,6 +34,41 @@ MAX_RETRY_AFTER = 30.0
 _lock = threading.Lock()
 _next_slot: dict[str, float] = {}
 _host_interval = 0.1
+_usage = Counter()
+_cache: OrderedDict[str, tuple[str | None, str | None, bytes]] = OrderedDict()
+CACHE_ENTRIES = 256
+CACHE_BODY_BYTES = 256 * 1024
+
+
+def network_usage() -> dict[str, int]:
+    with _lock:
+        return dict(_usage)
+
+
+def transport_error(error: str) -> bool:
+    return any(term in error.lower() for term in (
+        "timed out", "timeout", "getaddrinfo", "name resolution", "name or service not known",
+        "nodename nor servname", "network is unreachable", "network is down",
+        "connection reset", "connection refused", "remote end closed", "incompleteread",
+    ))
+
+
+def online() -> bool:
+    try:
+        fetch("https://boards-api.greenhouse.io/v1/boards", retries=0, timeout=5, head=True)
+    except HTTPError:
+        return True  # An HTTP response confirms the connection works.
+    except (URLError, TimeoutError, OSError):
+        return False
+    return True
+
+
+def read_body(response) -> bytes:
+    body = response.read()
+    with _lock:
+        _usage["bytes"] += len(body)
+    return gzip.decompress(body) if response.headers.get("Content-Encoding") == "gzip" else body
+
 
 
 def set_host_interval(ms: int) -> None:
@@ -61,7 +98,7 @@ def _retry_after(exc: HTTPError, attempt: int) -> float:
     return min(2**attempt + 1, 5)
 
 
-def fetch(url: str, retries: int = 2, payload=None, timeout: float = 18) -> str:
+def fetch(url: str, retries: int = 2, payload=None, timeout: float = 18, *, conditional=False, head=False) -> str:
     """Fetch a public ATS JSON/text feed. Retry only transient errors."""
     for attempt in range(retries + 1):
         _throttle(url)
@@ -70,12 +107,37 @@ def fetch(url: str, retries: int = 2, payload=None, timeout: float = 18) -> str:
                 "User-Agent": USER_AGENT,
                 "Accept": "application/json,text/csv",
                 "Content-Type": "application/json",
+                "Accept-Encoding": "gzip",
             }
+            with _lock:
+                cached = _cache.get(url) if conditional and payload is None else None
+                _usage["requests"] += 1
+            if cached:
+                etag, modified, _ = cached
+                if etag:
+                    headers["If-None-Match"] = etag
+                if modified:
+                    headers["If-Modified-Since"] = modified
             body = json.dumps(payload).encode() if payload is not None else None
-            req = Request(url, headers=headers, data=body, method="POST" if body else "GET")
+            req = Request(url, headers=headers, data=body, method="HEAD" if head else "POST" if body else "GET")
             with urlopen(req, timeout=timeout, context=SSL_CONTEXT) as response:
-                return response.read().decode("utf-8-sig")
+                raw = read_body(response)
+                text = raw.decode("utf-8-sig")
+                etag = response.headers.get("ETag")
+                modified = response.headers.get("Last-Modified")
+                if conditional and payload is None:
+                    with _lock:
+                        _cache.pop(url, None)
+                        if (etag or modified) and len(raw) <= CACHE_BODY_BYTES:
+                            _cache[url] = (etag, modified, raw)
+                            if len(_cache) > CACHE_ENTRIES:
+                                _cache.popitem(last=False)
+                return text
         except HTTPError as exc:
+            if exc.code == 304 and cached:
+                with _lock:
+                    _usage["notModified"] += 1
+                return cached[2].decode("utf-8-sig")
             if exc.code in TRANSIENT and attempt < retries:
                 time.sleep(_retry_after(exc, attempt))
                 continue
@@ -95,15 +157,20 @@ def fetch(url: str, retries: int = 2, payload=None, timeout: float = 18) -> str:
 
 
 def get_json(url: str, payload=None):
-    return json.loads(fetch(url, payload=payload))
+    return json.loads(fetch(url, payload=payload, conditional=True))
 
 
 def fetch_html(url: str, max_bytes: int = 2_000_000) -> str:
     """Public job page HTML (used once per board to read the company name)."""
     _throttle(url)
     req = Request(url, headers={"User-Agent": USER_AGENT, "Accept": "text/html,application/xhtml+xml"})
+    with _lock:
+        _usage["requests"] += 1
     with urlopen(req, timeout=15, context=SSL_CONTEXT) as response:
-        return response.read(max_bytes).decode("utf-8", errors="replace")
+        body = response.read(max_bytes)
+    with _lock:
+        _usage["bytes"] += len(body)
+    return body.decode("utf-8", errors="replace")
 
 
 def is_dead_board_error(error: str) -> bool:

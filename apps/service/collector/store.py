@@ -288,10 +288,10 @@ class Store:
     # --- writes ----------------------------------------------------------
 
     def save_board(self, board, rows: list[dict], scanned_ok: bool, since: datetime,
-                   seen_ids: set[str] | None = None) -> int:
+                   seen_ids: set[str] | None = None, metrics: dict | None = None) -> int:
         """Upsert one board's matches, then flag vanished postings as closed."""
         platform, _company, slug = board
-        written = self._upsert(rows)
+        written = self._upsert(rows, metrics)
         saved = len(written)
         present = written | (seen_ids or set())
         self.touch_seen(seen_ids or set())
@@ -310,10 +310,10 @@ class Store:
                                  sort=[("postedAt", DESCENDING)])
         return doc["postedAt"] if doc else None
 
-    def upsert(self, rows: list[dict]) -> int:
-        return len(self._upsert(rows))
+    def upsert(self, rows: list[dict], metrics: dict | None = None) -> int:
+        return len(self._upsert(rows, metrics))
 
-    def _upsert(self, rows: list[dict]) -> set[str]:
+    def _upsert(self, rows: list[dict], metrics: dict | None = None) -> set[str]:
         """Save rows; returns the _ids written.
 
         One posting URL is one job: a row whose URL is already stored (any
@@ -403,6 +403,7 @@ class Store:
             primaries.setdefault(other["fingerprint"], other["_id"])
 
         ops = []
+        new_jobs = 0
         for _id, doc in merged.items():
             old = existing.get(_id)
             duplicate_of = primaries.get(doc["fingerprint"])
@@ -410,6 +411,7 @@ class Store:
                 duplicate_of = old["duplicateOf"]  # an older URL duplicate stays hidden
             if not duplicate_of:
                 primaries.setdefault(doc["fingerprint"], _id)
+                new_jobs += int(old is None)
             if old and old.get("companySource") in ("jsonld", "ats") and doc["companySource"] == "heuristic":
                 # Never downgrade a verified name (e.g. one the backend learned from JSON-LD).
                 doc["company"] = old.get("company", doc["company"])
@@ -437,6 +439,8 @@ class Store:
                 update["$setOnInsert"]["descriptionSource"] = None
             ops.append(UpdateOne({"_id": _id}, update, upsert=True))
         self.jobs.bulk_write(ops, ordered=False)
+        if metrics is not None:
+            metrics["newJobs"] = new_jobs
         return set(merged)
 
     # --- one-time migrations ---------------------------------------------

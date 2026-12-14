@@ -126,7 +126,7 @@ function MonthlyReviewCard({ report }: { report: NonNullable<AdminOverview["coll
         </ul>
       ) : null}
       {report.himalayasCoverageGap ? (
-        <p className="mt-2 text-xs">Himalayas reached its page limit. Some older listings may be missing.</p>
+        <p className="mt-2 text-xs">Himalayas still had older pages queued when this review finished.</p>
       ) : null}
     </section>
   );

@@ -11,9 +11,9 @@ API_URL = "https://himalayas.app/jobs/api"
 MAX_PAGES = 10
 
 
-def collect(settings, now: datetime) -> tuple[list[dict], bool]:
+def collect(settings, now: datetime, cursor: str | None = None) -> tuple[list[dict], str | None]:
+    """Read one batch and return the continuation cursor, if more pages are due."""
     rows = []
-    cursor = None
     for _ in range(MAX_PAGES):
         query = {"limit": 20}
         if cursor:
@@ -58,7 +58,7 @@ def collect(settings, now: datetime) -> tuple[list[dict], bool]:
                 rows.append(record)
         next_cursor = page.get("nextCursor")
         if not next_cursor:
-            return rows, True
+            return rows, None
         if next_cursor == cursor:
             raise ValueError("Himalayas repeated its pagination cursor")
         cursor = next_cursor
@@ -67,5 +67,5 @@ def collect(settings, now: datetime) -> tuple[list[dict], bool]:
             isinstance(job.get("pubDate"), (int, float)) and job["pubDate"] < settings.since.timestamp()
             for job in jobs
         ):
-            return rows, True
-    return rows, False
+            return rows, None
+    return rows, cursor

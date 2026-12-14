@@ -100,9 +100,19 @@ class HimalayasTests(TestCase):
         unrelated = {**job, "guid": "3", "title": "Personal Trainer"}
         zones_only = {**job, "guid": "4", "locationRestrictions": [], "timezoneRestrictions": [-5, 5.5]}
         with patch("collector.himalayas.net.get_json", return_value={"jobs": [job, expired, unrelated, zones_only]}):
-            rows, complete = himalayas.collect(Settings(), now)
-        self.assertTrue(complete)
+            rows, cursor = himalayas.collect(Settings(), now)
+        self.assertIsNone(cursor)
         self.assertEqual([row["job_id"] for row in rows], ["1", "4"])
         self.assertEqual(rows[0]["regions"], ["US"])
         self.assertEqual(rows[1]["location"], "UTC-5, UTC+5.5")
         self.assertEqual(rows[1]["regions"], ["Unspecified"])
+
+    def test_page_budget_returns_cursor_for_next_poll(self):
+        now = datetime.now(UTC)
+        with (
+            patch("collector.himalayas.MAX_PAGES", 1),
+            patch("collector.himalayas.net.get_json", return_value={"jobs": [], "nextCursor": "page-3"}) as fetch,
+        ):
+            _, cursor = himalayas.collect(Settings(), now, "page-2")
+        self.assertEqual(cursor, "page-3")
+        self.assertIn("cursor=page-2", fetch.call_args.args[0])

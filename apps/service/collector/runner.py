@@ -346,37 +346,38 @@ class Service:
         if last_attempt and now - last_attempt < timedelta(hours=2):
             return
         self.store.set_state("himalayas_attempt_at", now)
-        previous = self.store.get_state("himalayas_recent_coverage_at") or self.store.get_state("himalayas_succeeded_at")
+        backfill = self.store.get_state("himalayas_backfill")
+        previous = self.store.get_state("himalayas_succeeded_at")
+        since = backfill["since"] if backfill else board_window(now, previous, self.iv)
+        started = backfill["startedAt"] if backfill else now
+        cursor = backfill["cursor"] if backfill else None
 
         def task():
-            since = board_window(now, previous, self.iv)
-            rows, complete = himalayas.collect(Settings(roles=self.cfg.roles, since=since), now)
+            rows, next_cursor = himalayas.collect(Settings(roles=self.cfg.roles, since=since), now, cursor)
             metrics: dict = {}
             self.store.upsert(rows, metrics)
             self.store.close_expired_feed_jobs("himalayas", now)
-            return len(rows), metrics.get("newJobs", 0), complete
+            return len(rows), metrics.get("newJobs", 0), next_cursor, since, started
 
         self.himalayas_future = executor.submit(task)
 
     def finish_himalayas(self) -> None:
         future, self.himalayas_future = self.himalayas_future, None
         try:
-            matched, new, complete = future.result()
+            matched, new, cursor, since, started = future.result()
         except Exception as exc:  # feed failures are independent of ATS scans
             self.record_error(f"Himalayas: {str(exc)[:140]}")
             log(f"Himalayas feed unavailable: {str(exc)[:120]}")
             return
         self.stats["newJobs"] += new
         self.stats["jobs"] += matched
-        # A bounded feed remains useful after an outage even if the oldest
-        # requested page was outside its coverage. Record this explicitly.
-        if complete:
-            self.store.set_state("himalayas_succeeded_at", self.store.get_state("himalayas_attempt_at"))
-        self.store.set_state("himalayas_recent_coverage_at", self.store.get_state("himalayas_attempt_at"))
-        if not complete:
-            self.store.set_state("himalayas_coverage_gap", True)
+        if cursor:
+            self.store.set_state("himalayas_backfill", {"cursor": cursor, "since": since, "startedAt": started})
+        else:
+            self.store.set_state("himalayas_succeeded_at", started)
+            self.store.set_state("himalayas_backfill", None)
         log(f"Himalayas: {matched:,} matching listings, {new:,} new unique jobs"
-            + ("; page limit reached, some older jobs may be missing" if not complete else ""))
+            + ("; older pages will resume next poll" if cursor else ""))
 
     def maybe_start_review(self, executor: ThreadPoolExecutor) -> None:
         month = datetime.now(UTC).strftime("%Y-%m")
@@ -415,7 +416,7 @@ class Service:
         report["network"] = usage
         report["pendingRecoveryBoards"] = len(self.recovery_keys)
         report["recoveryGaps"] = len(self.recovery_failed)
-        report["himalayasCoverageGap"] = bool(self.store.get_state("himalayas_coverage_gap"))
+        report["himalayasCoverageGap"] = bool(self.store.get_state("himalayas_backfill"))
         if report["himalayasCoverageGap"] or report["pendingRecoveryBoards"] or report["recoveryGaps"]:
             report["status"] = "gaps"
         self.store.set_state(monthly.key_for(report["month"]), report)

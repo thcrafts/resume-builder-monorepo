@@ -113,6 +113,7 @@ cover the reporting month through completion of the review.
 [Himalayas](https://himalayas.app/docs/remote-jobs-api) adds attributed remote
 postings to the existing job list. The collector polls its feed every two hours,
 applies the usual job filters, and closes listings when their source expiry passes.
+If the feed exceeds the 10-page budget, the next poll resumes from its saved cursor.
 
 ## API
 

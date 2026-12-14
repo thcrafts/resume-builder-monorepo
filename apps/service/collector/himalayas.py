@@ -24,7 +24,8 @@ def collect(settings, now: datetime) -> tuple[list[dict], bool]:
             raise ValueError("invalid Himalayas jobs")
         for job in jobs:
             url = job.get("applicationLink") or ""
-            if urlparse(url).hostname != "himalayas.app" or not job.get("guid"):
+            source = urlparse(url)
+            if source.scheme != "https" or source.hostname != "himalayas.app" or not job.get("guid"):
                 continue
             try:
                 posted = datetime.fromtimestamp(job["pubDate"], UTC)
@@ -35,7 +36,10 @@ def collect(settings, now: datetime) -> tuple[list[dict], bool]:
                 continue
             countries = job.get("locationRestrictions") or []
             zones = job.get("timezoneRestrictions") or []
-            location = ", ".join(countries or zones) or "Worldwide"
+            restricted_zones = zones if len(zones) < 24 else []
+            country_text = ", ".join(countries)
+            zone_text = ", ".join(f"UTC{offset:+g}" for offset in restricted_zones)
+            location = " · ".join(filter(None, (country_text, zone_text))) or "Worldwide"
             record = make_record(settings, "Himalayas", job.get("companyName"), "himalayas", {
                 "id": job["guid"],
                 "title": job.get("title"),
@@ -44,12 +48,12 @@ def collect(settings, now: datetime) -> tuple[list[dict], bool]:
                 "remote": True,
                 "description": job.get("description") or job.get("excerpt"),
                 "date": posted.isoformat(),
-                "date_source": "pubDate",
+                "date_source": "himalayas_updated_at",
                 "employment_type": job.get("employmentType"),
             })
             if record:
                 # Do not let worldwide wording in a description override feed restrictions.
-                record["regions"] = (regions([location], "") if countries or zones else ["Worldwide"])
+                record["regions"] = regions([country_text], "") if countries or restricted_zones else ["Worldwide"]
                 record["expires_at"] = expires
                 rows.append(record)
         next_cursor = page.get("nextCursor")

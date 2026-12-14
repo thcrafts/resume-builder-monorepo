@@ -387,7 +387,11 @@ class Service:
             return
 
         def scan(board):
-            return scan_board(self.cfg, self.store, self.names, board, None, self.iv)
+            result = scan_board(self.cfg, self.store, self.names, board, None, self.iv)
+            if result["err"] is None:
+                fields = checkpoint_fields(result, None, self.iv)
+                self.store.save_checkpoints([(board_key(board), fields, sorted(result["ctx"].new_rejected))])
+            return result
 
         self.review_future = executor.submit(
             monthly.review, self.store, month, scan,
@@ -409,17 +413,22 @@ class Service:
         self.flush()
         usage = self.store.get_state(f"collector_usage:{report['month']}") or {}
         report["network"] = usage
+        report["pendingRecoveryBoards"] = len(self.recovery_keys)
+        report["recoveryGaps"] = len(self.recovery_failed)
         report["himalayasCoverageGap"] = bool(self.store.get_state("himalayas_coverage_gap"))
-        if report["himalayasCoverageGap"]:
+        if report["himalayasCoverageGap"] or report["pendingRecoveryBoards"] or report["recoveryGaps"]:
             report["status"] = "gaps"
         self.store.set_state(monthly.key_for(report["month"]), report)
         self.store.state.delete_one({"_id": f"monthly_review_work:{report['month']}"})
         self.boards = load_boards(self.cfg) or self.boards
+        for key, checkpoint in self.store.load_checkpoints().items():
+            self.checkpoints.setdefault(key, checkpoint)
         outcome = "completed with gaps" if report["status"] == "gaps" else "complete"
         log(f"monthly review {report['month']} {outcome}: {report['sourcesChecked']} sources checked, "
             f"{report['boardsVerified']:,} boards verified, {report['boardsAdded']:,} added, "
             f"{report['matchingJobs']:,} unique matching jobs, {report['incompleteBoards']:,} incomplete boards, "
             f"{len(report['sourceFailures'])} source failures, {usage.get('recoveredJobs', 0):,} jobs recovered, "
+            f"{report['pendingRecoveryBoards']:,} recovery scans pending, {report['recoveryGaps']:,} recovery gaps, "
             f"{usage.get('requests', 0):,} requests, {usage.get('bytes', 0):,} bytes downloaded")
 
     # -- queue --
@@ -540,7 +549,8 @@ class Service:
                     sleep_for = MAX_IDLE_SECONDS if nxt is None else min(
                         MAX_IDLE_SECONDS, max(5.0, (nxt - datetime.now(UTC)).total_seconds()))
                     self.flush()
-                    retry_count = sum(bool(cp.get("lastError")) for cp in self.checkpoints.values())
+                    retry_count = sum(bool(self.checkpoints.get(board_key(b), {}).get("lastError"))
+                                      for b in self.boards)
                     log(f"idle: {len(self.boards):,} boards tracked, {retry_count:,} waiting to retry; next scan at "
                         f"{nxt.astimezone().strftime('%Y-%m-%d %H:%M:%S %Z') if nxt else 'n/a'}")
                     wait_seconds(sleep_for)

@@ -191,7 +191,9 @@ def jobs_greenhouse(settings, company, slug):
     """List endpoint lacks a reliable ``first_published``; read detail for candidates only."""
     base = f"https://boards-api.greenhouse.io/v1/boards/{quote(slug)}/jobs"
     settings = as_context(settings)
-    listings = _get_json(base + "?content=true").get("jobs", [])
+    listings = _get_json(base + "?content=true")["jobs"]
+    if not isinstance(listings, list):
+        raise ValueError("invalid Greenhouse listings")
     rows = []
     for listing in listings:
         title = listing.get("title") or ""
@@ -424,9 +426,11 @@ def jobs_breezy(settings, company, slug):
 def jobs_bamboohr(settings, company, slug):
     settings = as_context(settings)
     data = _get_json(f"https://{slug}.bamboohr.com/careers/list")
-    jobs = data.get("result", [])
+    jobs = data["result"]
     if isinstance(jobs, dict):
-        jobs = jobs.get("jobs", [])
+        jobs = jobs["jobs"]
+    if not isinstance(jobs, list):
+        raise ValueError("invalid BambooHR listings")
     rows = []
     for j in jobs:
         title = j.get("jobOpeningName") or j.get("title")
@@ -602,7 +606,9 @@ def jobs_rippling(settings, company, slug):
     base = f"{RIPPLING_API}/{quote(slug)}/jobs"
     listings = _get_json(base)
     if not isinstance(listings, list):
-        listings = (listings or {}).get("jobs") or []
+        listings = listings["jobs"]
+    if not isinstance(listings, list):
+        raise ValueError("invalid Rippling listings")
     seen, rows = set(), []
     for listing in listings:
         jid = listing.get("uuid")

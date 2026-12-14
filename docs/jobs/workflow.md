@@ -40,7 +40,7 @@ polls, but adaptively and without repeating work.
 | Matched in the last 30 days | 4 h |
 | No match in 30 days / never | 12 h |
 | Transient error | 1 h → 2 h → 4 h |
-| Gone (404 / non-JSON twice) | 7 days |
+| Confirmed missing (404 or 410 twice) | 7 days |
 
 Tune with `HOT_INTERVAL_MIN`, `WARM_INTERVAL_MIN`, `COLD_INTERVAL_MIN`.
 
@@ -48,11 +48,16 @@ Tune with `HOT_INTERVAL_MIN`, `WARM_INTERVAL_MIN`, `COLD_INTERVAL_MIN`.
 - Each board keeps a checkpoint (`lastStartedAt`, `lastSucceededAt`,
   `lastMatchAt`, `nextDueAt`). On start, never-scanned boards go first, then the
   most overdue — a restart resumes, it never starts over.
-- Each scan fetches everything posted since the **newest job already
-  collected** (minus a 6 h overlap), never more than `MAX_CATCH_UP_DAYS` (3)
-  days back. A board whose last successful scan is older than that (it kept
-  failing) catches up from its own scan time, within the same 3 days. An empty
-  database starts with `COLLECT_DAYS` (3).
+- Each board resumes from its last complete scan with a six-hour overlap.
+  New boards use the `COLLECT_DAYS` window (3 days). Partial scans save the jobs
+  they fetched and preserve the previous checkpoint and pending requests.
+- Transport failures across several platforms pause new scans. The collector
+  probes for connectivity, then prioritizes interrupted boards and ramps up
+  its workers. Status appears in the job sidebar and service logs. Recovery
+  can only retrieve listings still available from the source.
+- Conditional GETs reuse recent responses when servers return `304`. The
+  collector records requests and response bytes handled by its HTTP helpers.
+  The large Workable global feed is opt-in via `WORKABLE_GLOBAL_INTERVAL_H`.
 - One posting URL is one job: a posting seen again under another id, on
   another board or with a newer date updates the stored job instead of adding
   one, and the job stays on the day it was first posted.
@@ -94,6 +99,20 @@ a guessed name for the whole board.
 Commands: `npm run service:setup` (venv), `npm run service:once` (scan what is
 due, then exit), `npm run test -w resume-builder-service`,
 `npm run lint -w resume-builder-service`. Tuning: `apps/service/.env.example`.
+
+### Monthly review and public remote feed
+
+The first collector run due in a UTC calendar month verifies new board candidates
+from the public directories. A partial source refresh preserves existing boards.
+Optional AI ranking uses `COLLECT_REVIEW_OPENROUTER_KEY` and
+`COLLECT_REVIEW_MODEL`. The collector verifies candidates using their public
+ATS responses. It stores the report in MongoDB and shows a matching service log,
+an admin job-board alert, and the full admin dashboard report. Network counters
+cover the reporting month through completion of the review.
+
+[Himalayas](https://himalayas.app/docs/remote-jobs-api) adds attributed remote
+postings to the existing job list. The collector polls its feed every two hours,
+applies the usual job filters, and closes listings when their source expiry passes.
 
 ## API
 

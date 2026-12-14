@@ -81,7 +81,7 @@ const AppShell: React.FC = () => {
           )}
           aria-label="Remote job board"
         >
-          <JobSidebar />
+          <JobSidebar accountId={user._id} />
         </aside>
 
         {/* Mobile drawer */}
@@ -89,7 +89,7 @@ const AppShell: React.FC = () => {
           <div className="fixed inset-0 z-40 lg:hidden">
             <button type="button" aria-label="Close job board" className="absolute inset-0 bg-black/50" onClick={() => setDrawerOpen(false)} />
             <aside className="absolute inset-y-0 left-0 flex w-[88vw] max-w-[380px] flex-col border-r border-border shadow-xl" aria-label="Remote job board">
-              <JobSidebar onNavigate={() => setDrawerOpen(false)} onClose={() => setDrawerOpen(false)} />
+              <JobSidebar accountId={user._id} onNavigate={() => setDrawerOpen(false)} onClose={() => setDrawerOpen(false)} />
             </aside>
           </div>
         ) : null}

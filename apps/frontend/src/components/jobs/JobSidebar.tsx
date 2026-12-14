@@ -1,5 +1,5 @@
 import * as React from "react";
-import { useLocation, useNavigate } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 import { toast } from "react-toastify";
 import {
   AlertTriangle,
@@ -184,7 +184,11 @@ function Skeleton() {
   );
 }
 
-export function JobSidebar({ onNavigate, onClose }: { onNavigate?: () => void; onClose?: () => void }) {
+export function JobSidebar({ onNavigate, onClose, accountId }: {
+  onNavigate?: () => void;
+  onClose?: () => void;
+  accountId: string;
+}) {
   const navigate = useNavigate();
   const location = useLocation();
   const { refreshKey, refresh } = useJobBoard();
@@ -230,6 +234,10 @@ export function JobSidebar({ onNavigate, onClose }: { onNavigate?: () => void; o
   const [appliedOpen, setAppliedOpen] = React.useState(() => readStored(APPLIED_OPEN_KEY, true));
   const [busyIds, setBusyIds] = React.useState<Set<string>>(new Set());
   const [status, setStatus] = React.useState<CollectorStatus | null>(null);
+  const reviewStorageKey = `jobBoard.monthlyReview.dismissed.${accountId}`;
+  const [dismissedReview, setDismissedReview] = React.useState(() => readStored(reviewStorageKey, ""));
+  const monthlyReview = status?.monthlyReview;
+  const network = status?.lastRun?.network;
 
   const effectiveFilters = React.useMemo(() => ({ ...filters, q: debouncedSearch }), [filters, debouncedSearch]);
   const { data, loading, error, loadingMore, newCount, reload, loadMore, updateLocal } = useJobList(
@@ -474,8 +482,42 @@ export function JobSidebar({ onNavigate, onClose }: { onNavigate?: () => void; o
               ? "Search index is offline — start Docker/Typesense (npm run infra:up)."
               : `The job collector is not running${
                   status.lastActivityAt ? ` (last active ${relativeTime(status.lastActivityAt)})` : ""
-                }. Start it with npm run dev; it catches up on missed postings (up to 7 days).`}
+                }. Start it with npm run dev; it catches up on missed postings available from the source.`}
           </span>
+        </div>
+      ) : null}
+
+      {!status?.stale && network && network.status !== "online" ? (
+        <div role="status" className="border-b border-border bg-muted px-3 py-2 text-xs">
+          {network.status === "paused"
+            ? "Job scans paused while the collector checks its connection."
+            : `Catching up on missed postings. ${network.pendingBoards.toLocaleString()} boards still pending.`}
+        </div>
+      ) : null}
+
+      {monthlyReview && monthlyReview.month !== dismissedReview ? (
+        <div role="status" className="flex items-start gap-2 border-b border-border bg-muted px-3 py-2 text-xs">
+          <div className="flex-1">
+            <p className="font-semibold">Monthly job board review · {monthlyReview.month}</p>
+            <p>
+              {monthlyReview.boardsAdded.toLocaleString()} verified boards added ·{" "}
+              {monthlyReview.matchingJobs.toLocaleString()} new matching jobs
+              {monthlyReview.status === "gaps" ? " · Completed with gaps" : ""}
+            </p>
+            <Link className="underline" to="/admin/overview#monthly-collector-review" onClick={onNavigate}>
+              View report
+            </Link>
+          </div>
+          <button
+            type="button"
+            aria-label="Dismiss monthly job board review"
+            onClick={() => {
+              writeStored(reviewStorageKey, monthlyReview.month);
+              setDismissedReview(monthlyReview.month);
+            }}
+          >
+            <X className="h-4 w-4" />
+          </button>
         </div>
       ) : null}
 

@@ -1,3 +1,4 @@
+import type { CollectorNetwork, MonthlyCollectorReview } from "./jobService";
 import ApiClient from "./apiClient";
 
 const api = ApiClient.getInstance();
@@ -87,12 +88,14 @@ export interface AdminUserRow {
 export type CollectorRunStatus = "running" | "completed" | "stopped" | "interrupted" | "crashed";
 
 export interface CollectorHealth {
+  monthlyReview?: MonthlyCollectorReview | null;
   lastRun: {
     startedAt?: string;
     finishedAt?: string | null;
     lastProgressAt?: string;
     status?: CollectorRunStatus;
     boardsChecked?: number;
+    network?: CollectorNetwork;
     jobsUpserted?: number;
     detailsSkipped?: number;
     errors?: number;

@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Navigate, useOutletContext } from "react-router";
+import { Navigate, useLocation, useOutletContext } from "react-router";
 import { Activity, ArrowDownUp, Database, Search, Server, ShieldCheck, Users, X } from "lucide-react";
 import { PageHeader } from "../../components/layout/PageHeader";
 import { cn } from "@/lib/utils";
@@ -36,7 +36,7 @@ function CollectorCard({ c }: { c: AdminOverview["collector"] }) {
   const badge = !c.typesenseUp
     ? { text: "Search offline", tone: "warn" }
     : c.running
-      ? { text: "Running", tone: "ok" }
+      ? { text: run?.network?.status === "recovering" ? "Catching up" : run?.network?.status === "paused" ? "Network paused" : "Running", tone: "ok" }
       : c.stale
         ? { text: "Not running", tone: "warn" }
         : { text: "Idle", tone: "muted" };
@@ -89,6 +89,46 @@ function CollectorCard({ c }: { c: AdminOverview["collector"] }) {
         <dd className="text-right tabular-nums">{run?.errors ?? 0}</dd>
       </dl>
     </div>
+  );
+}
+
+function MonthlyReviewCard({ report }: { report: NonNullable<AdminOverview["collector"]["monthlyReview"]> }) {
+  const rows: [string, number | string][] = [
+    ["Sources checked", report.sourcesChecked],
+    ["Candidate boards checked", report.boardsChecked],
+    ["Boards verified and added", report.boardsAdded],
+    ["New unique matching jobs", report.matchingJobs],
+    ["Jobs recovered this month", report.network.recoveredJobs ?? 0],
+    ["Incomplete candidate boards", report.incompleteBoards],
+    ["Recovery scans pending", report.pendingRecoveryBoards ?? 0],
+    ["Recovery gaps", report.recoveryGaps ?? 0],
+    ["Network requests", report.network.requests ?? 0],
+    ["Unchanged responses", report.network.notModified ?? 0],
+    ["Data downloaded", `${((report.network.bytes ?? 0) / 1_000_000).toLocaleString(undefined, { maximumFractionDigits: 2 })} MB`],
+  ];
+  return (
+    <section id="monthly-collector-review" className="scroll-mt-4 rounded-lg border border-border bg-card p-4">
+      <h2 className="text-sm font-semibold">Monthly job board review · {report.month}</h2>
+      <p className="mb-2 text-xs text-muted-foreground">
+        {report.status === "gaps" ? "Completed with gaps" : "Complete"} · {new Date(report.completedAt).toLocaleString()}
+      </p>
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
+        {rows.map(([label, value]) => (
+          <React.Fragment key={label}>
+            <dt className="text-muted-foreground">{label}</dt>
+            <dd className="text-right tabular-nums">{value.toLocaleString()}</dd>
+          </React.Fragment>
+        ))}
+      </dl>
+      {report.sourceFailures.length > 0 ? (
+        <ul className="mt-2 list-disc pl-4 text-xs">
+          {report.sourceFailures.map((failure) => <li key={failure}>{failure}</li>)}
+        </ul>
+      ) : null}
+      {report.himalayasCoverageGap ? (
+        <p className="mt-2 text-xs">Himalayas reached its page limit. Some older listings may be missing.</p>
+      ) : null}
+    </section>
   );
 }
 
@@ -148,6 +188,12 @@ const AdminOverviewPage: React.FC = () => {
   const { user } = useOutletContext<ProtectedLayoutContext>();
   const { range, setRange, from, to } = useStatsRange("adminOverview.range");
   const [data, setData] = React.useState<AdminOverview | null>(null);
+  const { hash } = useLocation();
+  React.useEffect(() => {
+    if (data?.collector.monthlyReview && hash === "#monthly-collector-review") {
+      document.getElementById("monthly-collector-review")?.scrollIntoView();
+    }
+  }, [data, hash]);
   const [error, setError] = React.useState<string | null>(null);
   const [query, setQuery] = React.useState("");
   const [sort, setSort] = React.useState<{ key: SortKey; desc: boolean }>({ key: "total", desc: true });
@@ -230,6 +276,7 @@ const AdminOverviewPage: React.FC = () => {
               hint={`${data.summary.rejected} marked failed · ${usd(data.finance.totals.cost)} OpenRouter in range`}
             />
             <CollectorCard c={data.collector} />
+            {data.collector.monthlyReview ? <MonthlyReviewCard report={data.collector.monthlyReview} /> : null}
           </div>
 
           <DailyStackedBars title="Resumes built per day — all users" data={buildSeries(data.daily).builds} series={BUILD_SERIES} />

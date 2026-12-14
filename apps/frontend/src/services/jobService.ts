@@ -104,7 +104,32 @@ export interface AppliedBeforeEntry {
   jobId?: string;
 }
 
+export interface MonthlyCollectorReview {
+  month: string;
+  completedAt: string;
+  status: "complete" | "gaps";
+  sourcesChecked: number;
+  sourceFailures: string[];
+  boardsChecked: number;
+  boardsVerified: number;
+  boardsAdded: number;
+  matchingJobs: number;
+  incompleteBoards: number;
+  pendingRecoveryBoards?: number;
+  recoveryGaps?: number;
+  himalayasCoverageGap?: boolean;
+  network: { bytes?: number; requests?: number; notModified?: number; recoveredJobs?: number };
+}
+
+export interface CollectorNetwork {
+  status: "online" | "paused" | "recovering";
+  pendingBoards: number;
+  incompleteBoards: number;
+  outageSince: string | null;
+}
+
 export interface CollectorStatus {
+  monthlyReview?: MonthlyCollectorReview | null;
   typesenseUp: boolean;
   running: boolean;
   lastActivityAt: string | null;
@@ -115,6 +140,7 @@ export interface CollectorStatus {
     lastProgressAt?: string;
     status?: string;
     boardsChecked?: number;
+    network?: CollectorNetwork;
   } | null;
 }
 

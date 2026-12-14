@@ -360,9 +360,17 @@ export class StatsService {
     };
   }
 
+  private async latestMonthlyReview() {
+    const doc = await this.connection.collection<{ _id: string; value: object }>('collector_state').findOne(
+      { _id: /^monthly_review:\d{4}-\d{2}$/ },
+      { sort: { _id: -1 }, projection: { value: 1 } },
+    );
+    return doc?.value ?? null;
+  }
+
   private async collectorHealth(tz: string) {
     const runs = this.connection.collection<CollectorRunDoc>('collector_runs');
-    const [lastRun, lastCompleted, typesenseUp] = await Promise.all([
+    const [lastRun, lastCompleted, typesenseUp, monthlyReview] = await Promise.all([
       runs.findOne(
         {},
         { sort: { startedAt: -1 }, projection: { errorSamples: 0 } },
@@ -372,6 +380,7 @@ export class StatsService {
         { sort: { startedAt: -1 }, projection: { errorSamples: 0 } },
       ),
       this.typesense.health(),
+      this.latestMonthlyReview(),
     ]);
     const today = dateInZone(new Date(), tz);
     const { start, end } = utcCoverage(today, today);
@@ -398,6 +407,7 @@ export class StatsService {
     return {
       lastRun,
       lastCompleted,
+      monthlyReview,
       jobsToday: jobsToday[0]?.n ?? 0,
       totalJobs: await this.jobModel.estimatedDocumentCount().exec(),
       typesenseUp,
@@ -406,7 +416,7 @@ export class StatsService {
   }
 
   /** Lightweight status for the sidebar banner (any signed-in user). */
-  async collectorStatus() {
+  async collectorStatus(isSuperAdmin: boolean) {
     const runs = this.connection.collection<CollectorRunDoc>('collector_runs');
     const last = await runs.findOne(
       {},
@@ -418,13 +428,18 @@ export class StatsService {
           status: 1,
           boardsChecked: 1,
           lastProgressAt: 1,
+          network: 1,
         },
       },
     );
-    const typesenseUp = await this.typesense.health();
+    const [typesenseUp, monthlyReview] = await Promise.all([
+      this.typesense.health(),
+      isSuperAdmin ? this.latestMonthlyReview() : null,
+    ]);
     return {
       typesenseUp,
       lastRun: last ?? null,
+      monthlyReview,
       ...collectorLiveness(last),
     };
   }

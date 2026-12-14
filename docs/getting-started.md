@@ -323,7 +323,8 @@ The person must sign out and in again to see the change.
 | Stop Docker containers | `npm run infra:down` |
 
 You can turn the computer off any time: next time `npm run dev` continues where
-it stopped and the collector catches up on jobs posted meanwhile (up to 3 days).
+it stopped and the collector resumes each board from its last complete scan.
+Recovery covers postings still available from each source.
 
 ---
 

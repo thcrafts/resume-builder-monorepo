@@ -28,8 +28,8 @@ export class StatsController {
   }
 
   @Get('jobs-status')
-  collectorStatus() {
-    return this.stats.collectorStatus();
+  collectorStatus(@Request() req: AuthedRequest) {
+    return this.stats.collectorStatus(req.user.isSuperAdmin);
   }
 
   @UseGuards(SuperAdminGuard)

@@ -97,26 +97,27 @@ export function toStoredAts(
 
 /** Text of everything the candidate entered — what can back a keyword. */
 export function profileEvidence(user: {
-  candidateProfile: {
+  candidateProfile?: {
     professionalTitle?: string;
     baselineSkills?: Array<{ category?: string; items?: string[] }>;
     certifications?: unknown[];
-  };
-  companies: Array<Partial<CompanyEntry>>;
+  } | null;
+  companies?: Array<Partial<CompanyEntry>> | null;
 }): string {
+  const profile = user.candidateProfile;
   return [
-    user.candidateProfile.professionalTitle ?? '',
-    ...(user.candidateProfile.baselineSkills ?? []).flatMap(
-      (c) => c.items ?? [],
+    profile?.professionalTitle ?? '',
+    ...(Array.isArray(profile?.baselineSkills) ? profile.baselineSkills : []).flatMap(
+      (category) => category?.items ?? [],
     ),
-    ...(user.candidateProfile.certifications ?? []).map((c) =>
-      typeof c === 'string' ? c : JSON.stringify(c),
+    ...(Array.isArray(profile?.certifications) ? profile.certifications : []).map((certification) =>
+      typeof certification === 'string' ? certification : JSON.stringify(certification),
     ),
-    ...user.companies.flatMap((c) => [
-      c.title,
-      c.product,
-      c.mission,
-      c.context,
+    ...(Array.isArray(user.companies) ? user.companies : []).flatMap((company) => [
+      company?.title,
+      company?.product,
+      company?.mission,
+      company?.context,
     ]),
   ]
     .filter(Boolean)

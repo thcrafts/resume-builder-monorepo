@@ -18,8 +18,14 @@ const sharedRoot = path.resolve(
   '../../packages/shared/src',
 )
 
-const BENIGN_PROXY_NOISE =
-  /ECONNABORTED|ECONNRESET|ECONNREFUSED|EPIPE|socket hang up/i
+const PROXY_DISCONNECT_CODES = new Set([
+  'ECONNABORTED', 'ECONNRESET', 'EPIPE', 'ERR_STREAM_WRITE_AFTER_END',
+])
+
+function isProxyDisconnect(error?: { message?: string; code?: string } | null): boolean {
+  return PROXY_DISCONNECT_CODES.has(error?.code ?? '') ||
+    /^(socket hang up|This socket has been ended by the other party)$/i.test(error?.message ?? '')
+}
 
 /**
  * Cursor often steals 127.0.0.1:3001, so loopback never reaches Nest.
@@ -85,10 +91,9 @@ function createQuietProxyLogger(): Logger {
   const originalError = logger.error.bind(logger)
 
   logger.error = (msg, options) => {
-    const text = typeof msg === 'string' ? msg : String(msg)
     if (
-      (text.includes('proxy error') || text.includes('proxy socket error')) &&
-      BENIGN_PROXY_NOISE.test(text)
+      /(?:http proxy error|ws proxy (?:socket )?error):/.test(msg) &&
+      options?.error && isProxyDisconnect(options.error)
     ) {
       return
     }
@@ -113,18 +118,19 @@ function buildProxyOptions(targetRef: { value: string }): ProxyOptions {
     proxyTimeout: 120_000,
     configure: (proxy) => {
       proxy.on('error', (err, _req, res) => {
-        const message = err instanceof Error ? err.message : String(err)
-        if (BENIGN_PROXY_NOISE.test(message)) {
+        if (isProxyDisconnect(err) || ('code' in err && err.code === 'ECONNREFUSED')) {
           const response = res as {
             writeHead?: (code: number, headers: Record<string, string>) => void
             end?: (body: string) => void
             headersSent?: boolean
             writableEnded?: boolean
+            destroyed?: boolean
           }
           if (
             response?.writeHead &&
             !response.headersSent &&
-            !response.writableEnded
+            !response.writableEnded &&
+            !response.destroyed
           ) {
             response.writeHead?.(502, { 'Content-Type': 'application/json' })
             response.end?.(
@@ -134,9 +140,8 @@ function buildProxyOptions(targetRef: { value: string }): ProxyOptions {
               }),
             )
           }
-          return
         }
-        console.error('[vite] proxy error:', message)
+        // Vite logs upstream errors that are not routine socket disconnects.
       })
 
       proxy.on('proxyReq', (proxyReq, _req, res) => {

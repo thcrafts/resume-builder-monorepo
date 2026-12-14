@@ -4,10 +4,11 @@ import { Model, Types } from 'mongoose';
 
 import { Resume } from '../resumes/schemas/resume.schema';
 import { normalizeCompany, normalizeTitle } from './match';
-import { TypesenseService, tsValue } from './typesense.service';
+import { type TypesenseSearch, type TypesenseSearchResult, TypesenseService, tsValue } from './typesense.service';
 
 export const RESUMES_COLLECTION = 'resumes';
 const PAGE = 250;
+const SYNC_OVERLAP_MS = 2_000;
 const MAX_PAGES = 8; // up to 2,000 hits per search
 
 const RESUMES_SCHEMA = {
@@ -49,7 +50,7 @@ type IndexedResume = Pick<
 export class ResumeSearchService implements OnModuleInit {
   private readonly logger = new Logger(ResumeSearchService.name);
   private ready = false;
-  private readonly syncedUntil = new Map<string, Date>();
+  private readonly syncState = new Map<string, { since: Date; recent: Map<string, string> }>();
   private readonly syncing = new Map<string, Promise<boolean>>();
 
   constructor(
@@ -64,7 +65,7 @@ export class ResumeSearchService implements OnModuleInit {
   private async ensureReady(): Promise<boolean> {
     if (this.ready) return true;
     this.ready = await this.typesense.ensureCollection(RESUMES_SCHEMA);
-    if (!this.ready) this.syncedUntil.clear(); // full resync once it is back
+    if (!this.ready) this.syncState.clear(); // full resync once it is back
     return this.ready;
   }
 
@@ -95,7 +96,7 @@ export class ResumeSearchService implements OnModuleInit {
 
   private async doSync(userId: string): Promise<boolean> {
     if (!(await this.ensureReady())) return false;
-    const since = this.syncedUntil.get(userId);
+    const previous = this.syncState.get(userId);
     const startedAt = new Date();
     try {
       const changed = await this.resumeModel
@@ -103,8 +104,8 @@ export class ResumeSearchService implements OnModuleInit {
           {
             userId: new Types.ObjectId(userId),
             // 2s overlap: writes that land while we read are picked up next time.
-            ...(since
-              ? { updatedAt: { $gte: new Date(since.getTime() - 2000) } }
+            ...(previous
+              ? { updatedAt: { $gte: new Date(previous.since.getTime() - SYNC_OVERLAP_MS) } }
               : {}),
           },
           {
@@ -113,17 +114,30 @@ export class ResumeSearchService implements OnModuleInit {
             status: 1,
             jobId: 1,
             createdAt: 1,
+            updatedAt: 1,
             userId: 1,
           },
         )
         .lean<IndexedResume[]>()
         .exec();
-      const failed = await this.typesense.importDocuments(
-        RESUMES_COLLECTION,
-        changed.map((r) => ResumeSearchService.toDoc(r)),
-      );
-      if (failed) this.logger.warn(`${failed} resume(s) failed to index`);
-      this.syncedUntil.set(userId, startedAt);
+      const recent = new Map<string, string>();
+      const docs: ReturnType<typeof ResumeSearchService.toDoc>[] = [];
+      for (const resume of changed) {
+        const doc = ResumeSearchService.toDoc(resume);
+        const signature = JSON.stringify(doc);
+        if (resume.updatedAt && +resume.updatedAt >= +startedAt - SYNC_OVERLAP_MS) {
+          recent.set(doc.id, signature);
+        }
+        if (previous?.recent.get(doc.id) !== signature) docs.push(doc);
+      }
+      if (docs.length) {
+        const failed = await this.typesense.importDocuments(RESUMES_COLLECTION, docs);
+        if (failed) {
+          this.logger.warn(`${failed} resume(s) failed to index`);
+          return false;
+        }
+      }
+      this.syncState.set(userId, { since: startedAt, recent });
       return true;
     } catch (error) {
       this.logger.warn(`Resume index sync failed: ${(error as Error).message}`);
@@ -143,37 +157,37 @@ export class ResumeSearchService implements OnModuleInit {
     }
   }
 
-  private async searchIds(params: {
-    q: string;
-    query_by: string;
-    filter_by: string;
-  }): Promise<string[] | null> {
-    const page = (n: number) => ({
-      ...params,
+  private async searchIdsByField(
+    queries: Array<Pick<TypesenseSearch, 'q' | 'query_by' | 'filter_by'>>,
+  ): Promise<string[][]> {
+    const page = (i: number, n: number): TypesenseSearch => ({
+      ...queries[i],
       sort_by: 'createdAt:desc',
       per_page: PAGE,
       page: n,
       // Every word must match (no dropping words for broader results).
       drop_tokens_threshold: 0,
       prefix: true,
-      // Only ids are needed; skip highlighting and other fields.
       include_fields: 'id',
       highlight_fields: 'none',
     });
-    const ids = (r: { hits?: Array<{ document: unknown }> }) =>
-      (r.hits ?? []).map((h) => (h.document as { id: string }).id);
-    const [first] = await this.typesense.multiSearch(
-      [page(1)],
-      RESUMES_COLLECTION,
-    );
-    const pages = Math.min(MAX_PAGES, Math.ceil(first.found / PAGE));
-    if (pages <= 1) return ids(first);
-    // Remaining pages in one round trip.
-    const rest = await this.typesense.multiSearch(
-      Array.from({ length: pages - 1 }, (_, i) => page(i + 2)),
-      RESUMES_COLLECTION,
-    );
-    return [first, ...rest].flatMap(ids);
+    const ids = (result: TypesenseSearchResult) => (result.hits ?? []).map(({ document }) => document.id);
+    const first = await this.typesense.multiSearch(queries.map((_, i) => page(i, 1)), RESUMES_COLLECTION);
+    const matches = first.map(ids);
+    const remaining = first.flatMap((result, i) => Array.from(
+      { length: Math.max(0, Math.min(MAX_PAGES, Math.ceil(result.found / PAGE)) - 1) },
+      (_, offset) => ({ i, search: page(i, offset + 2) }),
+    ));
+    if (remaining.length) {
+      const results = await this.typesense.multiSearch(remaining.map(({ search }) => search), RESUMES_COLLECTION);
+      results.forEach((result, i) => matches[remaining[i].i].push(...ids(result)));
+    }
+    return matches;
+  }
+
+  private async searchIds(params: Pick<TypesenseSearch, 'q' | 'query_by' | 'filter_by'>): Promise<string[]> {
+    const [ids] = await this.searchIdsByField([params]);
+    return ids;
   }
 
   /**
@@ -196,20 +210,13 @@ export class ResumeSearchService implements OnModuleInit {
     try {
       if (company && role) {
         // Both boxes filled: each must match its own field.
-        const [a, b] = await Promise.all([
-          this.searchIds({
-            q: company,
-            query_by: 'companyName',
-            filter_by: filters.join(' && '),
-          }),
-          this.searchIds({
-            q: role,
-            query_by: 'roleType',
-            filter_by: filters.join(' && '),
-          }),
+        const filter_by = filters.join(' && ');
+        const [companyIds, roleIds] = await this.searchIdsByField([
+          { q: company, query_by: 'companyName', filter_by },
+          { q: role, query_by: 'roleType', filter_by },
         ]);
-        const inB = new Set(b ?? []);
-        return (a ?? []).filter((id) => inB.has(id));
+        const matchingRoles = new Set(roleIds);
+        return companyIds.filter((id) => matchingRoles.has(id));
       }
       return await this.searchIds({
         q: company || role || '*',

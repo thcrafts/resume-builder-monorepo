@@ -78,3 +78,4 @@ export class Resume {
 
 export const ResumeSchema = SchemaFactory.createForClass(Resume);
 ResumeSchema.index({ userId: 1, createdAt: -1 });
+ResumeSchema.index({ userId: 1, updatedAt: 1 });

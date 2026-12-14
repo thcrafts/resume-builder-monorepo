@@ -36,10 +36,8 @@ export interface TypesenseSearch {
   page?: number;
   drop_tokens_threshold?: number;
   prefix?: boolean;
-  use_cache?: boolean;
   include_fields?: string;
   highlight_fields?: string;
-  cache_ttl?: number;
 }
 
 export interface TypesenseSearchResult {
@@ -106,7 +104,9 @@ export class TypesenseService {
     for (const r of body.results) {
       if (r.error) {
         // 404 = collection not created yet (collector has not run): treat as empty.
-        if (r.code === 404) return searches.map(() => ({ found: 0, hits: [] }));
+        if (r.code === 404 && collection === TYPESENSE_JOBS_COLLECTION) {
+          return searches.map(() => ({ found: 0, hits: [] }));
+        }
         this.logger.warn(`Typesense search error: ${r.error}`);
         throw new ServiceUnavailableException(UNAVAILABLE);
       }

@@ -9,8 +9,7 @@ polls — adaptively (see schedule.py):
 * every board keeps a checkpoint (last scan, last match, next due time);
 * boards are scanned when due: never-scanned first, then oldest due first, so a
   restart resumes where the last run stopped instead of starting over;
-* each scan fetches what was published since the newest job already collected
-  (never more than MAX_CATCH_UP_DAYS back), and jobs already stored skip their
+* each board resumes from its own last complete scan; jobs already stored skip their
   detail call; one posting URL is one job, kept on the day it was first posted;
 * one run record per service session (start, end, progress) in collector_runs;
   sessions killed without a clean stop are marked "interrupted" on next start.
@@ -109,7 +108,6 @@ def intervals(cfg: RunnerConfig) -> Intervals:
         hot=timedelta(minutes=cfg.hot_interval_min),
         warm=timedelta(minutes=cfg.warm_interval_min),
         cold=timedelta(minutes=cfg.cold_interval_min),
-        max_catch_up=timedelta(days=cfg.max_catch_up_days),
         first_scan=timedelta(days=cfg.days),
     )
 
@@ -118,10 +116,10 @@ def intervals(cfg: RunnerConfig) -> Intervals:
 
 
 def scan_board(cfg: RunnerConfig, store: Store, names: CompanyNames, board, checkpoint: dict | None,
-               iv: Intervals, newest_posted: datetime | None = None) -> dict:
+               iv: Intervals) -> dict:
     """Runs in a worker thread: fetch, resolve the company name, persist."""
     started = datetime.now(UTC)
-    since = board_window(started, (checkpoint or {}).get("lastSucceededAt"), newest_posted, iv)
+    since = board_window(started, (checkpoint or {}).get("lastSucceededAt"), iv)
     settings = Settings(roles=cfg.roles, since=since)
     known, rejected = store.board_scan_state(board, since)
     ctx = ScanContext(settings=settings, known=known, rejected=rejected)
@@ -153,6 +151,7 @@ def checkpoint_fields(result: dict, checkpoint: dict | None, iv: Intervals) -> d
     ok = err is None
     dead = bool(err) and net.is_dead_board_error(err)
     failures = 0 if ok else int(cp.get("failures") or 0) + 1
+    dead_failures = int(cp.get("deadFailures") or 0) + 1 if dead else 0
     matched = result["rows"] > 0 or bool(ctx.seen_known)
     last_match = now if matched else cp.get("lastMatchAt")
     return {
@@ -164,7 +163,10 @@ def checkpoint_fields(result: dict, checkpoint: dict | None, iv: Intervals) -> d
         "lastMatchAt": last_match,
         "failures": failures,
         "lastError": (err or "")[:200] or None,
-        "nextDueAt": next_due(now, ok=ok, dead=dead, failures=failures, last_match_at=last_match, iv=iv),
+        "deadFailures": dead_failures,
+        "scanStatus": "complete" if ok else "partial" if ctx.incomplete and not result.get("store_failed") else "failed",
+        "pendingRequests": list(ctx.incomplete),
+        "nextDueAt": next_due(now, ok=ok, dead=dead_failures >= 2, failures=failures, last_match_at=last_match, iv=iv),
     }
 
 
@@ -186,7 +188,6 @@ class Service:
         self.workable_future: Future | None = None
         self.run_id = None
         self.coverage: dict = {}
-        self.newest_posted: datetime | None = None
 
     # -- bookkeeping --
 
@@ -228,16 +229,17 @@ class Service:
         last = self.store.get_state("workable_global_at")
         if last and datetime.now(UTC) - last < timedelta(hours=self.cfg.workable_global_hours):
             return
-        since = board_window(datetime.now(UTC), last if self.store.get_state("workable_global_ok") else None,
-                             self.newest_posted, self.iv)
+        since = board_window(datetime.now(UTC), self.store.get_state("workable_global_succeeded_at"),
+                             self.iv)
         settings = Settings(roles=self.cfg.roles, since=since)
 
         def task():
             rows = jobs_workable_global(settings)
             for row in rows:
                 row.update(company_slug=row["company"], company_source="ats")  # feed carries real names
-            return self.store.save_board(WORKABLE_FEED, rows, scanned_ok=True, since=since)
+            return self.store.save_board(WORKABLE_FEED, rows, scanned_ok=False, since=since)
 
+        self.workable_started_at = datetime.now(UTC)
         self.workable_future = executor.submit(task)
 
     def finish_workable(self) -> None:
@@ -251,16 +253,13 @@ class Service:
             log(f"Workable global feed unavailable ({str(exc)[:80]}); scanning Workable boards individually")
         self.store.set_state("workable_global_at", datetime.now(UTC))
         self.store.set_state("workable_global_ok", ok)
+        if ok:
+            self.store.set_state("workable_global_succeeded_at", self.workable_started_at)
 
     # -- queue --
 
     def refill_queue(self) -> None:
         now = datetime.now(UTC)
-        try:
-            # Catch-up anchor: the newest posting collected so far.
-            self.newest_posted = self.store.latest_posted_at()
-        except Exception as exc:  # noqa: BLE001 - keep the previous anchor
-            log(f"newest posting lookup failed: {exc}")
         boards = self.boards
         if self.store.get_state("workable_global_ok"):
             boards = [b for b in boards if b[0] != "workable"]
@@ -313,8 +312,7 @@ class Service:
                 while self.queue and len(self.in_flight) < self.cfg.workers and not STOP.is_set():
                     board = self.queue.popleft()
                     cp = self.checkpoints.get(board_key(board))
-                    fut = executor.submit(scan_board, self.cfg, self.store, self.names, board, cp, self.iv,
-                                          self.newest_posted)
+                    fut = executor.submit(scan_board, self.cfg, self.store, self.names, board, cp, self.iv)
                     self.in_flight[fut] = board
 
                 waiting = list(self.in_flight) + ([self.workable_future] if self.workable_future else [])

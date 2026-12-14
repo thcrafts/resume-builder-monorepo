@@ -44,7 +44,6 @@ class RunnerConfig:
     typesense_api_key: str
     workers: int
     days: int
-    max_catch_up_days: int
     hot_interval_min: int
     warm_interval_min: int
     cold_interval_min: int
@@ -65,8 +64,6 @@ class RunnerConfig:
             typesense_api_key=os.environ.get("TYPESENSE_API_KEY", "dev-typesense-key"),
             workers=min(64, max(1, _int("COLLECT_WORKERS", 32))),
             days=max(1, _int("COLLECT_DAYS", 3)),
-            # Catch-up starts at the newest collected posting, never more than this many days back.
-            max_catch_up_days=max(1, _int("MAX_CATCH_UP_DAYS", 3)),
             hot_interval_min=max(5, _int("HOT_INTERVAL_MIN", 30)),
             warm_interval_min=max(15, _int("WARM_INTERVAL_MIN", 240)),
             cold_interval_min=max(30, _int("COLD_INTERVAL_MIN", 720)),

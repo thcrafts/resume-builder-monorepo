@@ -12,22 +12,12 @@ IV = Intervals()
 
 
 class WindowTests(TestCase):
-    def test_nothing_collected_uses_first_window(self):
-        self.assertEqual(board_window(NOW, None, None, IV), NOW - timedelta(days=3))
+    def test_never_scanned_board_uses_first_window(self):
+        self.assertEqual(board_window(NOW, None, IV), NOW - timedelta(days=3))
 
-    def test_starts_from_newest_collected_posting(self):
-        newest = NOW - timedelta(days=1)
-        self.assertEqual(board_window(NOW, None, newest, IV), newest - timedelta(hours=6))
-        self.assertEqual(board_window(NOW, NOW - timedelta(hours=1), newest, IV), newest - timedelta(hours=6))
-
-    def test_never_more_than_three_days_back(self):
-        self.assertEqual(board_window(NOW, None, NOW - timedelta(days=10), IV), NOW - timedelta(days=3))
-        self.assertEqual(board_window(NOW, None, NOW - timedelta(days=2, hours=20), IV), NOW - timedelta(days=3))
-
-    def test_failing_board_catches_up_from_its_last_scan(self):
-        last = NOW - timedelta(days=2)
-        self.assertEqual(board_window(NOW, last, NOW - timedelta(hours=1), IV), last - timedelta(hours=6))
-        self.assertEqual(board_window(NOW, NOW - timedelta(days=9), NOW, IV), NOW - timedelta(days=3))
+    def test_recovery_keeps_full_window_after_long_outage(self):
+        last = NOW - timedelta(days=9)
+        self.assertEqual(board_window(NOW, last, IV), last - timedelta(hours=6))
 
 
 class IntervalTests(TestCase):
@@ -81,8 +71,20 @@ class CheckpointTests(TestCase):
         self.assertIsNotNone(fields["lastMatchAt"])
 
     def test_failure_keeps_previous_success_point(self):
-        prev = {"lastSucceededAt": NOW - timedelta(days=1), "failures": 1}
+        prev = {"lastSucceededAt": NOW - timedelta(days=1), "failures": 1, "deadFailures": 1}
         fields = checkpoint_fields(self.result(err="lever/acme: HTTP Error 404: Not Found"), prev, IV)
         self.assertEqual(fields["lastSucceededAt"], prev["lastSucceededAt"])
         self.assertEqual(fields["failures"], 2)
         self.assertGreater(fields["nextDueAt"] - datetime.now(UTC), timedelta(days=6))
+
+
+    def test_partial_request_retains_checkpoint_and_does_not_count_dns_as_dead(self):
+        result = self.result(err="Name or service not known", rows=1)
+        result["ctx"].record_failure("job1", "Name or service not known")
+        prev = {"lastSucceededAt": NOW - timedelta(days=9), "failures": 8}
+        fields = checkpoint_fields(result, prev, IV)
+        self.assertEqual(fields["lastSucceededAt"], prev["lastSucceededAt"])
+        self.assertEqual(fields["scanStatus"], "partial")
+        self.assertEqual(fields["pendingRequests"], ["job1"])
+        self.assertEqual(fields["deadFailures"], 0)
+        self.assertLessEqual(fields["nextDueAt"] - datetime.now(UTC), timedelta(hours=4))

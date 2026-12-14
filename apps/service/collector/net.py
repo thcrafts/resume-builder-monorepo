@@ -108,12 +108,4 @@ def fetch_html(url: str, max_bytes: int = 2_000_000) -> str:
 
 def is_dead_board_error(error: str) -> bool:
     """Errors meaning the board no longer exists (vs. transient failures)."""
-    return bool(
-        "HTTP Error 404" in error
-        or "HTTP Error 410" in error
-        or "HTTP Error 422" in error
-        or "Expecting value" in error  # HTML/redirect page instead of JSON
-        or "Name or service not known" in error
-        or "getaddrinfo failed" in error
-        or "nodename nor servname" in error
-    )
+    return "HTTP Error 404:" in error or "HTTP Error 410:" in error

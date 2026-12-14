@@ -20,25 +20,15 @@ class Intervals:
     hot: timedelta = timedelta(minutes=30)
     warm: timedelta = timedelta(hours=4)
     cold: timedelta = timedelta(hours=12)
-    max_catch_up: timedelta = timedelta(days=3)
     first_scan: timedelta = timedelta(days=3)
 
 
 def board_window(now: datetime, last_succeeded_at: datetime | None,
-                 newest_posted_at: datetime | None, iv: Intervals) -> datetime:
-    """Publication lower bound for one board's scan.
-
-    Anchored on the newest posting already collected (any board): everything
-    posted after it is fetched. A board whose last successful scan is older
-    than that anchor (it kept failing) catches up from its own scan time
-    instead. An overlap covers postings that appear late with an earlier
-    date, and the window never reaches more than `max_catch_up` (3 days)
-    back. Nothing collected yet: the first window (3 days).
-    """
-    anchors = [t for t in (newest_posted_at, last_succeeded_at) if t]
-    if not anchors:
+                 iv: Intervals) -> datetime:
+    """Resume each board from its last complete scan with a publication overlap."""
+    if last_succeeded_at is None:
         return now - iv.first_scan
-    return max(min(anchors) - CATCH_UP_OVERLAP, now - iv.max_catch_up)
+    return min(now, last_succeeded_at) - CATCH_UP_OVERLAP
 
 
 def next_due(now: datetime, *, ok: bool, dead: bool, failures: int,

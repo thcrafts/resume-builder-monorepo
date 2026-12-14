@@ -81,6 +81,7 @@ class ScanContext:
     ats_name: str | None = None
     sample_url: str | None = None
     details_skipped: int = 0
+    incomplete: dict[str, str] = field(default_factory=dict)
 
     def __getattr__(self, name):
         return getattr(self.settings, name)
@@ -111,6 +112,12 @@ class ScanContext:
     def reject(self, key) -> None:
         if key is not None and key != "":
             self.new_rejected.add(str(key))
+
+    def record_failure(self, key, error) -> None:
+        # A confirmed missing detail was removed between list and detail calls.
+        if isinstance(error, HTTPError) and error.code in (404, 410):
+            return
+        self.incomplete[str(key)] = str(error)[:120]
 
     def note_ats_name(self, name) -> None:
         if isinstance(name, str) and name.strip() and not self.ats_name:
@@ -199,7 +206,7 @@ def jobs_greenhouse(settings, company, slug):
         try:
             detail = _get_json(base + f"/{quote(str(jid))}?content=true")
         except DETAIL_ERRORS as exc:
-            print(f"WARNING: Greenhouse detail {slug}/{jid}: {str(exc)[:120]}", flush=True)
+            settings.record_failure(jid, exc)
             continue
         record = make_record(settings, "Greenhouse", company, slug, dict(
             title=detail.get("title"),
@@ -325,8 +332,19 @@ def jobs_smartrecruiters(settings, company, slug):
     settings = as_context(settings)
     rows, offset = [], 0
     for _ in range(100):  # 10,000 postings cap per board
-        data = _get_json(f"https://api.smartrecruiters.com/v1/companies/{quote(slug)}/postings?limit=100&offset={offset}")
-        jobs = data.get("content") or []
+        try:
+            data = _get_json(f"https://api.smartrecruiters.com/v1/companies/{quote(slug)}/postings?limit=100&offset={offset}")
+            jobs = data["content"]
+            total = data["totalFound"]
+            if not isinstance(jobs, list) or not isinstance(total, int):
+                raise ValueError("invalid listing response")
+            if not jobs and offset < total:
+                raise ValueError("listing ended before the advertised total")
+        except (ValueError, KeyError, TypeError, HTTPError, URLError, TimeoutError) as exc:
+            if offset == 0:
+                raise
+            settings.record_failure(f"page:{offset}", exc)
+            break
         for j in jobs:
             settings.note_ats_name((j.get("company") or {}).get("name"))
             loc = j.get("location") or {}
@@ -347,8 +365,10 @@ def jobs_smartrecruiters(settings, company, slug):
                 record = make_record(settings, "SmartRecruiters", company, slug, job) or record
                 rows.append(record)
         offset += len(jobs)
-        if not jobs or offset >= data.get("totalFound", offset):
+        if not jobs or offset >= total:
             break
+    else:
+        settings.record_failure(f"page:{offset}", "pagination limit reached")
     return rows
 
 
@@ -418,7 +438,8 @@ def jobs_bamboohr(settings, company, slug):
         location = text_location(j.get("location") or j.get("atsLocation"))
         try:
             detail = _get_json(f"https://{slug}.bamboohr.com/careers/{quote(str(jid))}/detail")
-        except DETAIL_ERRORS:
+        except DETAIL_ERRORS as exc:
+            settings.record_failure(jid, exc)
             continue
         d = detail.get("result") or {}
         if "jobOpening" in d:
@@ -461,8 +482,19 @@ def jobs_workday(settings, company, slug):
     public_base = base.split("/wday/cxs/")[0]
     rows, offset = [], 0
     for _ in range(200):  # max 4000 postings per board
-        data = _get_json(base + "/jobs", payload={"appliedFacets": {}, "limit": 20, "offset": offset, "searchText": ""})
-        jobs = data.get("jobPostings") or []
+        try:
+            data = _get_json(base + "/jobs", payload={"appliedFacets": {}, "limit": 20, "offset": offset, "searchText": ""})
+            jobs = data["jobPostings"]
+            total = data["total"]
+            if not isinstance(jobs, list) or not isinstance(total, int):
+                raise ValueError("invalid listing response")
+            if not jobs and offset < total:
+                raise ValueError("listing ended before the advertised total")
+        except (ValueError, KeyError, TypeError, HTTPError, URLError, TimeoutError) as exc:
+            if offset == 0:
+                raise
+            settings.record_failure(f"page:{offset}", exc)
+            break
         for j in jobs:
             title = j.get("title") or ""
             path = j.get("externalPath") or ""
@@ -473,7 +505,8 @@ def jobs_workday(settings, company, slug):
                 continue
             try:
                 detail = _get_json(base + path)
-            except DETAIL_ERRORS:
+            except DETAIL_ERRORS as exc:
+                settings.record_failure(path, exc)
                 continue
             info = detail.get("jobPostingInfo") or {}
             # postedOn is relative ("Posted 3 days ago"); never turn it into a date.
@@ -498,8 +531,10 @@ def jobs_workday(settings, company, slug):
             else:
                 settings.reject(path)
         offset += len(jobs)
-        if not jobs or offset >= data.get("total", offset):
+        if not jobs or offset >= total:
             break
+    else:
+        settings.record_failure(f"page:{offset}", "pagination limit reached")
     return rows
 
 
@@ -579,7 +614,7 @@ def jobs_rippling(settings, company, slug):
         try:
             detail = _get_json(f"{base}/{quote(str(jid))}")
         except DETAIL_ERRORS as exc:
-            print(f"WARNING: Rippling detail {slug}/{jid}: {str(exc)[:120]}", flush=True)
+            settings.record_failure(jid, exc)
             continue
         desc = detail.get("description") or {}
         if isinstance(desc, dict):
@@ -621,7 +656,12 @@ def process_board(settings: Settings, board):
     """Return (rows, error). One misbehaving board never aborts a cycle."""
     platform, company, slug = board
     try:
-        return ADAPTERS[platform](as_context(settings), company, slug), None
+        ctx = as_context(settings)
+        rows = ADAPTERS[platform](ctx, company, slug)
+        if ctx.incomplete:
+            sample = next(iter(ctx.incomplete.values()))
+            return rows, f"{platform}/{slug}: {len(ctx.incomplete)} incomplete requests ({sample})"
+        return rows, None
     except (ValueError, KeyError, TypeError, HTTPError, URLError, TimeoutError) as exc:
         return [], f"{platform}/{slug}: {str(exc)[:180]}"
     except Exception as exc:  # noqa: BLE001

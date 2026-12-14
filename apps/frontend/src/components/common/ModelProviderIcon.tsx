@@ -1,14 +1,14 @@
 import { Bot } from "lucide-react";
-import Bedrock from "@lobehub/icons/es/Bedrock";
-import Claude from "@lobehub/icons/es/Claude";
-import DeepSeek from "@lobehub/icons/es/DeepSeek";
-import Gemini from "@lobehub/icons/es/Gemini";
-import Grok from "@lobehub/icons/es/Grok";
-import Meta from "@lobehub/icons/es/Meta";
-import Mistral from "@lobehub/icons/es/Mistral";
-import OpenAI from "@lobehub/icons/es/OpenAI";
-import OpenRouter from "@lobehub/icons/es/OpenRouter";
-import Qwen from "@lobehub/icons/es/Qwen";
+import Bedrock from "@lobehub/icons/es/Bedrock/components/Color";
+import Claude from "@lobehub/icons/es/Claude/components/Color";
+import DeepSeek from "@lobehub/icons/es/DeepSeek/components/Color";
+import Gemini from "@lobehub/icons/es/Gemini/components/Color";
+import Grok from "@lobehub/icons/es/Grok/components/Mono";
+import Meta from "@lobehub/icons/es/Meta/components/Color";
+import Mistral from "@lobehub/icons/es/Mistral/components/Color";
+import OpenAI from "@lobehub/icons/es/OpenAI/components/Mono";
+import OpenRouter from "@lobehub/icons/es/OpenRouter/components/Mono";
+import Qwen from "@lobehub/icons/es/Qwen/components/Color";
 
 interface ModelProviderIconProps {
   modelId?: string;
@@ -17,15 +17,15 @@ interface ModelProviderIconProps {
 }
 
 const icons = new Map([
-  ["amazon", Bedrock.Color],
-  ["anthropic", Claude.Color],
-  ["deepseek", DeepSeek.Color],
-  ["google", Gemini.Color],
-  ["meta-llama", Meta.Color],
-  ["mistralai", Mistral.Color],
+  ["amazon", Bedrock],
+  ["anthropic", Claude],
+  ["deepseek", DeepSeek],
+  ["google", Gemini],
+  ["meta-llama", Meta],
+  ["mistralai", Mistral],
   ["openai", OpenAI],
   ["openrouter", OpenRouter],
-  ["qwen", Qwen.Color],
+  ["qwen", Qwen],
   ["x-ai", Grok],
 ]);
 

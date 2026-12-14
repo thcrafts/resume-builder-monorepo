@@ -539,8 +539,12 @@ class Store:
         if not self._typesense_ready and not self.connect_typesense():
             return 0
         pushed = 0
+        projection = dict.fromkeys((
+            "duplicateOf", "postedAt", "title", "company", "url", "location", "regions",
+            "platform", "firstSeenAt", "salary", "closedAt", "employmentType",
+        ), 1)
         while pushed < limit:
-            batch = list(self.jobs.find({"indexed": False}).limit(INDEX_BATCH))
+            batch = list(self.jobs.find({"indexed": False}, projection).limit(min(INDEX_BATCH, limit - pushed)))
             if not batch:
                 break
             upserts, deletes = [], []

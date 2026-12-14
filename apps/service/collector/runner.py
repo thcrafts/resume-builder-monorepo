@@ -217,15 +217,29 @@ class Service:
 
     def compute_coverage(self) -> None:
         now = datetime.now(UTC)
-        keys = [board_key(b) for b in self.boards]
-        scanned = [self.checkpoints[k] for k in keys if k in self.checkpoints and self.checkpoints[k].get("lastSucceededAt")]
-        oldest = min((c["lastSucceededAt"] for c in scanned), default=None)
+        hot_since = now - timedelta(days=7)
+        scanned = due = hot = 0
+        oldest = None
+        for board in self.boards:
+            checkpoint = self.checkpoints.get(board_key(board))
+            if checkpoint is None:
+                due += 1
+                continue
+            due += (checkpoint.get("nextDueAt") or now) <= now
+            last_success = checkpoint.get("lastSucceededAt")
+            if last_success is None:
+                continue
+            scanned += 1
+            if oldest is None or last_success < oldest:
+                oldest = last_success
+            last_match = checkpoint.get("lastMatchAt")
+            hot += last_match is not None and last_match >= hot_since
         self.coverage = {
-            "boardsTotal": len(keys),
-            "boardsScannedEver": len(scanned),
-            "boardsDue": sum(1 for k in keys if (self.checkpoints.get(k) or {}).get("nextDueAt", now) <= now),
+            "boardsTotal": len(self.boards),
+            "boardsScannedEver": scanned,
+            "boardsDue": due,
             "oldestCheckpoint": oldest,
-            "hotBoards": sum(1 for c in scanned if c.get("lastMatchAt") and now - c["lastMatchAt"] <= timedelta(days=7)),
+            "hotBoards": hot,
         }
 
     def flush(self, final: bool = False) -> None:

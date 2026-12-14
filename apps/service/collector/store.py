@@ -23,6 +23,7 @@ BOARDS = "collector_boards"
 COMPANY_NAMES = "company_names"
 TYPESENSE_COLLECTION = "jobs"
 INDEX_BATCH = 500
+INDEX_DELETE_BATCH = 100
 REJECTED_IDS_CAP = 1500
 LEASE_TTL = timedelta(minutes=3)
 # Bump when the shape or content of indexed documents changes: recent jobs are re-pushed.
@@ -569,18 +570,18 @@ class Store:
                 })
             try:
                 collection = self.typesense.collections[TYPESENSE_COLLECTION]
-                ok_ids = set(deletes)
+                ok_ids = set()
                 if upserts:
                     results = collection.documents.import_(upserts, {"action": "upsert"})
                     for doc, res in zip(upserts, results, strict=False):
                         if not res.get("success"):
                             print(f"[store] index error {doc['id']}: {res.get('error')}", flush=True)
                         ok_ids.add(doc["id"])  # do not retry malformed docs forever
-                for _id in deletes:
-                    try:
-                        collection.documents[_id].delete()
-                    except Exception:  # noqa: BLE001 - not present is fine
-                        pass
+                for offset in range(0, len(deletes), INDEX_DELETE_BATCH):
+                    ids = deletes[offset:offset + INDEX_DELETE_BATCH]
+                    values = ",".join(f"`{job_id}`" for job_id in ids)
+                    collection.documents.delete({"filter_by": f"id:[{values}]"})
+                    ok_ids.update(ids)
             except Exception as exc:  # noqa: BLE001
                 print(f"[store] Typesense import failed: {type(exc).__name__}: {str(exc)[:120]}", flush=True)
                 self._typesense_ready = False

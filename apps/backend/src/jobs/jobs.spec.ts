@@ -5,6 +5,7 @@ import { listJobsSchema } from './dto/jobs.dto';
 import {
   buildBaseFilter,
   buildChipFilter,
+  JobsService,
   mentionsNonRemote,
   selectAppliedIds,
   selectGeneratingIds,
@@ -186,5 +187,50 @@ describe('SuperAdminGuard', () => {
       ForbiddenException,
     );
     expect(() => guard.canActivate(ctx(undefined))).toThrow(ForbiddenException);
+  });
+});
+
+
+describe('Typesense job list request shapes', () => {
+  const params = listJobsSchema.parse({
+    from: '2026-11-25T08:00:00.000Z',
+    to: '2026-11-26T08:00:00.000Z',
+  });
+  const setup = () => {
+    const multiSearch = jest.fn().mockImplementation(async (searches: Array<{ facet_by?: string }>) =>
+      searches.map((search) => search.facet_by
+        ? { found: 42, hits: [], facet_counts: [] }
+        : { found: 1, hits: [{ document: { id: 'job', postedAt: 1 } }] }),
+    );
+    const service = new JobsService(
+      {} as never,
+      { multiSearch } as never,
+      { forRange: async () => new Map(), generationStates: async () => new Map() } as never,
+      {} as never,
+      {} as never,
+      { get: () => '' } as never,
+      {} as never,
+    );
+    return { multiSearch, service };
+  };
+
+  it('polls one ID-only search and skips polling completely for rejected jobs', async () => {
+    const { multiSearch, service } = setup();
+    expect(await service.list('user', { ...params, view: 'preview' })).toEqual({ ids: ['job'], total: 1 });
+    expect(multiSearch.mock.calls[0][0]).toEqual([expect.objectContaining({ include_fields: 'id' })]);
+    expect(await service.list('user', { ...params, view: 'preview', outcome: 'failed' })).toEqual({ ids: [], total: 0 });
+    expect(multiSearch).toHaveBeenCalledTimes(1);
+  });
+
+  it('reuses public facets for the same window and omits facets from pagination', async () => {
+    const { multiSearch, service } = setup();
+    const full = await service.list('user-one', params);
+    const second = await service.list('user-two', { ...params, regions: ['US'] });
+    expect(full).toMatchObject({ totalInWindow: 42 });
+    expect(second).toMatchObject({ totalInWindow: 42 });
+    expect(multiSearch.mock.calls[0][0]).toHaveLength(2);
+    expect(multiSearch.mock.calls[1][0]).toHaveLength(1);
+    await service.list('user-one', { ...params, view: 'notApplied', notAppliedPage: 2 });
+    expect(multiSearch.mock.calls[2][0]).toEqual([expect.objectContaining({ page: 2 })]);
   });
 });

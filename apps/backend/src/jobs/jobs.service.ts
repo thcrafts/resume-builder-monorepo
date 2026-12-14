@@ -31,6 +31,9 @@ import {
 export const MIN_DESCRIPTION_CHARS = 200;
 const ENRICH_RETRY_MS = 24 * 3600 * 1000;
 const MAX_FILTER_IDS = 1500;
+const FACET_CACHE_LIMIT = 128;
+const FACET_CACHE_MS = 30_000;
+const JOB_LIST_FIELDS = 'id,title,company,url,location,regions,platform,postedAt,hasSalary,closed,employmentType';
 /** Same rule as the collector: a "Location: X / hybrid" line beats an ATS remote flag. */
 const NON_REMOTE_LOCATION_LINE =
   /\b(?:location|work(?:place)? (?:type|model|arrangement)|working pattern)\s*[:-]\s*[^.\n]{0,60}?\b(?:hybrid|on[- ]?site|in[- ]?office)\b/i;
@@ -121,6 +124,7 @@ export function selectGeneratingIds(
 export class JobsService {
   private readonly logger = new Logger(JobsService.name);
   private readonly enrichModel: string;
+  private readonly facets = new Map<string, { expiresAt: number; result: TypesenseSearchResult }>();
   private readonly enriching = new Map<string, Promise<void>>();
 
   constructor(
@@ -159,6 +163,9 @@ export class JobsService {
   }
 
   async list(userId: string, dto: ListJobsDto) {
+    if (dto.view === 'preview' && dto.outcome === 'failed') {
+      return { ids: [], total: 0 };
+    }
     const [applications, generations] = await Promise.all([
       this.applications.forRange(userId, dto.from, dto.to),
       this.applications.generationStates(userId),
@@ -176,6 +183,7 @@ export class JobsService {
       sort_by: dto.q ? '_text_match:desc,postedAt:desc' : 'postedAt:desc',
       per_page: dto.perPage,
       highlight_fields: 'none', // the sidebar does not render highlights
+      include_fields: JOB_LIST_FIELDS,
     };
 
     const notApplied: TypesenseSearch = {
@@ -187,6 +195,10 @@ export class JobsService {
         ...(elsewhere.length ? [`id:!=[${elsewhere.join(',')}]`] : []),
       ].join(' && '),
     };
+    if (dto.view === 'preview') {
+      const [result] = await this.typesense.multiSearch([{ ...notApplied, include_fields: 'id' }]);
+      return { ids: (result?.hits ?? []).map(({ document }) => document.id), total: result?.found ?? 0 };
+    }
     // At most a handful (generation is capped per user): one page, no paging.
     const generating: TypesenseSearch | null = generatingIds.length
       ? {
@@ -216,24 +228,36 @@ export class JobsService {
       facet_by: 'regions,platform',
       max_facet_values: 30,
       per_page: 0,
-      // Chip counts change only when the collector indexes jobs: cache briefly.
-      use_cache: true,
-      cache_ttl: 30,
+      // Facets depend only on the public job index and the requested window/query.
+      highlight_fields: 'none',
     };
+    const facetKey = JSON.stringify(facets);
+    const cached = !dto.view ? this.facets.get(facetKey) : undefined;
+    const cachedFacets = cached && cached.expiresAt > Date.now() ? cached.result : null;
 
     // When "Rejected only" is selected, only the applied section is relevant.
     const rejectedOnly = dto.outcome === 'failed';
     const searches = [
-      rejectedOnly ? null : notApplied,
-      rejectedOnly ? null : generating,
-      applied,
-      facets,
+      rejectedOnly || dto.view === 'applied' ? null : notApplied,
+      rejectedOnly || dto.view ? null : generating,
+      dto.view === 'notApplied' ? null : applied,
+      dto.view || cachedFacets ? null : facets,
     ];
     const live = searches.filter((s): s is TypesenseSearch => s !== null);
-    const results = await this.typesense.multiSearch(live);
+    const results = live.length ? await this.typesense.multiSearch(live) : [];
     const byIndex: Array<TypesenseSearchResult | null> = [];
     let k = 0;
     for (const s of searches) byIndex.push(s ? results[k++] : null);
+
+    const facetResult = cachedFacets ?? byIndex[3];
+    if (!cachedFacets && facetResult?.facet_counts) {
+      this.facets.delete(facetKey);
+      this.facets.set(facetKey, { expiresAt: Date.now() + FACET_CACHE_MS, result: facetResult });
+      if (this.facets.size > FACET_CACHE_LIMIT) {
+        const oldest = this.facets.keys().next().value;
+        if (oldest !== undefined) this.facets.delete(oldest);
+      }
+    }
 
     const section = (
       r: TypesenseSearchResult | null,
@@ -255,7 +279,7 @@ export class JobsService {
       };
     };
     const facetOf = (field: string): FacetCount[] =>
-      (byIndex[3]?.facet_counts ?? [])
+      (facetResult?.facet_counts ?? [])
         .find((f) => f.field_name === field)
         ?.counts.map((c) => ({ value: c.value, count: c.count })) ?? [];
 
@@ -264,7 +288,7 @@ export class JobsService {
       generating: section(byIndex[1], 1),
       applied: section(byIndex[2], dto.appliedPage),
       facets: { regions: facetOf('regions'), platforms: facetOf('platform') },
-      totalInWindow: byIndex[3]?.found ?? 0,
+      totalInWindow: facetResult?.found ?? 0,
     };
   }
 

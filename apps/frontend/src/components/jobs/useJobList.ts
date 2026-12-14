@@ -2,6 +2,7 @@ import * as React from "react";
 import {
   dayBounds,
   listJobs,
+  previewNewJobs,
   type JobApplicationState,
   type JobListItem,
   type JobListResponse,
@@ -78,6 +79,7 @@ export function useJobList(day: string, filters: JobFilters, isToday: boolean, r
   const [error, setError] = React.useState<string | null>(null);
   const [loadingMore, setLoadingMore] = React.useState<"notApplied" | "applied" | null>(null);
   const [newCount, setNewCount] = React.useState(0);
+  const pageRequest = React.useRef<AbortController | null>(null);
   const pages = React.useRef({ notApplied: 1, applied: 1 });
   const dataRef = React.useRef<JobListResponse | null>(null);
   dataRef.current = data;
@@ -109,32 +111,48 @@ export function useJobList(day: string, filters: JobFilters, isToday: boolean, r
   // Reload on day/filter change and when other parts of the app signal a change.
   React.useEffect(() => {
     const controller = new AbortController();
+    setLoadingMore(null);
     void load(controller.signal, dataRef.current !== null && refreshKey > 0);
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      pageRequest.current?.abort();
+      pageRequest.current = null;
+    };
   }, [load, refreshKey]);
 
   // Today's list grows during the day: poll, but don't reshuffle what the user
   // is looking at — surface a "N new" pill instead.
   React.useEffect(() => {
     if (!isToday) return;
+    const controller = new AbortController();
+    let pending = false;
     const timer = window.setInterval(async () => {
-      if (document.hidden || !dataRef.current) return;
+      if (document.hidden || !dataRef.current || pending) return;
+      pending = true;
       try {
-        const res = await listJobs({ ...query, perPage: 10 });
+        const res = await previewNewJobs({ ...query, perPage: 10 }, controller.signal);
+        if (controller.signal.aborted || !dataRef.current) return;
         const known = new Set(dataRef.current.notApplied.items.map((j) => j.id));
-        const fresh = res.notApplied.total - dataRef.current.notApplied.total;
-        const unseen = res.notApplied.items.filter((j) => !known.has(j.id)).length;
+        const fresh = res.total - dataRef.current.notApplied.total;
+        const unseen = res.ids.filter((id) => !known.has(id)).length;
         setNewCount(Math.max(fresh, unseen, 0));
       } catch {
         // transient: next tick will retry
+      } finally {
+        pending = false;
       }
     }, POLL_MS);
-    return () => window.clearInterval(timer);
-  }, [isToday, query]);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+    };
+  }, [isToday, query, refreshKey]);
 
   const loadMore = React.useCallback(
     async (section: "notApplied" | "applied") => {
-      if (!dataRef.current) return;
+      if (!dataRef.current || pageRequest.current) return;
+      const controller = new AbortController();
+      pageRequest.current = controller;
       setLoadingMore(section);
       try {
         const next = pages.current[section] + 1;
@@ -142,10 +160,11 @@ export function useJobList(day: string, filters: JobFilters, isToday: boolean, r
           ...query,
           notAppliedPage: section === "notApplied" ? next : 1,
           appliedPage: section === "applied" ? next : 1,
-        });
+        }, controller.signal, section);
+        if (controller.signal.aborted) return;
         pages.current[section] = next;
         setData((prev) => {
-          if (!prev) return res;
+          if (!prev) return prev;
           const seen = new Set(prev[section].items.map((j) => j.id));
           return {
             ...prev,
@@ -156,9 +175,12 @@ export function useJobList(day: string, filters: JobFilters, isToday: boolean, r
           };
         });
       } catch (e) {
-        setError(errorMessage(e));
+        if (!controller.signal.aborted) setError(errorMessage(e));
       } finally {
-        setLoadingMore(null);
+        if (pageRequest.current === controller) {
+          pageRequest.current = null;
+          setLoadingMore(null);
+        }
       }
     },
     [query],

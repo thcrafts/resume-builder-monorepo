@@ -144,7 +144,7 @@ export interface CollectorStatus {
   } | null;
 }
 
-export async function listJobs(query: JobListQuery, signal?: AbortSignal) {
+function jobListParams(query: JobListQuery) {
   const params: Record<string, string> = {
     from: query.from.toISOString(),
     to: query.to.toISOString(),
@@ -157,7 +157,19 @@ export async function listJobs(query: JobListQuery, signal?: AbortSignal) {
   if (query.notAppliedPage) params.notAppliedPage = String(query.notAppliedPage);
   if (query.appliedPage) params.appliedPage = String(query.appliedPage);
   if (query.perPage) params.perPage = String(query.perPage);
+  return params;
+}
+
+export async function listJobs(query: JobListQuery, signal?: AbortSignal, section?: "notApplied" | "applied") {
+  const params = jobListParams(query);
+  if (section) params.view = section;
   const { data } = await api.get<JobListResponse>("/api/jobs", { params, signal });
+  return data;
+}
+
+export async function previewNewJobs(query: JobListQuery, signal: AbortSignal) {
+  const params = { ...jobListParams(query), view: "preview" };
+  const { data } = await api.get<{ ids: string[]; total: number }>("/api/jobs", { params, signal });
   return data;
 }
 

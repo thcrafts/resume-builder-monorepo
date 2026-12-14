@@ -17,6 +17,7 @@ export const listJobsSchema = z
   .object({
     from: z.coerce.date(),
     to: z.coerce.date(),
+    view: z.enum(['preview', 'notApplied', 'applied']).optional(),
     q: z.string().trim().max(200).optional().default(''),
     regions: csv,
     platforms: csv,

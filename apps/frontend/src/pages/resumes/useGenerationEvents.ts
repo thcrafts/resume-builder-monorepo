@@ -9,12 +9,17 @@ import type { GenerateProgress, GenerateProgressStep } from "./resumeListHelpers
  * per user). Updates rows in place and tracks per-resume progress labels.
  */
 export function useGenerationEvents(
+  resumes: ResumeResponse[],
   setResumes: React.Dispatch<React.SetStateAction<ResumeResponse[]>>,
   reload: () => void,
 ) {
   const [generateProgressById, setGenerateProgressById] = React.useState<
     Record<string, GenerateProgress>
   >({});
+  const resumesRef = React.useRef(resumes);
+  React.useLayoutEffect(() => {
+    resumesRef.current = resumes;
+  }, [resumes]);
   const reloadRef = React.useRef(reload);
   React.useEffect(() => {
     reloadRef.current = reload;
@@ -42,68 +47,30 @@ export function useGenerationEvents(
       total?: number;
     };
 
+    let refreshTimer: number | undefined;
+    const scheduleRefresh = () => {
+      if (refreshTimer !== undefined) window.clearTimeout(refreshTimer);
+      refreshTimer = window.setTimeout(() => reloadRef.current(), 150);
+    };
+
     function onGenerateDone({ id }: GenerateDonePayload) {
       clearProgress(String(id));
-      let matchedCompany = "";
-      let matched = false;
-      setResumes((prev) => {
-        matched = prev.some((resume) => String(resume._id) === String(id));
-        if (!matched) {
-          return prev;
-        }
-
-        return prev.map((resume) => {
-          if (String(resume._id) !== String(id)) {
-            return resume;
-          }
-          matchedCompany = resume.companyName;
-          return { ...resume, status: "completed", failureMessage: undefined };
-        });
-      });
-
-      if (!matched) {
-        reloadRef.current();
-      }
-
-      toast.success(
-        matchedCompany
-          ? `Resume ready: ${matchedCompany}`
-          : "Resume generated successfully",
-      );
+      setResumes((prev) => prev.map((resume) =>
+        resume._id === String(id) ? { ...resume, status: "completed", failureMessage: undefined } : resume,
+      ));
+      scheduleRefresh();
+      const company = resumesRef.current.find((resume) => resume._id === String(id))?.companyName;
+      toast.success(company ? `Resume ready: ${company}` : "Resume generated successfully");
     }
 
     function onGenerateFailed({ id, message }: GenerateDonePayload) {
       clearProgress(String(id));
-      let matchedCompany = "";
-      let matched = false;
-      setResumes((prev) => {
-        matched = prev.some((resume) => String(resume._id) === String(id));
-        if (!matched) {
-          return prev;
-        }
-
-        return prev.map((resume) => {
-          if (String(resume._id) !== String(id)) {
-            return resume;
-          }
-          matchedCompany = resume.companyName;
-          return { ...resume, status: "failed", failureMessage: message };
-        });
-      });
-
-      if (!matched) {
-        reloadRef.current();
-      }
-
-      toast.error(
-        message
-          ? matchedCompany
-            ? `${matchedCompany}: ${message}`
-            : message
-          : matchedCompany
-            ? `Resume failed: ${matchedCompany}`
-            : "Resume generation failed",
-      );
+      setResumes((prev) => prev.map((resume) =>
+        resume._id === String(id) ? { ...resume, status: "failed", failureMessage: message } : resume,
+      ));
+      scheduleRefresh();
+      const company = resumesRef.current.find((resume) => resume._id === String(id))?.companyName;
+      toast.error([company, message || "Resume generation failed"].filter(Boolean).join(": "));
     }
 
     function onGenerateProgress({
@@ -122,15 +89,15 @@ export function useGenerationEvents(
     socket.on("generate:failed", onGenerateFailed);
     socket.on("generate:progress", onGenerateProgress);
 
-    socket.on("connect_error", (e) => {
-      toast.error(e?.message ?? "Socket connection error");
-    });
+    const onConnectError = (error: Error) => toast.error(error.message || "Socket connection error");
+    socket.on("connect_error", onConnectError);
 
     return () => {
       socket.off("generate:done", onGenerateDone);
       socket.off("generate:failed", onGenerateFailed);
       socket.off("generate:progress", onGenerateProgress);
-      socket.off("connect_error");
+      socket.off("connect_error", onConnectError);
+      if (refreshTimer !== undefined) window.clearTimeout(refreshTimer);
     };
   }, [clearProgress, setResumes]);
 

@@ -18,6 +18,8 @@ import { toast } from "react-toastify";
 import {
   getResumes,
   getResume,
+  getResumeGenerationStatuses,
+  getResumeJobDescription,
   deleteResume,
   updateResume,
   bulkDeleteResumes,
@@ -138,17 +140,50 @@ const Resumes: React.FC = () => {
   }, [loadResumes]);
   React.useEffect(() => {
     void loadResumes();
+    return () => loadAbortRef.current?.abort();
   }, [loadResumes]);
 
-  // Poll quietly while something is generating (socket events are the fast path).
-  const anyInProgress = resumes.some((r) => r.status === "in_progress");
+  // Socket events update the list immediately. Poll only the active IDs as a fallback.
+  const activeResumeIds = React.useMemo(
+    () => resumes.filter((resume) => resume.status === "in_progress").map((resume) => resume._id).sort().join(","),
+    [resumes],
+  );
   React.useEffect(() => {
-    if (!anyInProgress) return;
-    const id = window.setInterval(() => void loadRef.current({ silent: true }), 5000);
-    return () => window.clearInterval(id);
-  }, [anyInProgress]);
+    if (!activeResumeIds) return;
+    const ids = activeResumeIds.split(",");
+    const controller = new AbortController();
+    let pending = false;
+    const check = async () => {
+      if (document.hidden || pending) return;
+      pending = true;
+      try {
+        for (let offset = 0; offset < ids.length; offset += 100) {
+          const batch = ids.slice(offset, offset + 100);
+          const statuses = await getResumeGenerationStatuses(batch, controller.signal);
+          if (controller.signal.aborted) return;
+          if (statuses.length !== batch.length || statuses.some(({ status }) => status !== "in_progress")) {
+            await loadRef.current({ silent: true });
+            break;
+          }
+        }
+      } catch {
+        // Retry on the next scheduled check.
+      } finally {
+        pending = false;
+      }
+    };
+    const id = window.setInterval(check, 5000);
+    const onVisibility = () => { if (!document.hidden) void check(); };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      controller.abort();
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [activeResumeIds]);
 
   const { generateProgressById, clearProgress } = useGenerationEvents(
+    resumes,
     setResumes,
     React.useCallback(() => void loadRef.current({ silent: true }), []),
   );
@@ -237,7 +272,10 @@ const Resumes: React.FC = () => {
   const [metaRole, setMetaRole] = React.useState("");
   const [savingMeta, setSavingMeta] = React.useState(false);
   const [questionsId, setQuestionsId] = React.useState<string | null>(null);
-  const [jd, setJd] = React.useState<string | null>(null);
+  const [jd, setJd] = React.useState<{ text?: string; failed?: boolean } | null>(null);
+  const jdRequest = React.useRef<{ id: string; controller: AbortController } | null>(null);
+  const jdTrigger = React.useRef<HTMLElement | null>(null);
+  React.useEffect(() => () => jdRequest.current?.controller.abort(), []);
   const [deleteId, setDeleteId] = React.useState<string | null>(null);
   const [bulkDeleteOpen, setBulkDeleteOpen] = React.useState(false);
   const [deleting, setDeleting] = React.useState(false);
@@ -407,12 +445,34 @@ const Resumes: React.FC = () => {
     }
   };
 
+  const closeJd = () => {
+    jdRequest.current?.controller.abort();
+    jdRequest.current = null;
+    setJd(null);
+    const trigger = jdTrigger.current;
+    jdTrigger.current = null;
+    if (trigger?.isConnected) trigger.focus();
+  };
+
   const viewJd = async (resume: ResumeResponse) => {
+    if (jdRequest.current?.id === resume._id) return;
+    if (!jdRequest.current && document.activeElement instanceof HTMLElement) {
+      jdTrigger.current = document.activeElement;
+    }
     setMenu(null);
+    jdRequest.current?.controller.abort();
+    const controller = new AbortController();
+    jdRequest.current = { id: resume._id, controller };
+    if (resume.jobDescription) {
+      setJd({ text: resume.jobDescription });
+      return;
+    }
+    setJd({});
     try {
-      setJd((resume.jobDescription ?? (await getResume(resume._id)).jobDescription) || "");
+      const text = await getResumeJobDescription(resume._id, controller.signal);
+      if (!controller.signal.aborted) setJd({ text });
     } catch {
-      toast.error("Could not load the job description");
+      if (!controller.signal.aborted) setJd({ failed: true });
     }
   };
 
@@ -464,15 +524,16 @@ const Resumes: React.FC = () => {
   };
 
   // Rows are memoized: hand them stable callbacks that always see fresh state.
-  const latest = React.useRef({ handleDownload, openMeta, handleRestart, handleToggleRejected, anchorMenu });
+  const latest = React.useRef({ handleDownload, openMeta, handleRestart, handleToggleRejected, anchorMenu, viewJd });
   const selectedRef = React.useRef(selected);
   React.useLayoutEffect(() => {
-    latest.current = { handleDownload, openMeta, handleRestart, handleToggleRejected, anchorMenu };
+    latest.current = { handleDownload, openMeta, handleRestart, handleToggleRejected, anchorMenu, viewJd };
     selectedRef.current = selected;
   });
   const actions = React.useMemo<RowActions>(
     () => ({
       select: (id) => toggleIn(setSelected, id, !selectedRef.current.has(id)),
+      viewJobDescription: (r) => void latest.current.viewJd(r),
       editMeta: (r) => latest.current.openMeta(r),
       download: (r) => void latest.current.handleDownload(r),
       openCoverMenu: (r, el) => latest.current.anchorMenu("cover", r, el),
@@ -836,7 +897,7 @@ const Resumes: React.FC = () => {
 
       <Dialog
         open={jd !== null}
-        onOpenChange={(open) => !open && setJd(null)}
+        onOpenChange={(open) => !open && closeJd()}
         title="Job description"
         className="max-w-2xl"
         footer={
@@ -844,22 +905,31 @@ const Resumes: React.FC = () => {
             <Button
               type="button"
               variant="outline"
+              disabled={!jd?.text}
               onClick={() =>
                 void navigator.clipboard
-                  .writeText(jd ?? "")
+                  .writeText(jd?.text ?? "")
                   .then(() => toast.success("Copied"))
                   .catch(() => toast.error("Could not copy"))
               }
             >
               <Copy className="h-4 w-4" /> Copy
             </Button>
-            <Button type="button" variant="secondary" onClick={() => setJd(null)}>
+            <Button type="button" variant="secondary" onClick={closeJd} autoFocus>
               Close
             </Button>
           </>
         }
       >
-        <p className="max-h-[60vh] overflow-y-auto whitespace-pre-wrap break-words text-sm">{jd}</p>
+        {jd?.failed ? (
+          <p role="alert" className="text-sm text-destructive">Could not load the job description.</p>
+        ) : jd?.text === undefined ? (
+          <p role="status" className="text-sm text-muted-foreground">Loading job description…</p>
+        ) : (
+          <p className="max-h-[60vh] overflow-y-auto whitespace-pre-wrap break-words text-sm">
+            {jd.text || "No job description is available."}
+          </p>
+        )}
       </Dialog>
 
     </div>

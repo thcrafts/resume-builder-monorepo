@@ -655,6 +655,24 @@ export class ResumesService implements OnApplicationBootstrap {
     return this.resumeSearch.searchText(userId, q).catch(() => null);
   }
 
+  async jobDescription(id: string, userId: string) {
+    const resume = Types.ObjectId.isValid(id)
+      ? await this.resumeModel
+          .findOne({ _id: id, userId }, { _id: 0, jobDescription: 1 })
+          .lean()
+          .exec()
+      : null;
+    if (!resume) throw new NotFoundException('Resume not found');
+    return { jobDescription: resume.jobDescription ?? '' };
+  }
+
+  async generationStatuses(ids: string[], userId: string) {
+    return this.resumeModel
+      .find({ _id: { $in: ids }, userId }, { _id: 1, status: 1 })
+      .lean()
+      .exec();
+  }
+
   async findOne(id: string, userId: string): Promise<Resume | null> {
     return this.resumeModel.findOne({ _id: id, userId }).exec();
   }

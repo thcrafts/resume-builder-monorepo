@@ -223,6 +223,19 @@ export const getResumes = async (filters?: FilterResumeParams, signal?: AbortSig
   return res.data;
 };
 
+export async function getResumeJobDescription(id: string, signal: AbortSignal) {
+  const { data } = await api.get<{ jobDescription: string }>(`/api/resumes/${id}/job-description`, { signal });
+  return data.jobDescription;
+}
+
+export async function getResumeGenerationStatuses(ids: string[], signal: AbortSignal) {
+  const { data } = await api.get<Pick<ResumeResponse, "_id" | "status">[]>("/api/resumes/generation-statuses", {
+    params: { ids: ids.join(",") },
+    signal,
+  });
+  return data;
+}
+
 export const getResume = async (id: string) => {
   const res = await api.get<ResumeResponse>(`/api/resumes/${id}`);
   return res.data;

@@ -538,6 +538,22 @@ export class ResumesController {
   }
 
   @UseGuards(JwtAuthGuard)
+  @Get('generation-statuses')
+  generationStatuses(@Request() req: AuthedRequest, @Query('ids') ids?: string) {
+    const requested = typeof ids === 'string' ? ids.split(',') : [];
+    if (!requested.length || requested.length > 100 || requested.some((id) => !/^[a-f0-9]{24}$/i.test(id))) {
+      throw new BadRequestException('Provide 1 to 100 resume IDs');
+    }
+    return this.resumesService.generationStatuses(requested, req.user._id);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get(':id/job-description')
+  jobDescription(@Request() req: AuthedRequest, @Param('id') id: string) {
+    return this.resumesService.jobDescription(id, req.user._id);
+  }
+
+  @UseGuards(JwtAuthGuard)
   @Get(':id')
   async findOne(@Request() req: AuthedRequest, @Param('id') id: string) {
     return this.resumesService.findOne(id, req.user._id);

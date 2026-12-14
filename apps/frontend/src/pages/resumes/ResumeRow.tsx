@@ -32,6 +32,7 @@ import {
 
 export interface RowActions {
   select: (id: string) => void;
+  viewJobDescription: (resume: ResumeResponse) => void;
   editMeta: (resume: ResumeResponse) => void;
   download: (resume: ResumeResponse) => void;
   openCoverMenu: (resume: ResumeResponse, anchor: HTMLElement) => void;
@@ -53,7 +54,7 @@ interface Props {
 }
 
 const iconButton =
-  "inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-35";
+  "inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-35";
 
 function CompanyAvatar({ name }: { name: string }) {
   const hue = hueFor(name);
@@ -192,16 +193,35 @@ function ResumeRowImpl({ resume, progress, selected, downloaded, coverBusy, retr
   const manual = resume.generationSource === "manual";
   const rejected = !!resume.job?.failedAt;
   const hasCover = !!(resume.hasCoverLetter || resume.coverLetter?.trim());
+  const canViewDescription = !!(resume.hasJobDescription || resume.jobDescription);
   const host = resume.job?.url ? postingHost(resume.job.url) : null;
 
   return (
     <div
+      onClick={canViewDescription ? (event) => {
+        const target = event.target;
+        if (event.defaultPrevented || !(target instanceof Element) ||
+          target.closest("button, a, input, label, select, textarea, [role='button']")) return;
+        const selection = window.getSelection();
+        if (selection && !selection.isCollapsed && selection.containsNode(event.currentTarget, true)) return;
+        actions.viewJobDescription(resume);
+      } : undefined}
       className={cn(
         ROW_GRID,
         "group relative min-h-[68px] border-b border-border/70 px-3 py-2.5 transition-colors hover:bg-accent/40",
         selected && "bg-primary/[0.07] hover:bg-primary/10",
+        canViewDescription && "cursor-pointer",
       )}
     >
+      {canViewDescription ? (
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          aria-label={`View job description for ${resume.companyName}, ${resume.roleType}`}
+          className="sr-only focus-visible:not-sr-only focus-visible:absolute focus-visible:inset-0 focus-visible:z-10 focus-visible:rounded-md focus-visible:outline-2 focus-visible:outline-ring"
+          onClick={() => actions.viewJobDescription(resume)}
+        />
+      ) : null}
       {/* Accent rail: red for a rejected application, primary while generating. */}
       {rejected || resume.status === "in_progress" ? (
         <span
@@ -290,7 +310,7 @@ function ResumeRowImpl({ resume, progress, selected, downloaded, coverBusy, retr
           onClick={() => actions.download(resume)}
           disabled={!ready}
           className={cn(
-            "mr-1 inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-semibold transition-colors disabled:pointer-events-none disabled:opacity-35",
+            "mr-1 inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-semibold transition-colors disabled:opacity-35",
             downloaded
               ? "border-success/40 bg-success/10 text-success hover:bg-success/15"
               : "border-border bg-card hover:border-primary/50 hover:bg-primary/10",

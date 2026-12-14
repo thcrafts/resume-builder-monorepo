@@ -13,28 +13,28 @@ import ToastPositionProvider, {
 } from "./components/common/ToastPositionContext";
 import ProtectedLayout from "./components/common/ProtectedLayout";
 import NonPrivateLayout from "./components/common/NonPrivateLayout";
-import Login from "./pages/login";
-import Register from "./pages/register";
-import Users from "./pages/users";
-import Resumes from "./pages/resumes";
-import CreateResume from "./pages/resumes/CreateResume";
 import LayoutWithoutHeader from "./components/common/LayoutWithoutHeader";
 import { AiModelsProvider } from "./components/common/AiModelsContext";
-import Profile from "./pages/profile";
-import AppShell from "./components/layout/AppShell";
-import Overview from "./pages/overview";
-import AdminOverview from "./pages/admin/overview";
+
+function loadRoute(load: () => Promise<{ default: React.ComponentType }>) {
+  return async () => ({ Component: (await load()).default });
+}
+
+function LoadingPage() {
+  return <p role="status" className="p-4 text-sm text-muted-foreground">Loading…</p>;
+}
 
 const router = createBrowserRouter([
   {
     path: "/",
+    HydrateFallback: LoadingPage,
     element: <ProtectedLayout requiredRole="admin" />,
     children: [
       { index: true, element: <Navigate to="/users" replace /> },
       {
         element: <LayoutWithoutHeader />,
         children: [
-          { path: "users", element: <Users /> },
+          { path: "users", lazy: loadRoute(() => import("./pages/users")) },
         ],
       },
     ],
@@ -42,18 +42,19 @@ const router = createBrowserRouter([
 
   {
     path: "/",
+    HydrateFallback: LoadingPage,
     element: <ProtectedLayout requiredRole="user" />,
     children: [
       {
         // Job board on the left, resume app on the right.
-        element: <AppShell />,
+        lazy: loadRoute(() => import("./components/layout/AppShell")),
         children: [
-          { path: "resumes", element: <Resumes /> },
-          { path: "resumes/new", element: <CreateResume /> },
+          { path: "resumes", lazy: loadRoute(() => import("./pages/resumes")) },
+          { path: "resumes/new", lazy: loadRoute(() => import("./pages/resumes/CreateResume")) },
           { path: "fromjson", element: <Navigate to="/resumes/new?fromJson=1" replace /> },
-          { path: "overview", element: <Overview /> },
-          { path: "admin/overview", element: <AdminOverview /> },
-          { path: "settings", element: <Profile /> },
+          { path: "overview", lazy: loadRoute(() => import("./pages/overview")) },
+          { path: "admin/overview", lazy: loadRoute(() => import("./pages/admin/overview")) },
+          { path: "settings", lazy: loadRoute(() => import("./pages/profile")) },
         ],
       },
     ],
@@ -61,10 +62,11 @@ const router = createBrowserRouter([
 
   {
     path: "/",
+    HydrateFallback: LoadingPage,
     element: <NonPrivateLayout />,
     children: [
-      { path: "login", element: <Login /> },
-      { path: "register", element: <Register /> },
+      { path: "login", lazy: loadRoute(() => import("./pages/login")) },
+      { path: "register", lazy: loadRoute(() => import("./pages/register")) },
     ],
   },
 

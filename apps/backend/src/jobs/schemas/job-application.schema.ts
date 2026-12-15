@@ -41,5 +41,6 @@ export class JobApplication {
 export const JobApplicationSchema =
   SchemaFactory.createForClass(JobApplication);
 JobApplicationSchema.index({ userId: 1, jobId: 1 }, { unique: true });
+JobApplicationSchema.index({ userId: 1, resumeId: 1 });
 JobApplicationSchema.index({ userId: 1, jobPostedAt: -1 });
 JobApplicationSchema.index({ userId: 1, appliedAt: -1 });

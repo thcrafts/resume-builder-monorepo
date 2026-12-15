@@ -291,47 +291,73 @@ export class JobApplicationsService {
     return new Map(apps.map((a) => [a.jobId, toState(a)]));
   }
 
-  /** Posting link + this user's applied/failed state for jobs referenced by resumes. */
-  async linksFor(
+  /** Resolve posting and application state using saved IDs, independent of résumé labels. */
+  async linksForResumes(
     userId: string,
-    jobIds: string[],
+    resumes: ReadonlyArray<{ _id: Types.ObjectId; jobId?: string | null }>,
   ): Promise<Map<string, ResumeJobLink>> {
-    const ids = [...new Set(jobIds)];
-    if (!ids.length) return new Map();
-    const [jobs, apps] = await Promise.all([
-      this.jobModel
-        .find(
+    if (!resumes.length) return new Map();
+    const jobIds = [...new Set(resumes.flatMap(({ jobId }) => jobId ? [jobId] : []))];
+    const unlinkedResumeIds = resumes.filter(({ jobId }) => !jobId).map(({ _id }) => _id);
+    const findPostings = (ids: string[]) => ids.length
+      ? this.jobModel.find(
           { _id: { $in: ids } },
           { url: 1, title: 1, company: 1, closedAt: 1 },
-        )
-        .lean()
-        .exec(),
-      this.applicationModel
-        .find(
-          { userId: new Types.ObjectId(userId), jobId: { $in: ids } },
-          { jobId: 1, appliedAt: 1, failedAt: 1 },
-        )
-        .lean()
-        .exec(),
+        ).lean().exec()
+      : Promise.resolve([]);
+    const match = {
+      userId: new Types.ObjectId(userId),
+      ...(jobIds.length && unlinkedResumeIds.length
+        ? { $or: [{ jobId: { $in: jobIds } }, { resumeId: { $in: unlinkedResumeIds } }] }
+        : jobIds.length ? { jobId: { $in: jobIds } } : { resumeId: { $in: unlinkedResumeIds } }),
+    };
+    const [postings, applications] = await Promise.all([
+      findPostings(jobIds),
+      this.applicationModel.find(
+        match,
+        { jobId: 1, resumeId: 1, appliedAt: 1, failedAt: 1, company: 1, title: 1 },
+      ).lean().exec(),
     ]);
-    const appByJob = new Map(apps.map((a) => [a.jobId, a]));
-    return new Map(
-      jobs.map((j) => {
-        const app = appByJob.get(j._id);
-        return [
-          j._id,
-          {
-            id: j._id,
-            url: j.url,
-            title: j.title,
-            company: j.company,
-            closed: !!j.closedAt,
-            appliedAt: app?.appliedAt ?? null,
-            failedAt: app?.failedAt ?? null,
-          },
-        ];
-      }),
-    );
+
+    const byJob = new Map(applications.map((app) => [app.jobId, app]));
+    const unlinked = new Set(unlinkedResumeIds.map(String));
+    const byResume = new Map<string, (typeof applications)[number]>();
+    for (const app of applications) {
+      const id = String(app.resumeId);
+      if (!unlinked.has(id)) continue;
+      const current = byResume.get(id);
+      if (!current || app.appliedAt > current.appliedAt ||
+          (+app.appliedAt === +current.appliedAt && app.jobId < current.jobId)) {
+        byResume.set(id, app);
+      }
+    }
+
+    const directIds = new Set(jobIds);
+    const fallbackJobIds = [...new Set(
+      [...byResume.values()].map(({ jobId }) => jobId).filter((id) => !directIds.has(id)),
+    )];
+    const fallbackPostings = await findPostings(fallbackJobIds);
+    const byPosting = new Map([...postings, ...fallbackPostings].map((posting) => [posting._id, posting]));
+    const links = new Map<string, ResumeJobLink>();
+
+    for (const resume of resumes) {
+      const resumeId = String(resume._id);
+      const app = resume.jobId ? byJob.get(resume.jobId) : byResume.get(resumeId);
+      const id = resume.jobId || app?.jobId;
+      if (!id) continue;
+      const posting = byPosting.get(id);
+      if (!posting && !app) continue;
+      links.set(resumeId, {
+        id,
+        url: posting?.url ?? '',
+        title: posting?.title ?? app?.title ?? '',
+        company: posting?.company ?? app?.company ?? '',
+        closed: !!posting?.closedAt,
+        appliedAt: app?.appliedAt ?? null,
+        failedAt: app?.failedAt ?? null,
+      });
+    }
+    return links;
   }
 
   async forJob(
@@ -383,8 +409,7 @@ export class JobApplicationsService {
     failed: boolean,
   ): Promise<ApplicationState | null> {
     const uid = new Types.ObjectId(userId);
-    if (failed) await this.setApplied(userId, jobId, true);
-    const app = await this.applicationModel
+    const update = () => this.applicationModel
       .findOneAndUpdate(
         { userId: uid, jobId },
         { $set: { failedAt: failed ? new Date() : null } },
@@ -392,6 +417,11 @@ export class JobApplicationsService {
       )
       .lean()
       .exec();
+    let app = await update();
+    if (!app && failed) {
+      await this.setApplied(userId, jobId, true);
+      app = await update();
+    }
     return app ? toState(app) : null;
   }
 

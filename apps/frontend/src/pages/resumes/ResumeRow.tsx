@@ -78,7 +78,12 @@ function CompanyAvatar({ name }: { name: string }) {
  * for it finished: until then the pill is a plain "Generating" / "Not
  * applied" label; afterwards one pill flips Applied ⇄ Rejected.
  */
-function OutcomePill({ resume, busy, onToggle }: { resume: ResumeResponse; busy: boolean; onToggle: () => void }) {
+function OutcomePill({ resume, busy, onToggle, compact = false }: {
+  resume: ResumeResponse;
+  busy: boolean;
+  onToggle: () => void;
+  compact?: boolean;
+}) {
   const job = resume.job;
   if (!job) {
     return <span className="hidden text-xs text-muted-foreground/60 @3xl:inline">—</span>;
@@ -111,23 +116,26 @@ function OutcomePill({ resume, busy, onToggle }: { resume: ResumeResponse; busy:
       aria-label={rejected ? "Rejected — click to undo" : "Applied — click to mark rejected"}
       title={rejected ? "Undo: mark as still applied" : "Mark this application as rejected"}
       className={cn(
-        "group/outcome relative hidden h-7 min-w-[132px] items-center gap-1.5 overflow-hidden rounded-full border px-2.5 text-xs font-semibold transition-all disabled:opacity-60 @3xl:inline-flex",
+        "group/outcome relative inline-flex shrink-0 items-center gap-1.5 overflow-hidden rounded-full border font-semibold transition-colors disabled:opacity-60",
+        compact ? "h-5 px-1.5 text-[10px]" : "h-7 min-w-[132px] px-2.5 text-xs",
         rejected
           ? "border-rose-500/35 bg-rose-500/10 text-rose-700 hover:bg-rose-500/15 dark:text-rose-300"
           : "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-700 dark:text-emerald-300 dark:hover:text-rose-300",
       )}
     >
       {/* Resting label */}
-      <span className="inline-flex items-center gap-1.5 transition-opacity group-hover/outcome:opacity-0 group-focus-visible/outcome:opacity-0">
+      <span className={cn("inline-flex items-center gap-1.5", !compact && "transition-opacity group-hover/outcome:opacity-0 group-focus-visible/outcome:opacity-0")}>
         {rejected ? <XCircle className="h-3.5 w-3.5" /> : <Send className="h-3.5 w-3.5" />}
         {rejected ? "Rejected" : "Applied"}
-        {since ? <span className="font-normal opacity-70">· {relativeTime(since)}</span> : null}
+        {since && !compact ? <span className="font-normal opacity-70">· {relativeTime(since)}</span> : null}
       </span>
       {/* Hover label: what a click does */}
-      <span className="absolute inset-0 inline-flex items-center justify-center gap-1.5 opacity-0 transition-opacity group-hover/outcome:opacity-100 group-focus-visible/outcome:opacity-100">
-        {rejected ? <RotateCcw className="h-3.5 w-3.5" /> : <XCircle className="h-3.5 w-3.5" />}
-        {rejected ? "Undo rejected" : "Mark rejected"}
-      </span>
+      {!compact ? (
+        <span className="absolute inset-0 inline-flex items-center justify-center gap-1.5 opacity-0 transition-opacity group-hover/outcome:opacity-100 group-focus-visible/outcome:opacity-100">
+          {rejected ? <RotateCcw className="h-3.5 w-3.5" /> : <XCircle className="h-3.5 w-3.5" />}
+          {rejected ? "Undo rejected" : "Mark rejected"}
+        </span>
+      ) : null}
     </button>
   );
 }
@@ -275,6 +283,11 @@ function ResumeRowImpl({ resume, progress, selected, downloaded, coverBusy, retr
             <span className="truncate text-xs text-muted-foreground" title={resume.roleType}>
               {resume.roleType}
             </span>
+            {resume.job?.appliedAt ? (
+              <div className="shrink-0 @3xl:hidden">
+                <OutcomePill resume={resume} busy={jobBusy} compact onToggle={() => actions.toggleRejected(resume)} />
+              </div>
+            ) : null}
             {ready ? <AtsBadge ats={resume.ats} /> : null}
           </div>
         </div>

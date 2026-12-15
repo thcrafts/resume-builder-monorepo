@@ -292,3 +292,77 @@ describe('generation state per job', () => {
     expect(filter.updatedAt.$gte).toBeInstanceOf(Date);
   });
 });
+
+describe('résumé application links', () => {
+  it('keeps an applied job ID when its posting is unavailable and picks the latest legacy link', async () => {
+    const userId = new Types.ObjectId();
+    const renamedResumeId = new Types.ObjectId();
+    const legacyResumeId = new Types.ObjectId();
+    const unlinkedResumeId = new Types.ObjectId();
+    const otherResumeId = new Types.ObjectId();
+    const appliedAt = new Date('2026-12-01');
+    const failedAt = new Date('2026-12-02');
+    const findApps = jest.fn().mockReturnValue(query([
+      { jobId: 'original', resumeId: renamedResumeId, company: 'Original', appliedAt, failedAt },
+      { jobId: 'another', resumeId: otherResumeId, company: 'Renamed', appliedAt, failedAt: null },
+      { jobId: 'newer', resumeId: legacyResumeId, appliedAt, failedAt: null },
+      { jobId: 'older', resumeId: legacyResumeId, appliedAt: new Date('2026-11-20') },
+    ]));
+    const findJobs = jest.fn()
+      .mockReturnValueOnce(query([{ _id: 'another', url: 'https://example.org/another' }]))
+      .mockReturnValueOnce(query([{ _id: 'newer', url: 'https://example.org/newer' }]));
+    const service = new JobApplicationsService(
+      { find: findApps } as never,
+      { find: findJobs } as never,
+      {} as never,
+    );
+
+    const links = await service.linksForResumes(String(userId), [
+      { _id: renamedResumeId, jobId: 'original' },
+      { _id: legacyResumeId },
+      { _id: otherResumeId, jobId: 'another' },
+      { _id: unlinkedResumeId },
+    ]);
+
+    expect(links.get(String(renamedResumeId))).toMatchObject({
+      id: 'original', url: '', company: 'Original', appliedAt, failedAt,
+    });
+    expect(links.get(String(legacyResumeId))).toMatchObject({
+      id: 'newer', appliedAt, url: 'https://example.org/newer',
+    });
+    expect(links.get(String(otherResumeId))).toMatchObject({ id: 'another', failedAt: null });
+    expect(links.has(String(unlinkedResumeId))).toBe(false);
+    expect(findApps).toHaveBeenCalledTimes(1);
+    expect(findApps).toHaveBeenCalledWith(
+      { userId, $or: [
+        { jobId: { $in: ['original', 'another'] } },
+        { resumeId: { $in: [legacyResumeId, unlinkedResumeId] } },
+      ] },
+      expect.any(Object),
+    );
+    expect(findJobs).toHaveBeenCalledTimes(2);
+  });
+
+  it('updates Rejected on an existing application without looking up the posting', async () => {
+    const userId = new Types.ObjectId();
+    const appliedAt = new Date('2026-12-01');
+    const findOneAndUpdate = jest.fn().mockReturnValue({
+      lean: () => ({ exec: async () => ({ appliedAt, failedAt: new Date(), source: 'manual' }) }),
+    });
+    const findById = jest.fn();
+    const service = new JobApplicationsService(
+      { findOneAndUpdate } as never,
+      { findById } as never,
+      {} as never,
+    );
+    await expect(service.setFailed(String(userId), 'missing-posting', true)).resolves.toMatchObject({
+      appliedAt, failedAt: expect.any(Date),
+    });
+    expect(findOneAndUpdate).toHaveBeenCalledWith(
+      { userId, jobId: 'missing-posting' },
+      { $set: { failedAt: expect.any(Date) } },
+      { new: true },
+    );
+    expect(findById).not.toHaveBeenCalled();
+  });
+});

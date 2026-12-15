@@ -120,14 +120,10 @@ export class ResumesController {
       req.user._id,
       filters,
     );
-    // Resumes built from a collected job carry its posting link and applied/failed state.
-    const jobs = await this.jobApplications.linksFor(
-      req.user._id,
-      resumes.map((r) => r.jobId).filter((id): id is string => !!id),
-    );
+    const links = await this.jobApplications.linksForResumes(req.user._id, resumes);
     return resumes.map((r) => ({
       ...r,
-      job: r.jobId ? (jobs.get(r.jobId) ?? null) : null,
+      job: links.get(String(r._id)) ?? null,
     }));
   }
 

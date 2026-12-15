@@ -43,3 +43,4 @@ export class Job {
 }
 
 export const JobSchema = SchemaFactory.createForClass(Job);
+JobSchema.index({ platformKey: 1, externalId: 1 });

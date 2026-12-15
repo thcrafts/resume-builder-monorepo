@@ -1,4 +1,4 @@
-import { urlMatchCandidates } from './url-match';
+import { greenhousePostingId, urlMatchCandidates } from './url-match';
 
 describe('urlMatchCandidates', () => {
   it('matches the posting itself (stored lower-case, no trailing slash)', () => {
@@ -32,6 +32,28 @@ describe('urlMatchCandidates', () => {
     expect(
       c.some((k) => k.includes('utm_source') && !k.includes('t=1732612345')),
     ).toBe(false);
+  });
+
+  it('accepts both Greenhouse hosts and excludes a generic employer careers page', () => {
+    const oldUrl = 'https://boards.greenhouse.io/acme/jobs/123';
+    const newUrl = 'https://job-boards.greenhouse.io/acme/jobs/123';
+    expect(urlMatchCandidates(`${oldUrl}/apply?utm_source=email`)).toContain(newUrl);
+    expect(urlMatchCandidates(`${newUrl}#app`)).toContain(oldUrl);
+
+    const employerUrl = 'https://acme.com/careers';
+    expect(urlMatchCandidates(`${employerUrl}?gh_jid=123`)).toEqual([
+      `${employerUrl}?gh_jid=123`,
+    ]);
+    expect(greenhousePostingId(`${employerUrl}?gh_jid=123`)).toBe('123');
+    expect(greenhousePostingId(`${employerUrl}?id=123`)).toBeUndefined();
+  });
+
+  it('rejects conflicting Greenhouse posting IDs', () => {
+    const url = 'https://job-boards.greenhouse.io/acme/jobs/123?gh_jid=456';
+    expect(urlMatchCandidates(url)).toEqual([]);
+    expect(greenhousePostingId(url)).toBeUndefined();
+    expect(greenhousePostingId('https://acme.com/careers?gh_jid=123&gh_jid=456'))
+      .toBeUndefined();
   });
 
   it('ignores non-web URLs', () => {

@@ -3,6 +3,7 @@ import type { ApplyCapture, PageContext } from '../shared/types';
 import { coverLetterUploadName } from '@resume-builder/shared';
 import {
   answerQuestions,
+  confirmResumeApplication,
   getProfile,
   getResume,
   listResumes,
@@ -93,14 +94,24 @@ async function reconcileCapture(tabId: number): Promise<ApplyCapture | null> {
   if (capture.status === 'generating' && capture.resumeId) {
     const resume = await getResume(capture.resumeId).catch(() => null);
     if (!resume || resume.status === 'in_progress') return capture; // still being built
-    patch =
-      resume.status === 'failed'
-        ? { status: 'failed', failureMessage: 'Generating the resume failed. Try again.', stage: 'Generating the resume failed.' }
-        : { status: 'ready', stage: 'Resume ready' };
+    if (resume.status === 'completed') {
+      try {
+        if (capture.jobId) await confirmResumeApplication(capture.resumeId, capture.jobId);
+        patch = { status: 'ready', stage: 'Resume ready' };
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        patch = { status: 'failed', failureMessage: message, stage: message };
+      }
+    } else {
+      const message = resume.failureMessage || 'Generating the resume failed. Try again.';
+      patch = { status: 'failed', failureMessage: message, stage: message };
+    }
   } else {
     patch = { status: 'failed', failureMessage: 'This step was interrupted. Run it again.', stage: 'Interrupted' };
   }
-  const next: ApplyCapture = { ...capture, ...patch, updatedAt: Date.now() };
+  const current = await getCapture(tabId);
+  if (!current || current.updatedAt !== capture.updatedAt || runningStep(tabId)) return current;
+  const next: ApplyCapture = { ...current, ...patch, updatedAt: Date.now() };
   await saveCapture(tabId, next);
   return next;
 }

@@ -305,6 +305,41 @@ export interface StartedResume {
   retried: boolean;
 }
 
+type ReusableResume = {
+  resumeId: string;
+  status: 'completed' | 'in_progress' | 'failed';
+};
+
+export async function findResumeForJob(jobId: string): Promise<ReusableResume | null> {
+  const res = await fetch(await apiUrl(`/api/resumes/reusable/${encodeURIComponent(jobId)}`), {
+    headers: await authHeaders(),
+  });
+  if (!res.ok) throw new Error(await readError(res));
+  const data = (await res.json()) as { resume: ReusableResume | null };
+  return data.resume;
+}
+
+export async function retryResume(id: string): Promise<void> {
+  const res = await fetch(await apiUrl(`/api/resumes/${encodeURIComponent(id)}/retry`), {
+    method: 'POST',
+    headers: await authHeaders(),
+  });
+  if (!res.ok) throw new Error(await readError(res));
+}
+
+export async function confirmResumeApplication(id: string, jobId: string): Promise<void> {
+  try {
+    const res = await fetch(
+      await apiUrl(`/api/resumes/${encodeURIComponent(id)}/application/${encodeURIComponent(jobId)}`),
+      { method: 'PUT', headers: await authHeaders() },
+    );
+    if (!res.ok) throw new Error(await readError(res));
+  } catch (error) {
+    const details = error instanceof Error ? ` (${error.message})` : '';
+    throw new Error(`Your resume is ready, but Rolefit could not save the application${details}. Run Tailor again to retry.`);
+  }
+}
+
 export async function startResumeGeneration(input: {
   companyName: string;
   roleType: string;
@@ -317,9 +352,8 @@ export async function startResumeGeneration(input: {
   const res = await fetch(await apiUrl('/api/resumes/generate'), {
     method: 'POST',
     headers: await authHeaders({ 'Content-Type': 'application/json' }),
-    // The extension never creates a second resume for a job: the server
-    // returns the existing one (or retries a failed one) instead.
-    body: JSON.stringify({ ...input, reuseExisting: true }),
+    // Only a collected posting has a stable ID for automatic reuse.
+    body: JSON.stringify({ ...input, reuseExisting: !!input.jobId }),
   });
   if (!res.ok) throw new Error(await readError(res));
   const text = await res.text();

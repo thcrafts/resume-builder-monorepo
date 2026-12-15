@@ -437,28 +437,43 @@ export class JobApplicationsService {
   ): Promise<void> {
     if (!jobId) return;
     try {
-      const job = await this.getJob(jobId);
-      await this.applicationModel
-        .updateOne(
-          { userId: new Types.ObjectId(userId), jobId },
-          {
-            $set: { resumeId: new Types.ObjectId(resumeId) },
-            $setOnInsert: {
-              appliedAt: new Date(),
-              failedAt: null,
-              source: 'auto',
-              jobPostedAt: job.postedAt ?? job.firstSeenAt ?? new Date(),
-              company: job.company,
-              title: job.title,
-            },
-          },
-          { upsert: true },
-        )
-        .exec();
+      await this.saveFromResume(userId, jobId, resumeId);
     } catch (error) {
       this.logger.warn(
         `Could not link resume ${resumeId} to job ${jobId}: ${(error as Error).message}`,
       );
     }
+  }
+
+  async confirmFromResume(
+    userId: string,
+    jobId: string,
+    resumeId: string,
+  ): Promise<boolean> {
+    const application = await this.forJob(userId, jobId);
+    if (application?.resumeId === resumeId) return false;
+    await this.saveFromResume(userId, jobId, resumeId);
+    return true;
+  }
+
+  private async saveFromResume(userId: string, jobId: string, resumeId: string) {
+    const job = await this.getJob(jobId);
+    await this.applicationModel
+      .updateOne(
+        { userId: new Types.ObjectId(userId), jobId },
+        {
+          $set: { resumeId: new Types.ObjectId(resumeId) },
+          $setOnInsert: {
+            appliedAt: new Date(),
+            failedAt: null,
+            source: 'auto',
+            jobPostedAt: job.postedAt ?? job.firstSeenAt ?? new Date(),
+            company: job.company,
+            title: job.title,
+          },
+        },
+        { upsert: true },
+      )
+      .exec();
   }
 }

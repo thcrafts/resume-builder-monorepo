@@ -678,15 +678,15 @@ export class ResumesService implements OnApplicationBootstrap {
   }
 
   /**
-   * This user's resume for the same job: the same board job, else the same
-   * company + title (normalized like the job board's "applied before").
+   * Reuse by posting ID for collected jobs. For external drafts, match
+   * normalized company and title among resumes without a posting link.
    * Prefers a finished one, then one still generating, then a failed one.
    */
   async findReusableResume(
     userId: string,
     jobId: string | undefined,
-    company: string,
-    title: string,
+    company = '',
+    title = '',
   ): Promise<{
     resumeId: string;
     status: 'completed' | 'in_progress' | 'failed';
@@ -707,7 +707,7 @@ export class ResumesService implements OnApplicationBootstrap {
         .lean()
         .exec();
     }
-    if (!rows.length) {
+    if (!jobId) {
       const c = normalizeCompany(company);
       const t = normalizeTitle(title);
       if (!c || !t) return null;
@@ -718,14 +718,14 @@ export class ResumesService implements OnApplicationBootstrap {
         ? ids.length
           ? await this.resumeModel
               .find(
-                { _id: { $in: ids }, userId, status: { $in: statuses } },
+                { _id: { $in: ids }, userId, jobId: null, status: { $in: statuses } },
                 projection,
               )
               .lean()
               .exec()
           : []
         : await this.resumeModel
-            .find({ userId, status: { $in: statuses } }, projection)
+            .find({ userId, jobId: null, status: { $in: statuses } }, projection)
             .sort({ updatedAt: -1 })
             .limit(2000)
             .lean()

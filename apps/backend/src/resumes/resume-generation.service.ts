@@ -1,4 +1,6 @@
 import {
+  BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
   Inject,
@@ -44,6 +46,26 @@ export class ResumeGenerationService {
     private readonly resumesService: ResumesService,
     private readonly jobApplications: JobApplicationsService,
   ) {}
+
+  async confirmApplication(resumeId: string, userId: string, jobId: string) {
+    const resume = await this.resumeModel
+      .findOne({ _id: resumeId, userId }, { jobId: 1, status: 1 })
+      .lean()
+      .exec();
+    if (!resume) throw new NotFoundException('Resume not found');
+    if (!jobId || resume.jobId !== jobId) {
+      throw new BadRequestException('Resume belongs to a different posting');
+    }
+    if (resume.status !== 'completed') {
+      throw new ConflictException('Resume is not complete');
+    }
+    const changed = await this.jobApplications.confirmFromResume(
+      userId,
+      jobId,
+      resumeId,
+    );
+    if (changed) this.gateway.emitApplicationUpdated(userId, jobId);
+  }
 
   /**
    * Builds the resume and saves it. On any failure the resume is marked

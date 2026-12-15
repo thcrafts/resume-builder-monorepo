@@ -1,3 +1,4 @@
+import { ResumeGenerationService } from './resume-generation.service';
 import {
   INTERRUPTED_BY_RESTART_MESSAGE,
   ResumesService,
@@ -57,5 +58,50 @@ describe('resume failure handling', () => {
       await svc.onApplicationBootstrap();
       expect(updateMany).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('extension application confirmation', () => {
+  function setup(resume: { jobId?: string; status: string } | null) {
+    const findOne = jest.fn(() => ({ lean: () => exec(resume) }));
+    const confirmFromResume = jest.fn<Promise<boolean>, []>();
+    const emitApplicationUpdated = jest.fn();
+    const svc = new ResumeGenerationService(
+      { findOne } as never,
+      {} as never,
+      {} as never,
+      { emitApplicationUpdated } as never,
+      {} as never,
+      {} as never,
+      { confirmFromResume } as never,
+    );
+    return { svc, findOne, confirmFromResume, emitApplicationUpdated };
+  }
+
+  it.each([
+    [null, 'Resume not found'],
+    [{ status: 'completed' }, 'Resume belongs to a different posting'],
+    [{ jobId: 'other', status: 'completed' }, 'Resume belongs to a different posting'],
+    [{ jobId: 'job1', status: 'in_progress' }, 'Resume is not complete'],
+  ])('rejects an invalid or unfinished resume (%j)', async (resume, message) => {
+    const { svc, findOne, confirmFromResume } = setup(resume);
+    await expect(svc.confirmApplication('r1', 'owner', 'job1')).rejects.toThrow(message);
+    expect(findOne).toHaveBeenCalledWith({ _id: 'r1', userId: 'owner' }, { jobId: 1, status: 1 });
+    expect(confirmFromResume).not.toHaveBeenCalled();
+  });
+
+  it('surfaces a failed save and refreshes only when a retry persists the link', async () => {
+    const { svc, confirmFromResume, emitApplicationUpdated } = setup({ jobId: 'job1', status: 'completed' });
+    confirmFromResume.mockRejectedValueOnce(new Error('database unavailable'))
+      .mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+
+    await expect(svc.confirmApplication('r1', 'owner', 'job1')).rejects.toThrow('database unavailable');
+    expect(emitApplicationUpdated).not.toHaveBeenCalled();
+
+    await svc.confirmApplication('r1', 'owner', 'job1');
+    await svc.confirmApplication('r1', 'owner', 'job1');
+    expect(confirmFromResume).toHaveBeenCalledWith('owner', 'job1', 'r1');
+    expect(emitApplicationUpdated).toHaveBeenCalledTimes(1);
+    expect(emitApplicationUpdated).toHaveBeenCalledWith('owner', 'job1');
   });
 });

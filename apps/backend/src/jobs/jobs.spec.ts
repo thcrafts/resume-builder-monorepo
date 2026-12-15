@@ -234,3 +234,52 @@ describe('Typesense job list request shapes', () => {
     expect(multiSearch.mock.calls[2][0]).toEqual([expect.objectContaining({ page: 2 })]);
   });
 });
+
+describe('matching Greenhouse employer-hosted postings', () => {
+  const employerUrl = 'https://acme.com/careers?gh_jid=123';
+  const posting = {
+    _id: 'job1',
+    title: 'Engineer',
+    company: 'Acme',
+    url: 'https://job-boards.greenhouse.io/acme/jobs/123',
+  };
+
+  function setup(hits: Array<typeof posting>) {
+    function query(rows: Array<typeof posting>) {
+      const result = { limit: () => result, lean: () => result, exec: async () => rows };
+      return result;
+    }
+    const find = jest.fn()
+      .mockReturnValueOnce(query([]))
+      .mockReturnValueOnce(query(hits));
+    const forJob = jest.fn(async () => null);
+    const service = new JobsService(
+      { find } as never,
+      {} as never,
+      { forJob, appliedBefore: async () => [] } as never,
+      {} as never,
+      {} as never,
+      { get: () => '' } as never,
+      {} as never,
+    );
+    return { find, forJob, service };
+  }
+
+  it('uses the Greenhouse external ID when there is no canonical URL match', async () => {
+    const { service, find, forJob } = setup([posting]);
+    await expect(service.match('user', { url: employerUrl })).resolves.toMatchObject({
+      job: { id: 'job1' },
+    });
+    expect(find.mock.calls[0][0]).toEqual({ canonicalUrl: { $in: [employerUrl] } });
+    expect(find.mock.calls[1][0]).toEqual({ platformKey: 'greenhouse', externalId: '123' });
+    expect(forJob).toHaveBeenCalledWith('user', 'job1');
+  });
+
+  it('leaves an ambiguous ID unmatched', async () => {
+    const { service, forJob } = setup([posting, { ...posting, _id: 'job2' }]);
+    await expect(service.match('user', { url: employerUrl })).resolves.toMatchObject({
+      job: null,
+    });
+    expect(forJob).not.toHaveBeenCalled();
+  });
+});

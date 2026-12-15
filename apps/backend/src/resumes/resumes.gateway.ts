@@ -106,6 +106,10 @@ export class ResumesGateway implements OnGatewayInit, OnGatewayConnection {
     this.server.to(userRoom(owner)).emit(event, payload);
   }
 
+  emitApplicationUpdated(userId: string, jobId: string) {
+    this.server?.to(userRoom(userId)).emit('application:updated', { jobId });
+  }
+
   emitDone(id: string) {
     void this.emitToOwner(id, 'generate:done', { id }).finally(() =>
       this.owners.delete(id),

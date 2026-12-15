@@ -447,6 +447,32 @@ export class ResumesController {
   }
 
   @UseGuards(JwtAuthGuard)
+  @Get('reusable/:jobId')
+  async reusableForJob(
+    @Request() req: AuthedRequest,
+    @Param('jobId') jobId: string,
+  ) {
+    if (!/^[a-f0-9]{32}$/.test(jobId)) {
+      throw new BadRequestException('Invalid posting ID');
+    }
+    return { resume: await this.resumesService.findReusableResume(req.user._id, jobId) };
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Put(':id/application/:jobId')
+  async confirmApplication(
+    @Request() req: AuthedRequest,
+    @Param('id') id: string,
+    @Param('jobId') jobId: string,
+  ) {
+    if (!/^[a-f0-9]{24}$/i.test(id)) {
+      throw new BadRequestException('Invalid resume ID');
+    }
+    await this.resumeGenerationService.confirmApplication(id, req.user._id, jobId);
+    return { jobId };
+  }
+
+  @UseGuards(JwtAuthGuard)
   @Post(':id/retry')
   async retry(@Request() req: AuthedRequest, @Param('id') id: string) {
     await this.resumesService.retryResume(

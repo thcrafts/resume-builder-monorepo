@@ -89,15 +89,17 @@ const popupTabId: Promise<number | undefined> = chrome.tabs
 
 /**
  * This tab's saved progress still describes the page it shows: the same board
- * job, or the same site (the posting and its application form). Each tab has
- * its own progress, so another tab's job never shows up here.
+ * job, or the same external posting URL. Each tab keeps its own progress.
  */
 function captureIsFor(capture: ApplyCapture | null, page: PageContext | null, match: JobMatch | null): boolean {
   if (!capture) return false;
-  if (match?.job && capture.jobId) return capture.jobId === match.job.id;
+  if (match?.job) return capture.jobId === match.job.id;
   if (!page?.url || !capture.sourceUrl) return false;
   try {
-    return new URL(capture.sourceUrl).host === new URL(page.url).host;
+    const source = new URL(capture.sourceUrl);
+    const current = new URL(page.url);
+    source.hash = current.hash = '';
+    return source.href === current.href;
   } catch {
     return false;
   }
@@ -311,12 +313,15 @@ export function Popup() {
     : [];
   const onWebPage = !!page?.url && /^https?:/.test(page.url);
 
-  // Default resume: this job's tailored one, else an earlier one for it.
+  const appliedResumeId = match?.job?.application?.resumeId;
+  const exactResume = !!appliedResumeId && resumes.some((resume) => resume._id === appliedResumeId);
+
+  // Earlier resumes are available through the picker.
   useEffect(() => {
     if (relevant?.resumeId && relevant.status !== 'generating' && relevant.status !== 'extracting') {
       setResumeId(relevant.resumeId);
-    } else if (preferred) setResumeId((cur) => cur || preferred.resume._id);
-  }, [relevant?.resumeId, relevant?.status, preferred]);
+    } else if (exactResume && appliedResumeId) setResumeId((cur) => cur || appliedResumeId);
+  }, [relevant?.resumeId, relevant?.status, exactResume, appliedResumeId]);
 
   // While something runs, poll too (the broadcast is lost if the popup reopened).
   useEffect(() => {
@@ -332,10 +337,7 @@ export function Popup() {
     !!relevant.companyName &&
     ['ready', 'answering', 'answered', 'filling', 'filled'].includes(relevant.status);
   const haveResume = !!selected || tailored;
-  // This exact job already has its resume (tailored here, or sent with an
-  // application to this job / company + role): the extension never makes a
-  // second one — that is done in the web app.
-  const jobHasResume = tailored || preferred?.tag === 'applied';
+  const jobHasResume = relevant?.status !== 'failed' && (tailored || exactResume);
   const answered = relevant?.status === 'answered' || (relevant?.answers.length ?? 0) > 0;
   const filled = relevant?.status === 'filled';
   const runningStep: StepName | null =

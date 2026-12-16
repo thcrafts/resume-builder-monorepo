@@ -17,7 +17,7 @@ import {
   pageText,
 } from './job-page';
 import { Job } from './schemas/job.schema';
-import { urlMatchCandidates } from './url-match';
+import { urlMatchCandidates, workablePostingFromUrl } from './url-match';
 import { withAiUsage } from '../openrouter/usage-context';
 import {
   TypesenseJobDoc,
@@ -303,30 +303,47 @@ export class JobsService {
     input: { url?: string; company?: string; title?: string },
   ) {
     const keys = input.url ? urlMatchCandidates(input.url) : [];
-    const hits = keys.length
+    const projection = {
+      title: 1, company: 1, url: 1, closedAt: 1, duplicateOf: 1,
+    };
+    const hitLimit = 5;
+    let hits = keys.length
       ? await this.jobModel
-          .find(
-            { canonicalUrl: { $in: keys } },
-            { title: 1, company: 1, url: 1, closedAt: 1, duplicateOf: 1 },
-          )
-          .limit(5)
+          .find({ canonicalUrl: { $in: keys } }, projection)
+          .limit(hitLimit)
           .lean()
           .exec()
       : [];
-    // Prefer the original over a stored duplicate of it.
-    let job = hits.find((h) => !h.duplicateOf) ?? hits[0] ?? null;
-    if (job?.duplicateOf) {
-      job =
-        (await this.jobModel
-          .findById(job.duplicateOf, {
-            title: 1,
-            company: 1,
-            url: 1,
-            closedAt: 1,
-            duplicateOf: 1,
-          })
+    if (!hits.length && input.url) {
+      const workable = workablePostingFromUrl(input.url);
+      if (workable) {
+        // Company feeds store the board slug and Workable shortcode separately.
+        // The collector's platformKey/boardSlug index bounds the fallback to that board.
+        const { boardSlug, code } = workable;
+        const codes = [...new Set([code, code.toUpperCase(), code.toLowerCase()])];
+        hits = await this.jobModel
+          .find(
+            { platformKey: 'workable', boardSlug, externalId: { $in: codes } },
+            projection,
+          )
+          .limit(hitLimit)
           .lean()
-          .exec()) ?? job;
+          .exec();
+      }
+    }
+    // Several stored URLs can describe one posting through duplicateOf.
+    // At the limit there may be additional identities outside the result.
+    const identities = new Set(hits.map((hit) => hit.duplicateOf ?? hit._id));
+    let job =
+      identities.size === 1 && hits.length < hitLimit
+        ? hits.find((hit) => !hit.duplicateOf) ?? hits[0]
+        : null;
+    if (job?.duplicateOf) {
+      const original = await this.jobModel
+        .findById(job.duplicateOf, projection)
+        .lean()
+        .exec();
+      job = original && !original.duplicateOf ? original : null;
     }
     const company = job?.company ?? input.company?.trim() ?? '';
     const title = job?.title ?? input.title?.trim() ?? '';

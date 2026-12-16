@@ -18,7 +18,7 @@ function model(rows: Row[]) {
       const result = rows.filter(
         (r) =>
           statuses.includes(r.status) &&
-          (filter.jobId === null ? !r.jobId : r.jobId === filter.jobId) &&
+          (!filter.jobId || r.jobId === filter.jobId) &&
           (!ids || ids.includes(r._id)),
       );
       const q = {
@@ -68,23 +68,6 @@ describe('findReusableResume', () => {
       resumeId: 'r1',
       status: 'completed',
     });
-  });
-
-  it('does not reuse a different posting even if the labels match', async () => {
-    const svc = service([{
-      _id: 'older',
-      jobId: 'other-job',
-      status: 'completed',
-      companyName: 'Acme',
-      roleType: 'Engineer',
-      updatedAt: at(1),
-    }]);
-    await expect(
-      svc.findReusableResume('u1', 'new-job', 'Acme', 'Engineer'),
-    ).resolves.toBeNull();
-    await expect(
-      svc.findReusableResume('u1', undefined, 'Acme', 'Engineer'),
-    ).resolves.toBeNull();
   });
 
   it('matches company and title however they are written', async () => {

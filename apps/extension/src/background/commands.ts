@@ -1,20 +1,18 @@
 import type { ExtensionMessage } from '../shared/messages';
 import type {
   ApplyCapture,
+  JobMatch,
   PageCapture,
   QuestionCapture,
   StepName,
 } from '../shared/types';
 import {
-  type StartedResume,
   answerQuestions,
-  confirmResumeApplication,
   extractJobPosting,
-  findResumeForJob,
   getJob,
   getProfile,
+  getResume,
   matchJob,
-  retryResume,
   saveResumeCopy,
   startResumeGeneration,
   waitForResume,
@@ -189,6 +187,53 @@ async function adoptTab(tab: chrome.tabs.Tab, resumeId: string | undefined): Pro
 }
 
 /**
+ * A resume already built for this job (the board job's, or one sent with an
+ * earlier application to the same company + role) that is ready or still
+ * being written. Checked before any AI call.
+ */
+async function existingResumeFor(match: JobMatch | null): Promise<{ id: string; status: string } | null> {
+  const ids = [
+    match?.job?.application?.resumeId,
+    ...(match?.appliedBefore ?? []).map((a) => a.resumeId),
+  ].filter((id): id is string => !!id);
+  for (const id of [...new Set(ids)]) {
+    const resume = await getResume(id).catch(() => null);
+    if (resume?.status === 'completed' || resume?.status === 'in_progress') {
+      return { id, status: resume.status };
+    }
+  }
+  return null;
+}
+
+/** Use the resume this job already has (a second one is made in the web app). */
+async function useExistingResume(
+  tabId: number,
+  resumeId: string,
+  stillWriting: boolean,
+  job: { companyName: string; roleType: string },
+): Promise<void> {
+  if (stillWriting) {
+    await stage(tabId, { status: 'generating', resumeId, stage: 'Your resume for this job is still being written…' });
+    await waitForResume(resumeId);
+  }
+  await stage(tabId, { status: 'ready', resumeId, stage: 'Using the resume you already have for this job' });
+  await setBadge(tabId, '✓', '#059669');
+  await overlay(
+    tabId,
+    'Resume ready',
+    `${job.companyName} — ${job.roleType}\nYou already have a resume for this job, so Rolefit uses it. To make another, use the web app.`,
+  );
+}
+
+async function safeMatch(page: PageCapture): Promise<JobMatch | null> {
+  try {
+    return await matchJob({ url: page.pageUrl, company: page.companyGuess, title: page.roleGuess });
+  } catch {
+    return null; // older server or offline: fall back to reading the page
+  }
+}
+
+/**
  * Step 1 — tailor a resume for the job on this tab. A Rolefit job-board
  * posting reuses its stored description (no AI extraction) and is linked so
  * it moves to Applied when the resume is ready.
@@ -202,42 +247,36 @@ async function tailorResume(tab: chrome.tabs.Tab): Promise<void> {
   await stage(tabId, { status: 'extracting', stage: 'Reading the job posting…', resumeId: null, questions: [], answers: [], failureMessage: undefined });
 
   const page = await scrapeJob(tabId);
-  const sourceUrl = tab.url || page.pageUrl;
-  const match = await matchJob({ url: sourceUrl, company: page.companyGuess, title: page.roleGuess });
-  const jobId = match.job?.id ?? null;
-  let job = {
-    companyName: match.job?.company ?? page.companyGuess,
-    roleType: match.job?.title ?? page.roleGuess,
-    jobDescription: jobId ? '' : page.pageText,
-  };
-  await stage(tabId, {
-    sourceUrl,
-    jobId,
-    companyName: job.companyName,
-    roleType: job.roleType,
-    stage: 'Understanding the job…',
-  });
-
-  const known = jobId ? await findResumeForJob(jobId) : null;
+  const match = await safeMatch(page);
+  const known = await existingResumeFor(match);
   if (known) {
-    const retried = known.status === 'failed';
-    if (retried) await retryResume(known.resumeId);
-    await finishTailoring(tabId, job, jobId, {
-      resumeId: known.resumeId,
-      existing: known.status === 'failed' ? null : known.status,
-      retried,
+    await stage(tabId, {
+      sourceUrl: page.pageUrl,
+      jobId: match?.job?.id ?? null,
+      companyName: match?.job?.company || page.companyGuess,
+      roleType: match?.job?.title || page.roleGuess,
+      stage: 'Found your resume for this job',
+    });
+    await useExistingResume(tabId, known.id, known.status === 'in_progress', {
+      companyName: match?.job?.company || page.companyGuess,
+      roleType: match?.job?.title || page.roleGuess,
     });
     return;
   }
+  let job = { companyName: page.companyGuess, roleType: page.roleGuess, jobDescription: page.pageText };
+  let jobId: string | null = null;
 
-  if (jobId) {
+  if (match?.job) {
+    jobId = match.job.id;
+    job = { companyName: match.job.company, roleType: match.job.title, jobDescription: '' };
     try {
-      const detail = await getJob(jobId);
+      const detail = await getJob(match.job.id);
       if (detail.description.trim().length >= MIN_BOARD_DESCRIPTION) job.jobDescription = detail.description;
     } catch {
       /* fall back to the page below */
     }
   }
+  await stage(tabId, { sourceUrl: page.pageUrl, jobId, companyName: job.companyName, roleType: job.roleType, stage: 'Understanding the job…' });
 
   if (!job.jobDescription) {
     const extracted = await extractJobPosting({
@@ -270,30 +309,21 @@ async function tailorResume(tab: chrome.tabs.Tab): Promise<void> {
     aiVersion: profile.defaultAiVersion || 'anthropic/claude-sonnet-4.6',
     ...(jobId ? { jobId } : {}),
   });
-  await finishTailoring(tabId, job, jobId, started);
-}
-
-async function finishTailoring(
-  tabId: number,
-  job: { companyName: string; roleType: string },
-  jobId: string | null,
-  { resumeId, existing, retried }: StartedResume,
-): Promise<void> {
-  const message = retried
-    ? 'Your earlier resume for this job failed — writing it again…'
-    : existing === 'completed'
-      ? 'Found your resume for this job'
-      : existing
-        ? 'Your resume for this job is still being written…'
-        : 'Writing your summary, experience and skills…';
-  await stage(tabId, { status: 'generating', resumeId, stage: message });
-  if (existing !== 'completed') await waitForResume(resumeId);
-  const savedTo = existing ? null : await saveResumeCopy(resumeId);
-  if (jobId) await confirmResumeApplication(resumeId, jobId);
+  const resumeId = started.resumeId;
+  if (started.existing) {
+    await useExistingResume(tabId, resumeId, started.existing === 'in_progress', job);
+    return;
+  }
   await stage(tabId, {
-    status: 'ready',
-    stage: savedTo ? `Resume ready — saved to ${savedTo}` : 'Resume ready',
+    resumeId,
+    stage: started.retried
+      ? 'Your earlier resume for this job failed — writing it again…'
+      : 'Writing your summary, experience and skills…',
   });
+  await waitForResume(resumeId);
+  // A copy named with the role and company: "Eric Wang_Software Engineer_Acme.pdf".
+  const savedTo = await saveResumeCopy(resumeId);
+  await stage(tabId, { status: 'ready', stage: savedTo ? `Resume ready — saved to ${savedTo}` : 'Resume ready' });
   await setBadge(tabId, '✓', '#059669');
   await overlay(
     tabId,

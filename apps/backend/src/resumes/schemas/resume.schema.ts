@@ -1,5 +1,6 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, Types, Schema as MongooseSchema } from 'mongoose';
+import { HEADLINE_MODES, type HeadlineMode } from '@resume-builder/shared';
 
 export type ResumeDocument = HydratedDocument<Resume>;
 
@@ -64,6 +65,9 @@ export class Resume {
   /** Collected job (apps/service) this resume was built from, if any. */
   @Prop({ type: String, required: false, index: true })
   jobId?: string;
+
+  @Prop({ type: String, enum: HEADLINE_MODES })
+  headlineMode?: HeadlineMode;
 
   @Prop({
     type: [QuestionSchema],

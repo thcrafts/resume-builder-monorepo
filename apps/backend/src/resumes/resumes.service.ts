@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  ConflictException,
   Inject,
   Logger,
   forwardRef,
@@ -61,6 +62,8 @@ import {
   isValidTemplate,
   MISSING_OPENROUTER_KEY_MESSAGE,
   MAX_CONCURRENT_RESUME_GENERATIONS,
+  resolveHeadlineMode,
+  type HeadlineMode,
 } from '@resume-builder/shared';
 
 const SAMPLE_RESUME_JSON_PATH = join(
@@ -208,15 +211,23 @@ export class ResumesService implements OnApplicationBootstrap {
     await this.validateApiKeyForGeneration(userId);
     await this.assertUnderGenerationConcurrencyCap(userId);
 
-    await this.resumeModel
+    const queued = await this.resumeModel
       .updateOne(
-        { _id: resumeId, userId },
+        { _id: resumeId, userId, status: resume.status },
         {
-          status: 'in_progress',
+          $set: {
+            status: 'in_progress',
+            headlineMode: resolveHeadlineMode(
+              overrides?.headlineMode ?? resume.headlineMode,
+            ),
+          },
           $unset: { failureMessage: '', coverLetter: '' },
         },
       )
       .exec();
+    if (!queued.modifiedCount) {
+      throw new ConflictException('Resume generation already restarted');
+    }
 
     this.resumeGenerationService
       .generateResume(resumeId, userId, userName, userTemplate, overrides)
@@ -285,6 +296,7 @@ export class ResumesService implements OnApplicationBootstrap {
     aiModel?: string,
     aiVersion?: string,
     jobId?: string,
+    headlineMode?: HeadlineMode,
   ) {
     await this.assertUnderGenerationConcurrencyCap(userId);
 
@@ -297,6 +309,7 @@ export class ResumesService implements OnApplicationBootstrap {
       aiModel,
       aiVersion,
       jobId,
+      headlineMode: resolveHeadlineMode(headlineMode),
     });
 
     const savedResume = await resume.save();

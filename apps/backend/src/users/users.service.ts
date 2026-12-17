@@ -18,6 +18,8 @@ import {
 import {
   MISSING_OPENROUTER_KEY_MESSAGE,
   isGenerationMode,
+  isHeadlineMode,
+  resolveHeadlineMode,
   computeSoftwareEngineeringCareerYears,
   resolveResumeSettings,
   validateCompanyFieldsForSave,
@@ -53,6 +55,7 @@ export class UsersService {
 
     return {
       ...rest,
+      headlineMode: resolveHeadlineMode(rest.headlineMode),
       resumeSettings: resolveResumeSettings(
         rest.resumeSettings as Partial<ResumeSettings> | undefined,
       ),
@@ -200,6 +203,12 @@ export class UsersService {
         );
       }
       user.generationMode = updateUserDto.generationMode;
+    }
+    if (updateUserDto.headlineMode !== undefined) {
+      if (!isHeadlineMode(updateUserDto.headlineMode)) {
+        throw new BadRequestException('Invalid headline tailoring mode');
+      }
+      user.headlineMode = updateUserDto.headlineMode;
     }
   }
 

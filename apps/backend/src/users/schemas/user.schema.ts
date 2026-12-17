@@ -3,6 +3,8 @@ import { HydratedDocument } from 'mongoose';
 import * as bcrypt from 'bcrypt';
 import {
   DEFAULT_RESUME_SETTINGS,
+  HEADLINE_MODES,
+  type HeadlineMode,
   SKILL_CATEGORIES,
 } from '@resume-builder/shared';
 import {
@@ -132,6 +134,9 @@ export class User {
   /** normal = tuned per-step models; optimized = cheapest economy model. */
   @Prop({ type: String, enum: ['normal', 'optimized'], default: 'normal' })
   generationMode: 'normal' | 'optimized';
+
+  @Prop({ type: String, enum: HEADLINE_MODES })
+  headlineMode?: HeadlineMode;
 
   @Prop({ type: String, required: false, select: false })
   encryptedOpenrouterApiKey?: string;

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { HEADLINE_MODES } from '@resume-builder/shared';
 
 export const generateResumeSchema = z.object({
   companyName: z.string().min(1, 'Company name is required'),
@@ -6,6 +7,7 @@ export const generateResumeSchema = z.object({
   jobDescription: z.string().min(1, 'Job description is required'),
   aiModel: z.string().optional(),
   aiVersion: z.string().optional(),
+  headlineMode: z.enum(HEADLINE_MODES).optional(),
   /** Collected job this resume is for; marks the job applied. */
   jobId: z
     .string()

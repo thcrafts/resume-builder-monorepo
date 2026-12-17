@@ -32,6 +32,7 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
         email: user.email,
         role: user.role,
         template: user.template,
+        headlineMode: user.headlineMode,
         isSuperAdmin: user.isSuperAdmin === true,
       };
     else throw new UnauthorizedException();

@@ -59,6 +59,7 @@ import {
   coverLetterFileName,
   coverLetterUploadName,
   resumeFileName,
+  resolveHeadlineMode,
   uploadFileName,
 } from '@resume-builder/shared';
 import { isLocalRequest } from '../common/local-request';
@@ -212,6 +213,9 @@ export class ResumesController {
         generateResumeDto.aiModel,
         generateResumeDto.aiVersion,
         generateResumeDto.jobId,
+        resolveHeadlineMode(
+          generateResumeDto.headlineMode ?? req.user.headlineMode,
+        ),
       );
       // The job is marked applied when generation completes (ResumeGenerationService).
 
@@ -467,13 +471,17 @@ export class ResumesController {
     @Param('id') id: string,
     @Body() regenerateDto: RegenerateResumeDto,
   ) {
-    // Mode / model apply to this run only; the profile setting is unchanged.
+    // Model options apply to this run. Headline tailoring is saved on the resume.
     await this.resumesService.retryResume(
       id,
       req.user._id,
       req.user.name,
       req.user.template,
-      { mode: regenerateDto.mode, model: regenerateDto.model },
+      {
+        mode: regenerateDto.mode,
+        model: regenerateDto.model,
+        headlineMode: regenerateDto.headlineMode,
+      },
     );
 
     return { message: 'Resume regeneration started' };

@@ -1,4 +1,5 @@
 import type { Request } from 'express';
+import type { HeadlineMode } from '@resume-builder/shared';
 
 /** Shape of `req.user` set by JwtStrategy.validate. */
 export interface AuthUser {
@@ -7,6 +8,7 @@ export interface AuthUser {
   email: string;
   role: string;
   template: string;
+  headlineMode?: HeadlineMode;
   isSuperAdmin: boolean;
 }
 

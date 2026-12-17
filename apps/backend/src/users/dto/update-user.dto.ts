@@ -1,4 +1,4 @@
-import type { ResumeSettings } from '@resume-builder/shared';
+import type { HeadlineMode, ResumeSettings } from '@resume-builder/shared';
 import type {
   CandidateProfileData,
   CompanyEntry,
@@ -26,6 +26,7 @@ export class UpdateUserDto {
   defaultFromJsonAiModel?: string;
   defaultFromJsonAiVersion?: string;
   generationMode?: 'normal' | 'optimized';
+  headlineMode?: HeadlineMode;
   openrouterApiKey?: string;
   clearOpenrouterApiKey?: boolean;
   currentPassword?: string;

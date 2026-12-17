@@ -22,6 +22,7 @@ import {
 } from '@resume-builder/shared';
 import { withAiUsage } from '../openrouter/usage-context';
 import { ChunkedResumeBuilder } from './chunked-resume.builder';
+import { selectResumeHeadline } from './resume-headline';
 import { JobApplicationsService } from '../jobs/job-applications.service';
 
 /** Per-run choices (Regenerate); unset fields use the user's settings. */
@@ -110,6 +111,15 @@ export class ResumeGenerationService {
         delete resumeJson.cover_letter;
       }
 
+      // The existing generator and ATS pass use their original title.
+      // Only the exported headline takes the new selection.
+      const headline = selectResumeHeadline({
+        profileTitle: user.candidateProfile?.professionalTitle,
+        postingTitle: resume.roleType,
+        companies: user.companies ?? [],
+        mode: resume.headlineMode,
+      });
+
       const {
         resume: updatedResume,
         pdfBuffer,
@@ -118,7 +128,7 @@ export class ResumeGenerationService {
         resumeId,
         userId,
         userName,
-        resumeJson,
+        headline ? { ...resumeJson, title: headline } : resumeJson,
         userTemplate,
         threadId,
         primaryModel.split('/')[0],

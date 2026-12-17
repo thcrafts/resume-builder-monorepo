@@ -5,7 +5,7 @@ import * as yup from "yup";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { toast } from "react-toastify";
 import { ArrowLeft } from "lucide-react";
-import { validateCandidateProfile } from "@resume-builder/shared";
+import { resolveHeadlineMode, validateCandidateProfile, type HeadlineMode } from "@resume-builder/shared";
 import {
   generatePdfFromJson,
   generateResumeStream,
@@ -14,6 +14,7 @@ import {
 import { getProfile, updateProfile, type UserResponse } from "../../services/userService";
 import AiModelSelector from "../../components/resumes/AiModelSelector";
 import GenerationModeToggle from "../../components/resumes/GenerationModeToggle";
+import { HeadlineModeSelect } from "../../components/resumes/HeadlineModeSelect";
 import { getApiKeyWarning } from "../../constants/profileWarnings";
 import {
   resolveUserDefaultAi,
@@ -96,6 +97,7 @@ const CreateResume: React.FC = () => {
   const [aiModel, setAiModel] = React.useState("anthropic");
   const [aiVersion, setAiVersion] = React.useState("anthropic/claude-sonnet-4.6");
   const [profile, setProfile] = React.useState<UserResponse | null>(null);
+  const [headlineMode, setHeadlineMode] = React.useState<HeadlineMode>();
   const [submitError, setSubmitError] = React.useState<string | null>(null);
 
   const apiKeyWarning = React.useMemo(
@@ -303,6 +305,7 @@ const CreateResume: React.FC = () => {
         roleType: data.roleType,
         jobDescription: data.jobDescription,
         ...(jobId ? { jobId } : {}),
+        headlineMode,
       };
 
       const response = await generateResumeStream(payload);
@@ -506,6 +509,12 @@ const CreateResume: React.FC = () => {
                 }}
               />
             </div>
+            <HeadlineModeSelect
+              id="generate-headline-mode"
+              mode={headlineMode ?? resolveHeadlineMode(profile?.headlineMode)}
+              onChange={setHeadlineMode}
+              disabled={isSubmitting}
+            />
             <p className="text-xs text-muted-foreground">
               Steps: JD requirements → summary → experience → skills. Up to 8 resumes can generate at once;
               progress shows on the Resumes page.

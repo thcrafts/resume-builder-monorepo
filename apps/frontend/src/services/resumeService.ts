@@ -4,6 +4,7 @@ import { fetchBlobDownload, fetchBlobPost } from "./blobDownload";
 import { notifySessionExpired } from "../utils/sessionExpiredHandler";
 import { getAuthHeaders } from "../utils/authSession";
 import type { GenerationMode } from "./userService";
+import type { HeadlineMode } from "@resume-builder/shared";
 
 export interface GenerateResumeDto {
   companyName: string;
@@ -11,6 +12,7 @@ export interface GenerateResumeDto {
   jobDescription: string;
   aiModel?: string;
   aiVersion?: string;
+  headlineMode?: HeadlineMode;
   /** Collected job this resume is for (marks it applied). */
   jobId?: string;
 }
@@ -28,6 +30,7 @@ export interface ResumeResponse {
   aiModel?: string;
   aiVersion?: string;
   generationSource?: 'ai' | 'manual';
+  headlineMode?: HeadlineMode;
   coverLetter?: string;
   answers?: Array<{ question: string; answer: string }>;
   createdAt?: string;
@@ -321,9 +324,10 @@ export const retryResume = async (id: string) => {
   return res.data;
 };
 
-/** Regenerate choices for one run; unset fields use the profile's settings. */
+/** Model settings apply to one run. Headline tailoring is saved on the résumé. */
 export interface RegenerateOptions {
   mode?: GenerationMode;
+  headlineMode?: HeadlineMode;
   /** OpenRouter model id that runs every step instead of the mode's models. */
   model?: string;
 }

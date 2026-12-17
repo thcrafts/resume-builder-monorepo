@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import {
   validateCandidateProfile,
+  resolveHeadlineMode,
   DEFAULT_COMPANY_EXPERIENCE_PROMPT,
   DEFAULT_COVER_LETTER_PROMPT,
   DEFAULT_QUESTIONS_PROMPT,
@@ -34,6 +35,7 @@ import {
 import { downloadTemplatePreview } from "../../services/resumeService";
 import AiModelSelector from "../../components/resumes/AiModelSelector";
 import GenerationModeToggle from "../../components/resumes/GenerationModeToggle";
+import { HeadlineModeSelect } from "../../components/resumes/HeadlineModeSelect";
 import {
   resolveUserDefaultAi,
   resolveUserDefaultFromJsonAi,
@@ -96,6 +98,7 @@ const Profile: React.FC = () => {
     React.useState<ProfileSection>("general");
   const [loading, setLoading] = React.useState(true);
   const [user, setUser] = React.useState<UserResponse | null>(null);
+  const [savingHeadlineMode, setSavingHeadlineMode] = React.useState(false);
   const [formData, setFormData] = React.useState({
     name: "",
     template: "template1",
@@ -445,6 +448,17 @@ const Profile: React.FC = () => {
                   }}
                 />
               </div>
+              <HeadlineModeSelect
+                id="profile-headline-mode"
+                mode={resolveHeadlineMode(user?.headlineMode)}
+                disabled={savingHeadlineMode}
+                onChange={(headlineMode) => {
+                  setSavingHeadlineMode(true);
+                  void persistProfile({ headlineMode })
+                    .catch(() => toast.error("Failed to save headline tailoring"))
+                    .finally(() => setSavingHeadlineMode(false));
+                }}
+              />
               <div className="space-y-2">
                 <Label>Default AI model (from-JSON / legacy)</Label>
                 <AiModelSelector

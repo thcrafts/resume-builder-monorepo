@@ -4,6 +4,7 @@ import type {
   CandidateProfileData,
   CompanyEntry,
   ContactEntry,
+  HeadlineMode,
 } from "@resume-builder/shared";
 
 export type User = {
@@ -41,6 +42,7 @@ export interface UserResponse {
   defaultFromJsonAiModel?: string;
   defaultFromJsonAiVersion?: string;
   generationMode?: GenerationMode;
+  headlineMode?: HeadlineMode;
   resumeSettings?: ResumeSettings;
   hasOpenrouterApiKey?: boolean;
   /** Folder on the computer running the app where resume PDFs are saved. */
@@ -103,6 +105,7 @@ export interface UpdateProfileDto {
   defaultFromJsonAiModel?: string;
   defaultFromJsonAiVersion?: string;
   generationMode?: GenerationMode;
+  headlineMode?: HeadlineMode;
   resumeSettings?: Partial<ResumeSettings>;
   downloadFolder?: string;
   openrouterApiKey?: string;

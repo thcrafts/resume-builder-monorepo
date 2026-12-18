@@ -38,6 +38,90 @@ describe('export headline selection', () => {
     ).toBe(profileTitle);
   });
 
+  it('recognizes responsibility descriptions and ongoing work across employers', () => {
+    const notes = [
+      {
+        title: 'Software Engineer',
+        mission: 'Responsible for frontend development using React.',
+      },
+      {
+        title: 'Software Engineer',
+        context: 'Developing backend REST APIs using Node.js.',
+      },
+    ];
+    expect(
+      selectResumeHeadline({ profileTitle, postingTitle, companies: notes }),
+    ).toBe('Senior Full Stack Engineer');
+    expect(
+      selectResumeHeadline({
+        profileTitle,
+        postingTitle: 'Senior React Engineer',
+        companies: notes,
+      }),
+    ).toBe('Senior React Software Engineer');
+    expect(
+      selectResumeHeadline({
+        profileTitle,
+        postingTitle: 'Backend Node.js Engineer',
+        companies: notes,
+      }),
+    ).toBe('Senior Node.js Backend Engineer');
+    expect(
+      selectResumeHeadline({
+        profileTitle,
+        postingTitle: 'Senior Python Engineer',
+        companies: notes,
+      }),
+    ).toBe(profileTitle);
+    expect(
+      selectResumeHeadline({
+        profileTitle,
+        postingTitle,
+        companies: [
+          {
+            title: 'Software Engineer',
+            mission:
+              'Integrated backend API responses into frontend components without backend development.',
+          },
+        ],
+      }),
+    ).toBe(profileTitle);
+  });
+
+  it('uses supported industry domains only in Adaptive mode', () => {
+    const notes = [
+      {
+        title: 'Software Engineer',
+        mission: 'Maintained backend APIs for an e-commerce platform.',
+      },
+    ];
+    const target = 'Senior Backend Engineer, E-commerce';
+    expect(
+      selectResumeHeadline({
+        profileTitle,
+        postingTitle: target,
+        companies: notes,
+        mode: 'balanced',
+      }),
+    ).toBe('Senior Backend Engineer');
+    expect(
+      selectResumeHeadline({
+        profileTitle,
+        postingTitle: target,
+        companies: notes,
+        mode: 'adaptive',
+      }),
+    ).toBe('Senior Backend Engineer | E-commerce');
+    expect(
+      selectResumeHeadline({
+        profileTitle,
+        postingTitle: 'Backend Engineer, Healthcare',
+        companies: notes,
+        mode: 'adaptive',
+      }),
+    ).toBe('Senior Backend Engineer');
+  });
+
   it('keeps the candidate’s level for higher and lower target seniority', () => {
     for (const posting of [
       'Principal Backend Engineer IV',
@@ -124,5 +208,134 @@ describe('export headline selection', () => {
       ).toBe(profileTitle);
     }
     expect(selectResumeHeadline({ postingTitle, companies })).toBeUndefined();
+  });
+});
+
+describe('software testing headlines', () => {
+  const postingTitle = 'QA Tester - Manual, Automation & AI-Assisted Testing';
+  const testingCompanies = [
+    {
+      title: 'Software Engineer',
+      mission: 'Responsible for manual testing of customer workflows.',
+    },
+    {
+      title: 'Senior Software Engineer',
+      context: 'Developed automated UI tests using Playwright.',
+    },
+  ];
+
+  it.each([
+    ['strict', 'Senior Software Engineer'],
+    ['balanced', 'Senior Software Engineer | Test Automation'],
+    ['adaptive', 'QA Tester | Manual & Automated Testing'],
+  ] as const)('uses %s for the reported QA title', (mode, expected) => {
+    expect(
+      selectResumeHeadline({
+        profileTitle,
+        postingTitle,
+        companies: testingCompanies,
+        mode,
+      }),
+    ).toBe(expected);
+  });
+
+  it('requires actual software-testing work to tailor the occupation or specialty', () => {
+    const unrelated = [
+      {
+        title: 'Software Engineer',
+        mission:
+          'Developed backend APIs and wrote unit tests for features. The QA team performed software testing.',
+        context: 'Test automation, Selenium, Playwright',
+      },
+    ];
+    const negative = [
+      {
+        title: 'Software Engineer',
+        mission:
+          'Built customer-facing applications without automated testing.',
+        context: 'No experience in manual testing or AI-assisted testing.',
+      },
+    ];
+    const learning = [
+      {
+        title: 'Software Engineer',
+        mission:
+          'Developed frontend features and learned test automation through tutorials.',
+      },
+    ];
+    for (const notes of [unrelated, negative, learning]) {
+      for (const mode of ['strict', 'balanced', 'adaptive'] as const) {
+        expect(
+          selectResumeHeadline({
+            profileTitle,
+            postingTitle,
+            companies: notes,
+            mode,
+          }),
+        ).toBe(profileTitle);
+      }
+    }
+  });
+
+  it('includes only the documented testing methods', () => {
+    const manualOnly = testingCompanies.slice(0, 1);
+    expect(
+      selectResumeHeadline({
+        profileTitle,
+        postingTitle,
+        companies: manualOnly,
+        mode: 'balanced',
+      }),
+    ).toBe('Senior Software Engineer | Software Testing');
+    expect(
+      selectResumeHeadline({
+        profileTitle,
+        postingTitle,
+        companies: manualOnly,
+        mode: 'adaptive',
+      }),
+    ).toBe('QA Tester | Manual Testing');
+    expect(
+      selectResumeHeadline({
+        profileTitle,
+        postingTitle,
+        companies: testingCompanies.slice(1),
+        mode: 'adaptive',
+      }),
+    ).toBe('QA Tester | Test Automation');
+    const aiSupported = [
+      ...testingCompanies,
+      {
+        title: 'Software Engineer',
+        mission: 'Used AI to generate test cases for regression testing.',
+      },
+    ];
+    expect(
+      selectResumeHeadline({
+        profileTitle,
+        postingTitle,
+        companies: aiSupported,
+        mode: 'adaptive',
+      }),
+    ).toBe('QA Tester | Manual, Automated & AI-Assisted Testing');
+  });
+
+  it('preserves a QA professional identity in Balanced and avoids adding seniority on a transition', () => {
+    expect(
+      selectResumeHeadline({
+        profileTitle: 'Senior QA Engineer',
+        postingTitle,
+        companies: testingCompanies,
+        mode: 'balanced',
+      }),
+    ).toBe('Senior QA Engineer | Test Automation');
+    expect(
+      selectResumeHeadline({
+        profileTitle,
+        postingTitle: 'Senior QA Automation Engineer',
+        companies: testingCompanies,
+        mode: 'adaptive',
+      }),
+    ).toBe('QA Automation Engineer');
   });
 });

@@ -56,7 +56,16 @@ const user = {
   companies: [company, descriptiveCompany],
 };
 
-function fixture() {
+const defaultAchievements = [
+  'Led API caching work that cut latency by 90%.',
+  'Built Java backend APIs for payment processing.',
+  'Designed endpoints for settlement and reconciliation of payments.',
+  'Updated service-level tests for merchant processing workflows.',
+  'Delivered a release workflow for backend changes to the payment API.',
+  'Implemented a notification service for transaction status updates.',
+];
+
+function fixture(achievements = defaultAchievements) {
   const provider = jest.fn((prompt: string, _input: string, _model: string) => {
     if (prompt.includes('extract the technical requirements')) {
       return {
@@ -78,14 +87,7 @@ function fixture() {
     if (prompt.includes('achievement bullets for ONE employer'))
       return {
         data: {
-          achievements: [
-            'Led API caching work that cut latency by 90%.',
-            'Built Java backend APIs for payment processing.',
-            'Designed endpoints for settlement and reconciliation of payments.',
-            'Updated service-level tests for merchant processing workflows.',
-            'Delivered a release workflow for backend changes to the payment API.',
-            'Implemented a notification service for transaction status updates.',
-          ],
+          achievements,
         },
       };
     if (prompt.includes('tech-stack skill list for one role'))
@@ -220,28 +222,91 @@ describe('headline-only generation', () => {
     expect(generateResume).not.toHaveBeenCalled();
   });
 
-  it.each(['normal', 'optimized'] as const)(
-    'applies first-generation and regeneration choices to the reported QA posting in %s mode',
-    async (mode) => {
-      const qaUser = {
+  const qaPosting = 'QA Tester - Manual, Automation & AI-Assisted Testing';
+  const generatedCases = [
+    {
+      name: 'QA',
+      roleType: qaPosting,
+      jobDescription:
+        'Manual and automated tests, including AI-assisted testing.',
+      achievements: [
+        'Performed manual testing of merchant workflows and validated acceptance criteria.',
+        'Developed automated UI tests using Playwright to validate checkout workflows.',
+        'Maintained automated regression testing for the customer payment platform.',
+        'Documented defects and collaborated on their resolution before releases.',
+        'Reviewed test results and improved the reliability of transaction workflows.',
+        'Delivered release readiness reports for merchant-facing software changes.',
+      ],
+      profileHasTestingNotes: false,
+      balanced: 'Senior Software Engineer | Test Automation',
+      adaptive: 'QA Tester | Manual & Automated Testing',
+    },
+    {
+      name: 'Application Security',
+      roleType: 'Senior Security Engineer, Application Security',
+      jobDescription:
+        'Application security reviews, threat modeling and vulnerability remediation.',
+      achievements: [
+        'Conducted application security reviews and remediated vulnerabilities in checkout workflows.',
+        'Performed threat modeling for authentication and authorization workflows.',
+        'Implemented secure code review procedures for merchant payment changes.',
+        'Validated access control rules for sensitive transaction endpoints.',
+        'Maintained backend services and documented vulnerability remediation work.',
+        'Delivered security review reports for the merchant software release process.',
+      ],
+      profileHasTestingNotes: false,
+      balanced: 'Senior Software Engineer | Application Security',
+      adaptive: 'Application Security Engineer',
+    },
+    {
+      name: 'QA without generated testing experience',
+      roleType: qaPosting,
+      jobDescription:
+        'Manual and automated tests, including AI-assisted testing.',
+      achievements: defaultAchievements,
+      profileHasTestingNotes: true,
+      balanced: 'Senior Software Engineer',
+      adaptive: 'Senior Software Engineer',
+    },
+  ];
+
+  it.each(
+    (['normal', 'optimized'] as const).flatMap((mode) =>
+      generatedCases.map((testCase) => ({ ...testCase, mode })),
+    ),
+  )(
+    'applies first-generation and regeneration choices from the generated $name experience in $mode mode',
+    async ({
+      name,
+      mode,
+      roleType,
+      jobDescription,
+      achievements,
+      profileHasTestingNotes,
+      balanced,
+      adaptive,
+    }) => {
+      const generationUser = {
         ...user,
         generationMode: mode,
-        companies: [
-          {
-            ...company,
-            mission: 'Responsible for manual testing of merchant workflows.',
-          },
-          {
-            ...descriptiveCompany,
-            context: 'Developed automated UI tests using Playwright.',
-          },
-        ],
+        companies: profileHasTestingNotes
+          ? [
+              {
+                ...company,
+                mission:
+                  'Responsible for manual testing of merchant workflows.',
+              },
+              {
+                ...descriptiveCompany,
+                context: 'Developed automated UI tests using Playwright.',
+              },
+            ]
+          : user.companies,
       };
       const payload = {
         companyName: 'Example',
-        roleType: 'QA Tester - Manual, Automation & AI-Assisted Testing',
-        jobDescription:
-          'Manual and automated tests, including AI-assisted testing.',
+        roleType,
+        jobDescription,
       };
       const record = {
         ...payload,
@@ -290,7 +355,8 @@ describe('headline-only generation', () => {
         getResumeSettings: () => Promise.resolve(DEFAULT_RESUME_SETTINGS),
       };
       const gateway = { emitDone: jest.fn() };
-      const { builder, provider } = fixture();
+      const generatedAchievements = [...achievements];
+      const { builder, provider } = fixture(generatedAchievements);
       const resumes = new ResumesService(
         MemoryResumeModel as never,
         {} as never,
@@ -307,7 +373,7 @@ describe('headline-only generation', () => {
       );
       const generation = new ResumeGenerationService(
         MemoryResumeModel as never,
-        { findById: () => exec(qaUser) } as never,
+        { findById: () => exec(generationUser) } as never,
         users as never,
         gateway as never,
         builder,
@@ -337,7 +403,7 @@ describe('headline-only generation', () => {
 
       await controller.generate(
         req,
-        generateResumeSchema.parse({ ...payload, headlineMode: 'strict' }),
+        generateResumeSchema.parse({ ...payload, headlineMode: 'balanced' }),
         res,
       );
       const first = await (generate.mock.results[0].value as ReturnType<
@@ -345,19 +411,19 @@ describe('headline-only generation', () => {
       >);
       expect(first.pdfBuffer.length).toBeGreaterThan(0);
       expect(record.status).toBe('completed');
-      expect(record.headlineMode).toBe('strict');
-      expect(record.resumeJson?.title).toBe('Senior Software Engineer');
+      expect(record.headlineMode).toBe('balanced');
+      expect(record.resumeJson?.title).toBe(balanced);
       expect(record.resumeJson?.experience).toHaveLength(
-        qaUser.companies.length,
+        generationUser.companies.length,
       );
       const firstJson = record.resumeJson;
       const firstCalls = provider.mock.calls.slice();
       expect(firstCalls.length).toBeGreaterThan(0);
 
       for (const [headlineMode, title] of [
-        ['balanced', 'Senior Software Engineer | Test Automation'],
-        ['adaptive', 'QA Tester | Manual & Automated Testing'],
         ['strict', 'Senior Software Engineer'],
+        ['adaptive', adaptive],
+        ['balanced', balanced],
       ] as const) {
         provider.mockClear();
         await controller.regenerate(
@@ -373,6 +439,28 @@ describe('headline-only generation', () => {
         expect(record.roleType).toBe(payload.roleType);
         expect(record.resumeJson).toEqual({ ...firstJson, title });
         expect(provider.mock.calls).toEqual(firstCalls);
+      }
+
+      if (name === 'QA') {
+        // Regeneration on the same record must use this generation's work,
+        // even when a previous version supported the testing headline.
+        generatedAchievements.splice(
+          0,
+          generatedAchievements.length,
+          ...defaultAchievements,
+        );
+        await controller.regenerate(
+          req,
+          record._id,
+          regenerateResumeSchema.parse({ mode, headlineMode: 'adaptive' }),
+        );
+        await (generate.mock.results.at(-1)?.value as ReturnType<
+          ResumeGenerationService['generateResume']
+        >);
+        expect(record.resumeJson?.title).toBe('Senior Software Engineer');
+        expect(record.resumeJson?.experience).not.toEqual(
+          firstJson?.experience,
+        );
       }
     },
   );

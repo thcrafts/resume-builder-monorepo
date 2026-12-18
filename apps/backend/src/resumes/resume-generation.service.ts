@@ -112,15 +112,15 @@ export class ResumeGenerationService {
         delete resumeJson.cover_letter;
       }
 
-      // The existing generator and ATS pass use their original title.
-      // Only the exported headline takes the new selection.
+      // Select the headline from the completed experience section after the
+      // existing generator and ATS pass have finished.
       const headlineMode = resolveHeadlineMode(
         overrides.headlineMode ?? resume.headlineMode,
       );
       const headline = selectResumeHeadline({
         profileTitle: user.candidateProfile?.professionalTitle,
         postingTitle: resume.roleType,
-        companies: user.companies ?? [],
+        experience: resumeJson.experience,
         mode: headlineMode,
       });
 

@@ -1,14 +1,14 @@
 import type { HeadlineMode } from '@resume-builder/shared';
 import { selectResumeHeadline } from './resume-headline';
 
-const companies = [
+const experience = [
   {
     title: 'Frontend Engineer',
-    mission: 'Built React components for the customer dashboard.',
+    achievements: ['Built React components for the customer dashboard.'],
   },
   {
     title: 'Backend Developer',
-    mission: 'Implemented Java backend APIs for payment processing.',
+    achievements: ['Implemented Java backend APIs for payment processing.'],
   },
 ];
 const profileTitle = 'Senior Software Engineer';
@@ -21,19 +21,19 @@ describe('export headline selection', () => {
     ['adaptive', 'Senior Full Stack Engineer'],
   ] as const)('applies %s to the original posting', (mode, expected) => {
     expect(
-      selectResumeHeadline({ profileTitle, postingTitle, companies, mode }),
+      selectResumeHeadline({ profileTitle, postingTitle, experience, mode }),
     ).toBe(expected);
   });
 
   it('combines work across roles and falls back when support is incomplete', () => {
     expect(
-      selectResumeHeadline({ profileTitle, postingTitle, companies }),
+      selectResumeHeadline({ profileTitle, postingTitle, experience }),
     ).toBe('Senior Full Stack Engineer');
     expect(
       selectResumeHeadline({
         profileTitle,
         postingTitle,
-        companies: companies.slice(0, 1),
+        experience: experience.slice(0, 1),
       }),
     ).toBe(profileTitle);
   });
@@ -42,46 +42,47 @@ describe('export headline selection', () => {
     const notes = [
       {
         title: 'Software Engineer',
-        mission: 'Responsible for frontend development using React.',
+        achievements: ['Responsible for frontend development using React.'],
       },
       {
         title: 'Software Engineer',
-        context: 'Developing backend REST APIs using Node.js.',
+        responsibilities: ['Developing backend REST APIs using Node.js.'],
       },
     ];
     expect(
-      selectResumeHeadline({ profileTitle, postingTitle, companies: notes }),
+      selectResumeHeadline({ profileTitle, postingTitle, experience: notes }),
     ).toBe('Senior Full Stack Engineer');
     expect(
       selectResumeHeadline({
         profileTitle,
         postingTitle: 'Senior React Engineer',
-        companies: notes,
+        experience: notes,
       }),
     ).toBe('Senior React Software Engineer');
     expect(
       selectResumeHeadline({
         profileTitle,
         postingTitle: 'Backend Node.js Engineer',
-        companies: notes,
+        experience: notes,
       }),
     ).toBe('Senior Node.js Backend Engineer');
     expect(
       selectResumeHeadline({
         profileTitle,
         postingTitle: 'Senior Python Engineer',
-        companies: notes,
+        experience: notes,
       }),
     ).toBe(profileTitle);
     expect(
       selectResumeHeadline({
         profileTitle,
         postingTitle,
-        companies: [
+        experience: [
           {
             title: 'Software Engineer',
-            mission:
+            achievements: [
               'Integrated backend API responses into frontend components without backend development.',
+            ],
           },
         ],
       }),
@@ -92,7 +93,7 @@ describe('export headline selection', () => {
     const notes = [
       {
         title: 'Software Engineer',
-        mission: 'Maintained backend APIs for an e-commerce platform.',
+        achievements: ['Maintained backend APIs for an e-commerce platform.'],
       },
     ];
     const target = 'Senior Backend Engineer, E-commerce';
@@ -100,7 +101,7 @@ describe('export headline selection', () => {
       selectResumeHeadline({
         profileTitle,
         postingTitle: target,
-        companies: notes,
+        experience: notes,
         mode: 'balanced',
       }),
     ).toBe('Senior Backend Engineer');
@@ -108,7 +109,7 @@ describe('export headline selection', () => {
       selectResumeHeadline({
         profileTitle,
         postingTitle: target,
-        companies: notes,
+        experience: notes,
         mode: 'adaptive',
       }),
     ).toBe('Senior Backend Engineer | E-commerce');
@@ -116,7 +117,7 @@ describe('export headline selection', () => {
       selectResumeHeadline({
         profileTitle,
         postingTitle: 'Backend Engineer, Healthcare',
-        companies: notes,
+        experience: notes,
         mode: 'adaptive',
       }),
     ).toBe('Senior Backend Engineer');
@@ -131,7 +132,7 @@ describe('export headline selection', () => {
         selectResumeHeadline({
           profileTitle,
           postingTitle: posting,
-          companies,
+          experience,
         }),
       ).toBe('Senior Backend Engineer');
     }
@@ -140,13 +141,13 @@ describe('export headline selection', () => {
   it('uses an evidenced technical specialty without copying the team', () => {
     const target = 'Senior Java Backend Engineer, Payments';
     expect(
-      selectResumeHeadline({ profileTitle, postingTitle: target, companies }),
+      selectResumeHeadline({ profileTitle, postingTitle: target, experience }),
     ).toBe('Senior Java Backend Engineer');
     expect(
       selectResumeHeadline({
         profileTitle,
         postingTitle: target,
-        companies,
+        experience,
         mode: 'adaptive',
       }),
     ).toBe('Senior Java Backend Engineer | Payments');
@@ -154,23 +155,46 @@ describe('export headline selection', () => {
       selectResumeHeadline({
         profileTitle,
         postingTitle: target,
-        companies: [
+        experience: [
           {
             title: 'Backend Engineer',
-            mission: 'Implemented JavaScript APIs without Java.',
+            achievements: ['Implemented JavaScript APIs without Java.'],
           },
         ],
       }),
     ).toBe(profileTitle);
   });
 
+  it('uses role-level generated skills to corroborate experience in the same role', () => {
+    const target = 'Senior Java Backend Engineer';
+    const role = {
+      title: 'Backend Engineer',
+      skills: ['Java'],
+      achievements: ['Developed REST APIs for merchant processing workflows.'],
+    };
+    expect(
+      selectResumeHeadline({
+        profileTitle,
+        postingTitle: target,
+        experience: [role],
+      }),
+    ).toBe('Senior Java Backend Engineer');
+    expect(
+      selectResumeHeadline({
+        profileTitle,
+        postingTitle: target,
+        experience: [{ ...role, achievements: [] }],
+      }),
+    ).toBe(profileTitle);
+  });
+
   it('requires documented evidence for an Adaptive occupation change or level', () => {
-    const switching = (mode: HeadlineMode, mission: string) =>
+    const switching = (mode: HeadlineMode, bullet: string) =>
       selectResumeHeadline({
         profileTitle,
         postingTitle: 'Senior Engineering Manager',
         mode,
-        companies: [{ title: 'Software Engineer', mission }],
+        experience: [{ title: 'Software Engineer', achievements: [bullet] }],
       });
     expect(
       switching('adaptive', 'Mentored engineers and led project delivery.'),
@@ -185,7 +209,7 @@ describe('export headline selection', () => {
       selectResumeHeadline({
         profileTitle,
         postingTitle: 'Senior UX Researcher',
-        companies: [{ title: 'Senior User Researcher', mission: '' }],
+        experience: [{ title: 'Senior User Researcher', achievements: [''] }],
         mode: 'adaptive',
       }),
     ).toBe('Senior UX Researcher');
@@ -202,25 +226,25 @@ describe('export headline selection', () => {
         selectResumeHeadline({
           profileTitle,
           postingTitle: posting,
-          companies,
+          experience,
           mode: 'adaptive',
         }),
       ).toBe(profileTitle);
     }
-    expect(selectResumeHeadline({ postingTitle, companies })).toBeUndefined();
+    expect(selectResumeHeadline({ postingTitle, experience })).toBeUndefined();
   });
 });
 
 describe('software testing headlines', () => {
   const postingTitle = 'QA Tester - Manual, Automation & AI-Assisted Testing';
-  const testingCompanies = [
+  const testingExperience = [
     {
       title: 'Software Engineer',
-      mission: 'Responsible for manual testing of customer workflows.',
+      achievements: ['Responsible for manual testing of customer workflows.'],
     },
     {
       title: 'Senior Software Engineer',
-      context: 'Developed automated UI tests using Playwright.',
+      responsibilities: ['Developed automated UI tests using Playwright.'],
     },
   ];
 
@@ -233,7 +257,7 @@ describe('software testing headlines', () => {
       selectResumeHeadline({
         profileTitle,
         postingTitle,
-        companies: testingCompanies,
+        experience: testingExperience,
         mode,
       }),
     ).toBe(expected);
@@ -243,37 +267,43 @@ describe('software testing headlines', () => {
     const unrelated = [
       {
         title: 'Software Engineer',
-        mission:
+        achievements: [
           'Developed backend APIs and wrote unit tests for features. The QA team performed software testing.',
-        context: 'Test automation, Selenium, Playwright',
+        ],
+        responsibilities: ['Test automation, Selenium, Playwright'],
       },
     ];
     const negative = [
       {
         title: 'Software Engineer',
-        mission:
+        achievements: [
           'Built customer-facing applications without automated testing.',
-        context: 'No experience in manual testing or AI-assisted testing.',
+        ],
+        responsibilities: [
+          'No experience in manual testing or AI-assisted testing.',
+        ],
       },
     ];
     const learning = [
       {
         title: 'Software Engineer',
-        mission:
+        achievements: [
           'Developed frontend features and learned test automation through tutorials.',
+        ],
       },
     ];
     const noTesting = [
       {
         title: profileTitle,
-        mission: 'Developed and deployed software features.',
+        achievements: ['Developed and deployed software features.'],
       },
     ];
     const thirdParty = [
       {
         title: profileTitle,
-        mission:
+        achievements: [
           'The platform relies on automated tests written by the QA team.',
+        ],
       },
     ];
     for (const notes of [
@@ -288,7 +318,7 @@ describe('software testing headlines', () => {
           selectResumeHeadline({
             profileTitle,
             postingTitle,
-            companies: notes,
+            experience: notes,
             mode,
           }),
         ).toBe(profileTitle);
@@ -327,12 +357,12 @@ describe('software testing headlines', () => {
     ],
   ] as const)(
     'recognizes the documented responsibility "%s"',
-    (mission, expected) => {
+    (bullet, expected) => {
       expect(
         selectResumeHeadline({
           profileTitle,
           postingTitle,
-          companies: [{ title: profileTitle, mission }],
+          experience: [{ title: profileTitle, achievements: [bullet] }],
           mode: 'adaptive',
         }),
       ).toBe(expected);
@@ -340,12 +370,12 @@ describe('software testing headlines', () => {
   );
 
   it('includes only the documented testing methods', () => {
-    const manualOnly = testingCompanies.slice(0, 1);
+    const manualOnly = testingExperience.slice(0, 1);
     expect(
       selectResumeHeadline({
         profileTitle,
         postingTitle,
-        companies: manualOnly,
+        experience: manualOnly,
         mode: 'balanced',
       }),
     ).toBe('Senior Software Engineer | Software Testing');
@@ -353,7 +383,7 @@ describe('software testing headlines', () => {
       selectResumeHeadline({
         profileTitle,
         postingTitle,
-        companies: manualOnly,
+        experience: manualOnly,
         mode: 'adaptive',
       }),
     ).toBe('QA Tester | Manual Testing');
@@ -361,25 +391,55 @@ describe('software testing headlines', () => {
       selectResumeHeadline({
         profileTitle,
         postingTitle,
-        companies: testingCompanies.slice(1),
+        experience: testingExperience.slice(1),
         mode: 'adaptive',
       }),
     ).toBe('QA Tester | Test Automation');
     const aiSupported = [
-      ...testingCompanies,
+      ...testingExperience,
       {
         title: 'Software Engineer',
-        mission: 'Used AI to generate test cases for regression testing.',
+        achievements: [
+          'Used AI to generate test cases for regression testing.',
+        ],
       },
     ];
     expect(
       selectResumeHeadline({
         profileTitle,
         postingTitle,
-        companies: aiSupported,
+        experience: aiSupported,
         mode: 'adaptive',
       }),
     ).toBe('QA Tester | Manual, Automated & AI-Assisted Testing');
+  });
+
+  it('uses generated testing tools only with testing work in the same role', () => {
+    const role = {
+      title: profileTitle,
+      skills: ['Playwright', 'TypeScript'],
+      achievements: [
+        'Implemented end-to-end tests for merchant checkout workflows.',
+      ],
+    };
+    expect(
+      selectResumeHeadline({
+        profileTitle,
+        postingTitle,
+        experience: [role],
+        mode: 'adaptive',
+      }),
+    ).toBe('QA Tester | Test Automation');
+    expect(
+      selectResumeHeadline({
+        profileTitle,
+        postingTitle,
+        experience: [
+          { ...role, achievements: ['Developed checkout features.'] },
+        ],
+        mode: 'adaptive',
+      }),
+    ).toBe(profileTitle);
   });
 
   it('preserves a QA professional identity in Balanced and avoids adding seniority on a transition', () => {
@@ -387,7 +447,7 @@ describe('software testing headlines', () => {
       selectResumeHeadline({
         profileTitle: 'Senior QA Engineer',
         postingTitle,
-        companies: testingCompanies,
+        experience: testingExperience,
         mode: 'balanced',
       }),
     ).toBe('Senior QA Engineer | Test Automation');
@@ -395,9 +455,140 @@ describe('software testing headlines', () => {
       selectResumeHeadline({
         profileTitle,
         postingTitle: 'Senior QA Automation Engineer',
-        companies: testingCompanies,
+        experience: testingExperience,
         mode: 'adaptive',
       }),
     ).toBe('QA Automation Engineer');
+  });
+});
+
+describe('specialties supported by the completed résumé', () => {
+  const securityPosting = 'Senior Security Engineer, Application Security';
+  const securityWork = [
+    {
+      title: 'Senior Software Engineer',
+      achievements: [
+        'Conducted application security reviews and remediated vulnerabilities in the web application.',
+        'Performed threat modeling for authentication and authorization workflows.',
+      ],
+    },
+  ];
+
+  it.each([
+    ['strict', 'Senior Software Engineer'],
+    ['balanced', 'Senior Software Engineer | Application Security'],
+    ['adaptive', 'Application Security Engineer'],
+  ] as const)(
+    'selects the security headline from generated work in %s mode',
+    (mode, expected) => {
+      expect(
+        selectResumeHeadline({
+          profileTitle,
+          postingTitle: securityPosting,
+          experience: securityWork,
+          mode,
+        }),
+      ).toBe(expected);
+    },
+  );
+
+  it('preserves the professional identity when only one specialty responsibility is present', () => {
+    expect(
+      selectResumeHeadline({
+        profileTitle,
+        postingTitle: securityPosting,
+        experience: [
+          {
+            title: profileTitle,
+            achievements: [securityWork[0].achievements[0]],
+          },
+        ],
+        mode: 'adaptive',
+      }),
+    ).toBe('Senior Software Engineer | Application Security');
+    expect(
+      selectResumeHeadline({
+        profileTitle,
+        postingTitle: securityPosting,
+        experience: [{ title: 'Senior Application Security Engineer' }],
+        mode: 'adaptive',
+      }),
+    ).toBe('Senior Application Security Engineer');
+  });
+
+  it('recognizes an unlisted related profession through its generated work', () => {
+    expect(
+      selectResumeHeadline({
+        profileTitle,
+        postingTitle: 'Senior Machine Learning Engineer',
+        experience: [
+          {
+            title: profileTitle,
+            achievements: [
+              'Developed machine learning models for ranking search results.',
+              'Deployed machine learning pipelines for model evaluation.',
+            ],
+          },
+        ],
+        mode: 'adaptive',
+      }),
+    ).toBe('Machine Learning Engineer');
+    expect(
+      selectResumeHeadline({
+        profileTitle: 'Senior Data Analyst',
+        postingTitle: 'Senior Data Privacy Analyst',
+        experience: [
+          {
+            title: 'Data Analyst',
+            achievements: [
+              'Conducted data privacy assessments for reporting systems.',
+              'Implemented data privacy controls for analytics workflows.',
+            ],
+          },
+        ],
+        mode: 'balanced',
+      }),
+    ).toBe('Senior Data Analyst | Data Privacy');
+  });
+
+  it('does not infer an occupation from a posting, skill list, team collaboration, or unrelated domain', () => {
+    for (const experience of [
+      [],
+      [{ title: profileTitle, skills: ['Application Security', 'OWASP'] }],
+      [
+        {
+          title: profileTitle,
+          achievements: [
+            'Developed a dashboard for the application security team.',
+            'Built a reporting service for application security engineers.',
+          ],
+        },
+      ],
+    ]) {
+      expect(
+        selectResumeHeadline({
+          profileTitle,
+          postingTitle: securityPosting,
+          experience,
+          mode: 'adaptive',
+        }),
+      ).toBe(profileTitle);
+    }
+    expect(
+      selectResumeHeadline({
+        profileTitle,
+        postingTitle: 'Senior Civil Engineer',
+        experience: [
+          {
+            title: profileTitle,
+            achievements: [
+              'Built applications for civil engineering teams.',
+              'Developed software for civil engineering projects.',
+            ],
+          },
+        ],
+        mode: 'adaptive',
+      }),
+    ).toBe(profileTitle);
   });
 });

@@ -112,11 +112,15 @@ const FOCUS_WORK: Record<Exclude<Focus, 'full-stack'>, RegExp> = {
     /\b(?:platform engineering|developer platforms?|infrastructure platforms?)\b/i,
 };
 const APPLIED_WORK =
-  /^(?:(?:worked|working|work) (?:on|with)|(?:participated|participating) in|(?:contributed|contributing) to|(?:focused|focusing) on|architect(?:ed|ing)?|build(?:ing)?|built|creat(?:e|ed|ing)|deploy(?:ed|ing)?|design(?:ed|ing)?|develop(?:ed|ing)?|implement(?:ed|ing)?|integrat(?:e|ed|ing)|maintain(?:ed|ing)?|migrat(?:e|ed|ing)|operat(?:e|ed|ing)|refactor(?:ed|ing)?|ship(?:ped|ping)?|writ(?:e|ing)|wrote|test(?:ed|ing)?|automate[ds]?|automating|perform(?:ed|ing)?|execut(?:e|ed|ing)|conduct(?:ed|ing)?|validat(?:e|ed|ing)|us(?:e|ed|ing)|manag(?:e|ed|ing)|lead(?:ing)?|led|own(?:ed|ing)?|support(?:ed|ing)?)\b/i;
+  /^(?:(?:worked|working|work) (?:on|with)|(?:participated|participating) in|(?:contributed|contributing) to|(?:focused|focusing) on|architect(?:ed|ing)?|build(?:ing)?|built|creat(?:e|ed|ing)|deploy(?:ed|ing)?|design(?:ed|ing)?|develop(?:ed|ing)?|implement(?:ed|ing)?|integrat(?:e|ed|ing)|maintain(?:ed|ing)?|migrat(?:e|ed|ing)|operat(?:e|ed|ing)|refactor(?:ed|ing)?|ship(?:ped|ping)?|writ(?:e|ing)|wrote|test(?:ed|ing)?|automate[ds]?|automating|perform(?:ed|ing)?|execut(?:e|ed|ing)|conduct(?:ed|ing)?|validat(?:e|ed|ing)|ensur(?:e|ed|ing)|verif(?:y|ied|ying)|us(?:e|ed|ing)|manag(?:e|ed|ing)|lead(?:ing)?|led|own(?:ed|ing)?|support(?:ed|ing)?)\b/i;
+const ROLE_RESPONSIBILITY =
+  /^(?:responsible for|in charge of|tasked with|(?:my|our) (?:role|work) (?:involved?|involves|include[ds]?|consisted of)|(?:my |our )?responsibilities(?: include[d]?| were|:)|(?:creation|design|development|execution)(?: and (?:execution|maintenance))? of)(?:\b|(?<=:))/i;
 const RESPONSIBILITY =
-  /^(?:responsible for|tasked with|(?:my |our )?responsibilities(?: include[d]?| were|:)|(?:front[- ]?end(?: (?:and|&) back[- ]?end)?|back[- ]?end(?: (?:and|&) front[- ]?end)?|full[- ]?stack|mobile|web|software|test|quality assurance) (?:development|engineering|testing|automation|design)|manual testing|automated testing)(?:\b|(?<=:))/i;
+  /^(?:(?:front[- ]?end(?: (?:and|&) back[- ]?end)?|back[- ]?end(?: (?:and|&) front[- ]?end)?|full[- ]?stack|mobile|web|software|test|quality assurance|QA) (?:development|engineering|testing|automation|design)|manual testing|automated testing)\b/i;
 const TEST_AUTOMATION_WORK =
-  /\b(?:test automation|automation tests?|automated (?:testing|(?:API |UI |integration |end[- ]to[- ]end |regression )?tests?|test cases?|test suites?)|automat(?:ed|ing|e|ion of) (?:\w+ ){0,3}tests?|(?:end[- ]to[- ]end|e2e|regression|integration) test(?:s| suites?)? (?:with|using|in) (?:playwright|selenium|cypress|appium|puppeteer|testcafe))\b/i;
+  /\b(?:test automation|automation (?:testing|tests?)|automated (?:(?:and|&) manual )?(?:(?:API |UI |integration |end[- ]to[- ]end |regression )?test(?:ing|s| cases?| suites?))|automat(?:ed|ing|e|ion of) (?:\w+ ){0,3}tests?)\b/i;
+const AUTOMATED_TEST_TOOLS =
+  /\b(?:end[- ]to[- ]end|e2e|regression|integration|UI|browser) test(?:ing|s| suites?| cases?) (?:with|using|in) [^;\r\n]*\b(?:playwright|selenium|cypress|appium|puppeteer|testcafe)\b/i;
 const MANUAL_TEST_WORK =
   /\b(?:manual (?:(?:and|&) automat(?:ed|ion) )?(?:testing|tests?|test cases?)|exploratory testing)\b/i;
 const GENERAL_QA_WORK =
@@ -275,14 +279,19 @@ function experienceStatements(companies: readonly Employment[]): string[] {
 function isAppliedWork(statement: string): boolean {
   const work = statement
     .trim()
-    .replace(/^(?:as an? [^,]{1,80},|in (?:this|my) role[:,]?)\s*/i, '')
+    .replace(
+      /^(?:as an? [^,]{1,80},|as part of (?:this|my) role[:,]?|in (?:this|my) role(?: as [^,]{1,80},|[:,]?))\s*/i,
+      '',
+    )
     .replace(/^(?:(?:I|we)\s+)?(?:(?:am|was|were)\s+)?/i, '');
   return (
     work.split(/\s+/).length >= 3 &&
     !/^(?:test automation|manual testing|automated testing|frontend development|backend development)\s*[,;/]/i.test(
       work,
     ) &&
-    (APPLIED_WORK.test(work) || RESPONSIBILITY.test(work)) &&
+    (APPLIED_WORK.test(work) ||
+      ROLE_RESPONSIBILITY.test(work) ||
+      RESPONSIBILITY.test(work)) &&
     !/\b(?:will|would|should|must|could|may|might)\s+(?:be |have )?(?:responsible|develop|implement|build|test|use)\b/i.test(
       statement,
     )
@@ -374,7 +383,11 @@ function selectTestingHeadline(
   const applied = statements.filter(isAppliedWork);
   const automation =
     testingRoles.some((role) => role.testing?.automation) ||
-    applied.some((statement) => TEST_AUTOMATION_WORK.test(statement));
+    applied.some(
+      (statement) =>
+        TEST_AUTOMATION_WORK.test(statement) ||
+        AUTOMATED_TEST_TOOLS.test(statement),
+    );
   const manual =
     testingRoles.some((role) => role.testing?.manual) ||
     applied.some((statement) => MANUAL_TEST_WORK.test(statement));

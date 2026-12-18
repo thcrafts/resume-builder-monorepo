@@ -263,7 +263,26 @@ describe('software testing headlines', () => {
           'Developed frontend features and learned test automation through tutorials.',
       },
     ];
-    for (const notes of [unrelated, negative, learning]) {
+    const noTesting = [
+      {
+        title: profileTitle,
+        mission: 'Developed and deployed software features.',
+      },
+    ];
+    const thirdParty = [
+      {
+        title: profileTitle,
+        mission:
+          'The platform relies on automated tests written by the QA team.',
+      },
+    ];
+    for (const notes of [
+      unrelated,
+      negative,
+      learning,
+      noTesting,
+      thirdParty,
+    ]) {
       for (const mode of ['strict', 'balanced', 'adaptive'] as const) {
         expect(
           selectResumeHeadline({
@@ -276,6 +295,49 @@ describe('software testing headlines', () => {
       }
     }
   });
+
+  it.each([
+    [
+      'My role involved writing integration and end-to-end tests using Jest, Cypress, and Playwright.',
+      'QA Tester | Test Automation',
+    ],
+    [
+      'Ensuring product quality through automated and manual testing.',
+      'QA Tester | Manual & Automated Testing',
+    ],
+    [
+      'In charge of end-to-end testing using Playwright.',
+      'QA Tester | Test Automation',
+    ],
+    [
+      'Designed and executed manual and automation testing for SaaS products.',
+      'QA Tester | Manual & Automated Testing',
+    ],
+    [
+      'Implemented unit and integration tests using Jest and Cypress.',
+      'QA Tester | Test Automation',
+    ],
+    [
+      'As part of my role, I performed manual testing and automated regression testing.',
+      'QA Tester | Manual & Automated Testing',
+    ],
+    [
+      'Creation and execution of manual test cases.',
+      'QA Tester | Manual Testing',
+    ],
+  ] as const)(
+    'recognizes the documented responsibility "%s"',
+    (mission, expected) => {
+      expect(
+        selectResumeHeadline({
+          profileTitle,
+          postingTitle,
+          companies: [{ title: profileTitle, mission }],
+          mode: 'adaptive',
+        }),
+      ).toBe(expected);
+    },
+  );
 
   it('includes only the documented testing methods', () => {
     const manualOnly = testingCompanies.slice(0, 1);

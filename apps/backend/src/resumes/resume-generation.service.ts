@@ -17,6 +17,7 @@ import { formatAiProviderError } from '../ai/format-ai-error';
 import {
   DEFAULT_GENERATION_MODE,
   isGenerationMode,
+  resolveHeadlineMode,
   type GenerationMode,
   type HeadlineMode,
 } from '@resume-builder/shared';
@@ -113,11 +114,14 @@ export class ResumeGenerationService {
 
       // The existing generator and ATS pass use their original title.
       // Only the exported headline takes the new selection.
+      const headlineMode = resolveHeadlineMode(
+        overrides.headlineMode ?? resume.headlineMode,
+      );
       const headline = selectResumeHeadline({
         profileTitle: user.candidateProfile?.professionalTitle,
         postingTitle: resume.roleType,
         companies: user.companies ?? [],
-        mode: resume.headlineMode,
+        mode: headlineMode,
       });
 
       const {
@@ -136,7 +140,9 @@ export class ResumeGenerationService {
         generationMeta,
       );
 
-      this.logger.log(`Resume ${resumeId} generated`);
+      this.logger.log(
+        `Resume ${resumeId} generated (headline mode: ${headlineMode}, headline: ${headline ?? resumeJson.title ?? ''})`,
+      );
 
       // Only a finished resume counts as applying to the job it was built for
       // (covers Generate, Retry and Regenerate). Before emitDone so the job

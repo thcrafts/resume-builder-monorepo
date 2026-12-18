@@ -12,6 +12,7 @@ import { generateResumeSchema } from './dto/generate-resume.dto';
 import { regenerateResumeSchema } from './dto/regenerate-resume.dto';
 import { ResumesController } from './resumes.controller';
 import { ResumesService } from './resumes.service';
+import type { ResumeData } from './templates';
 
 import { ResumeGenerationService } from './resume-generation.service';
 
@@ -218,6 +219,163 @@ describe('headline-only generation', () => {
     expect(render).toHaveBeenCalledWith(stored, 'template1', 'owner');
     expect(generateResume).not.toHaveBeenCalled();
   });
+
+  it.each(['normal', 'optimized'] as const)(
+    'applies first-generation and regeneration choices to the reported QA posting in %s mode',
+    async (mode) => {
+      const qaUser = {
+        ...user,
+        generationMode: mode,
+        companies: [
+          {
+            ...company,
+            mission: 'Responsible for manual testing of merchant workflows.',
+          },
+          {
+            ...descriptiveCompany,
+            context: 'Developed automated UI tests using Playwright.',
+          },
+        ],
+      };
+      const payload = {
+        companyName: 'Example',
+        roleType: 'QA Tester - Manual, Automation & AI-Assisted Testing',
+        jobDescription:
+          'Manual and automated tests, including AI-assisted testing.',
+      };
+      const record = {
+        ...payload,
+        _id: 'r1',
+        status: 'in_progress',
+        headlineMode: undefined as HeadlineMode | undefined,
+        resumeJson: undefined as ResumeData | undefined,
+      };
+      const exec = <T>(value: T) => ({ exec: () => Promise.resolve(value) });
+      class MemoryResumeModel {
+        constructor(data: Partial<typeof record>) {
+          Object.assign(record, data);
+        }
+
+        save() {
+          return Promise.resolve({ ...record });
+        }
+
+        static countDocuments() {
+          return Promise.resolve(0);
+        }
+
+        static findOne() {
+          return exec({ ...record });
+        }
+
+        static updateOne(
+          _filter: unknown,
+          update: { $set: Partial<typeof record> },
+        ) {
+          Object.assign(record, update.$set);
+          return exec({ modifiedCount: 1 });
+        }
+
+        static findOneAndUpdate(
+          _filter: unknown,
+          update: { $set: Partial<typeof record> },
+        ) {
+          Object.assign(record, update.$set);
+          return exec({ ...record });
+        }
+      }
+
+      const users = {
+        getApiKeysForUser: () => Promise.resolve({ openrouter: 'mock-key' }),
+        getResumeSettings: () => Promise.resolve(DEFAULT_RESUME_SETTINGS),
+      };
+      const gateway = { emitDone: jest.fn() };
+      const { builder, provider } = fixture();
+      const resumes = new ResumesService(
+        MemoryResumeModel as never,
+        {} as never,
+        {} as never,
+        users as never,
+        gateway as never,
+        {} as never,
+        {
+          generateResume: (
+            ...args: Parameters<ResumeGenerationService['generateResume']>
+          ) => generation.generateResume(...args),
+        } as never,
+        {} as never,
+      );
+      const generation = new ResumeGenerationService(
+        MemoryResumeModel as never,
+        { findById: () => exec(qaUser) } as never,
+        users as never,
+        gateway as never,
+        builder,
+        resumes,
+        { markFromResume: jest.fn() } as never,
+      );
+      const generate = jest.spyOn(generation, 'generateResume');
+      const controller = new ResumesController(
+        resumes,
+        generation,
+        {} as never,
+        {} as never,
+      );
+      const req = {
+        user: {
+          _id: 'owner',
+          name: user.name,
+          template: 'template1',
+          headlineMode: 'adaptive',
+        },
+      } as AuthedRequest;
+      const res = {
+        setHeader: jest.fn(),
+        write: jest.fn(),
+        end: jest.fn(),
+      } as unknown as Response;
+
+      await controller.generate(
+        req,
+        generateResumeSchema.parse({ ...payload, headlineMode: 'strict' }),
+        res,
+      );
+      const first = await (generate.mock.results[0].value as ReturnType<
+        ResumeGenerationService['generateResume']
+      >);
+      expect(first.pdfBuffer.length).toBeGreaterThan(0);
+      expect(record.status).toBe('completed');
+      expect(record.headlineMode).toBe('strict');
+      expect(record.resumeJson?.title).toBe('Senior Software Engineer');
+      expect(record.resumeJson?.experience).toHaveLength(
+        qaUser.companies.length,
+      );
+      const firstJson = record.resumeJson;
+      const firstCalls = provider.mock.calls.slice();
+      expect(firstCalls.length).toBeGreaterThan(0);
+
+      for (const [headlineMode, title] of [
+        ['balanced', 'Senior Software Engineer | Test Automation'],
+        ['adaptive', 'QA Tester | Manual & Automated Testing'],
+        ['strict', 'Senior Software Engineer'],
+      ] as const) {
+        provider.mockClear();
+        await controller.regenerate(
+          req,
+          record._id,
+          regenerateResumeSchema.parse({ mode, headlineMode }),
+        );
+        const regenerated = await (generate.mock.results.at(-1)
+          ?.value as ReturnType<ResumeGenerationService['generateResume']>);
+        expect(regenerated?.pdfBuffer.length).toBeGreaterThan(0);
+        expect(record.status).toBe('completed');
+        expect(record.headlineMode).toBe(headlineMode);
+        expect(record.roleType).toBe(payload.roleType);
+        expect(record.resumeJson).toEqual({ ...firstJson, title });
+        expect(provider.mock.calls).toEqual(firstCalls);
+      }
+    },
+  );
 });
 
 describe('profile headline mode', () => {

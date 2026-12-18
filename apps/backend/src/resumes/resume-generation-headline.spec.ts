@@ -27,6 +27,16 @@ const company = {
   context: 'Contributed to API caching work that cut latency by 10%.',
   sortOrder: 1,
 };
+const descriptiveCompany = {
+  ...company,
+  id: 'descriptive-company',
+  company: 'Example Systems',
+  title: 'Backend Engineer',
+  date_range: '09/2022 - Present',
+  mission: 'The team is responsible for merchant payment services and APIs.',
+  context: 'The project uses Java for backend processing and settlement.',
+  sortOrder: 2,
+};
 const user = {
   name: 'Jamie Rivera',
   contacts: [{ id: 'contact', isPrimary: true, email: 'jamie@example.test' }],
@@ -42,7 +52,7 @@ const user = {
     certifications: [],
     baselineSkills: [{ category: 'Languages', items: ['Java'] }],
   },
-  companies: [company],
+  companies: [company, descriptiveCompany],
 };
 
 function fixture() {
@@ -131,6 +141,16 @@ describe('headline-only generation', () => {
         resumeSettings: DEFAULT_RESUME_SETTINGS,
       });
       expect(baseline.resumeJson.title).toBe(postingTitle);
+      expect(baseline.resumeJson.experience).toHaveLength(
+        user.companies.length,
+      );
+      for (const employment of user.companies) {
+        const experience = baseline.resumeJson.experience?.find(
+          (entry) => entry.company === employment.company,
+        );
+        expect(experience?.title).toBe(employment.title);
+        expect(experience?.achievements?.length ?? 0).toBeGreaterThan(0);
+      }
       const baselineCalls = provider.mock.calls.slice();
       expect(baselineCalls.length).toBeGreaterThan(0);
       provider.mockClear();

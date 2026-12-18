@@ -98,6 +98,7 @@ const CreateResume: React.FC = () => {
   const [aiVersion, setAiVersion] = React.useState("anthropic/claude-sonnet-4.6");
   const [profile, setProfile] = React.useState<UserResponse | null>(null);
   const [headlineMode, setHeadlineMode] = React.useState<HeadlineMode>();
+  const effectiveHeadlineMode = headlineMode ?? resolveHeadlineMode(profile?.headlineMode);
   const [submitError, setSubmitError] = React.useState<string | null>(null);
 
   const apiKeyWarning = React.useMemo(
@@ -305,7 +306,7 @@ const CreateResume: React.FC = () => {
         roleType: data.roleType,
         jobDescription: data.jobDescription,
         ...(jobId ? { jobId } : {}),
-        headlineMode,
+        headlineMode: effectiveHeadlineMode,
       };
 
       const response = await generateResumeStream(payload);
@@ -511,7 +512,7 @@ const CreateResume: React.FC = () => {
             </div>
             <HeadlineModeSelect
               id="generate-headline-mode"
-              mode={headlineMode ?? resolveHeadlineMode(profile?.headlineMode)}
+              mode={effectiveHeadlineMode}
               onChange={setHeadlineMode}
               disabled={isSubmitting}
             />

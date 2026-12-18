@@ -30,6 +30,7 @@ export const RegenerateDialog: React.FC<Props> = ({ resume, onClose, onConfirm }
   const [mode, setMode] = React.useState<GenerationMode>("normal");
   const [useModel, setUseModel] = React.useState(false);
   const [headlineMode, setHeadlineMode] = React.useState<HeadlineMode>();
+  const effectiveHeadlineMode = headlineMode ?? resolveHeadlineMode(resume?.headlineMode);
   const [aiModel, setAiModel] = React.useState("");
   const [aiVersion, setAiVersion] = React.useState("");
 
@@ -66,7 +67,7 @@ export const RegenerateDialog: React.FC<Props> = ({ resume, onClose, onConfirm }
           <Button
             type="button"
             disabled={useModel && !aiVersion}
-            onClick={() => resume && onConfirm(resume, { mode, model: useModel ? aiVersion : undefined, headlineMode })}
+            onClick={() => resume && onConfirm(resume, { mode, model: useModel ? aiVersion : undefined, headlineMode: effectiveHeadlineMode })}
           >
             <RefreshCw className="h-4 w-4" /> Regenerate
           </Button>
@@ -77,7 +78,7 @@ export const RegenerateDialog: React.FC<Props> = ({ resume, onClose, onConfirm }
         <GenerationModeToggle value={mode} onChange={setMode} disabled={useModel} compact={useModel} />
         <HeadlineModeSelect
           id="regenerate-headline-mode"
-          mode={headlineMode ?? resolveHeadlineMode(resume?.headlineMode)}
+          mode={effectiveHeadlineMode}
           onChange={setHeadlineMode}
         />
         <div className="space-y-2">

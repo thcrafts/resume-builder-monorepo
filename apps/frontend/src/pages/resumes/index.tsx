@@ -365,7 +365,7 @@ const Resumes: React.FC = () => {
       setResumes((prev) =>
         prev.map((r) =>
           r._id === resume._id
-            ? { ...r, status: "in_progress", failureMessage: undefined, hasCoverLetter: mode === "regenerate" ? false : r.hasCoverLetter }
+            ? { ...r, status: "in_progress", headlineMode: options?.headlineMode ?? r.headlineMode, failureMessage: undefined, hasCoverLetter: mode === "regenerate" ? false : r.hasCoverLetter }
             : r,
         ),
       );

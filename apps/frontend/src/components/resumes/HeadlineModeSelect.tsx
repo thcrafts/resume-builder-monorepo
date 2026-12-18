@@ -5,8 +5,8 @@ import { Select } from "../ui/misc";
 const labels = { strict: "Strict", balanced: "Balanced", adaptive: "Adaptive" };
 const descriptions = {
   strict: "Use your saved professional title.",
-  balanced: "Keep your profession and tailor supported specialties. The title may stay the same.",
-  adaptive: "Consider related occupations and industries when your work history supports them. The title may stay the same.",
+  balanced: "Keep your profession and tailor specialties supported by the generated resume.",
+  adaptive: "Consider related occupations and industries supported by the generated resume.",
 };
 
 export function HeadlineModeSelect({ id, mode, onChange, disabled }: {

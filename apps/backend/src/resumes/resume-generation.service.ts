@@ -23,7 +23,7 @@ import {
 } from '@resume-builder/shared';
 import { withAiUsage } from '../openrouter/usage-context';
 import { ChunkedResumeBuilder } from './chunked-resume.builder';
-import { selectResumeHeadline } from './resume-headline';
+import { selectResumeHeadlineDecision } from './resume-headline';
 import { JobApplicationsService } from '../jobs/job-applications.service';
 
 /** Per-run choices (Regenerate); unset fields use the user's settings. */
@@ -117,7 +117,7 @@ export class ResumeGenerationService {
       const headlineMode = resolveHeadlineMode(
         overrides.headlineMode ?? resume.headlineMode,
       );
-      const headline = selectResumeHeadline({
+      const { headline, reason } = selectResumeHeadlineDecision({
         profileTitle: user.candidateProfile?.professionalTitle,
         postingTitle: resume.roleType,
         experience: resumeJson.experience,
@@ -141,7 +141,7 @@ export class ResumeGenerationService {
       );
 
       this.logger.log(
-        `Resume ${resumeId} generated (headline mode: ${headlineMode}, headline: ${headline ?? resumeJson.title ?? ''})`,
+        `Resume ${resumeId} generated (headline mode: ${headlineMode}, headline: ${headline ?? resumeJson.title ?? ''}, reason: ${reason})`,
       );
 
       // Only a finished resume counts as applying to the job it was built for

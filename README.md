@@ -58,7 +58,7 @@ npm run setup
 `npm run setup` uses only Node built-ins, so it runs straight after cloning. It:
 
 1. checks the Node version;
-2. runs `npm install`;
+2. runs `npm install` and prepares the optional local CPU headline matching model and sample embeddings;
 3. creates `apps/backend/.env` from `.env.example` with random `ENCRYPTION_KEY` and `JWT_SECRET` (an existing `.env` is never overwritten);
 4. creates the Python virtualenv for the job collector;
 5. builds `@resume-builder/shared`;
@@ -87,6 +87,7 @@ so after cloning, `npm run dev` alone also works). Ctrl+C stops everything.
 |---|---|
 | `npm run setup` | One-time install (safe to re-run) |
 | `npm run doctor` | Check the installation, change nothing |
+| `npm run headline:setup -w resume-builder-backend` | Download or refresh local semantic headline assets (once per model/sample version) |
 | `npm run dev` / `npm start` | Everything at once |
 | `npm run infra:up` · `infra:down` · `infra:status` | Typesense (+ MongoDB when needed) in Docker. `infra:up -- --mongo` forces the MongoDB container |
 | `npm run dev:backend` | NestJS API only (needs infra) |

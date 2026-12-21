@@ -4,6 +4,7 @@ import {
   type HeadlineMode,
 } from '@resume-builder/shared';
 import {
+  COMPOSITE_SPECIALTIES,
   getSpecialty,
   type Specialty,
   type Technology,
@@ -11,6 +12,7 @@ import {
 import {
   collectResumeEvidence,
   countSpecialtyWork,
+  semanticWorkStatements,
   specialtySupport,
   supportsDomain,
   technologySupport,
@@ -19,6 +21,11 @@ import {
   type ResumeEvidence,
   type ResumeExperience,
 } from './headline/evidence';
+import {
+  matchSemanticEvidence,
+  type MatchSemanticEvidence,
+  type SemanticStatus,
+} from './headline/semantic-matcher';
 import {
   normalizeTitle,
   parseRole,
@@ -42,6 +49,7 @@ interface HeadlineDecision {
   headline: string | undefined;
   mode: HeadlineMode;
   reason: SelectionReason;
+  semanticStatus?: SemanticStatus;
 }
 
 interface HeadlineInput {
@@ -361,11 +369,9 @@ function selectKnownHeadline(
       ]
     : target.specialties;
   const compositeParts =
-    target.primary?.id === 'ai-ml'
-      ? ['ml', 'ai']
-      : target.primary?.id === 'data-ai'
-        ? ['data', 'ai']
-        : [];
+    target.primary?.id && target.primary.id !== 'full-stack'
+      ? (COMPOSITE_SPECIALTIES[target.primary.id] ?? [])
+      : [];
   for (const id of compositeParts) requested.push(getSpecialty(id)!);
   for (const candidate of requested) {
     if (
@@ -542,8 +548,9 @@ function selectKnownHeadline(
 
 /** The completed experience section supplies the evidence. The saved title
  * establishes professional identity and the fallback. */
-export function selectResumeHeadlineDecision(
+function selectHeadlineDecision(
   input: HeadlineInput,
+  prepared?: { profile: Role; target: Role; evidence: ResumeEvidence },
 ): HeadlineDecision {
   const profileTitle = normalizeTitle(input.profileTitle);
   const mode = resolveHeadlineMode(input.mode);
@@ -552,8 +559,8 @@ export function selectResumeHeadlineDecision(
   if (mode === 'strict')
     return { headline: profileTitle, mode, reason: 'strict' };
 
-  const profile = parseRole(profileTitle);
-  const target = parseRole(input.postingTitle);
+  const profile = prepared?.profile ?? parseRole(profileTitle);
+  const target = prepared?.target ?? parseRole(input.postingTitle);
   if (!target) {
     const profession = readUnclassifiedProfession(input.postingTitle);
     if (!profession)
@@ -565,7 +572,7 @@ export function selectResumeHeadlineDecision(
     const headline = selectUnclassifiedHeadline(
       profileTitle,
       profession,
-      collectResumeEvidence(input.experience ?? []),
+      prepared?.evidence ?? collectResumeEvidence(input.experience ?? []),
       mode,
     );
     return {
@@ -590,7 +597,7 @@ export function selectResumeHeadlineDecision(
     profileTitle,
     profile,
     target,
-    collectResumeEvidence(input.experience ?? []),
+    prepared?.evidence ?? collectResumeEvidence(input.experience ?? []),
     mode,
   );
   return {
@@ -604,6 +611,94 @@ export function selectResumeHeadlineDecision(
           : result.partial
             ? 'supported-partial-specialty'
             : 'supported-specialty',
+  };
+}
+
+export function selectResumeHeadlineDecision(
+  input: HeadlineInput,
+): HeadlineDecision {
+  return selectHeadlineDecision(input);
+}
+
+function unresolvedSpecialties(
+  profile: Role,
+  target: Role,
+  evidence: ResumeEvidence,
+  mode: HeadlineMode,
+): string[] {
+  const requested = new Set(target.specialties.map(({ id }) => id));
+  if (target.primary) requested.add(target.primary.id);
+  // Authority, domain and named technologies still use explicit evidence.
+  if (target.authority || target.occupation === 'architect') return [];
+
+  if (target.occupation === 'software-testing') {
+    const testing = testingEvidence(evidence);
+    const needsTasks =
+      mode === 'adaptive' &&
+      profile.occupation !== target.occupation &&
+      !testing.roles.length &&
+      testing.taskCount < 2;
+    if (!testing.hasTesting || needsTasks) requested.add('qa');
+    else requested.delete('qa');
+    if (target.testing?.automation && (!testing.automation || needsTasks))
+      requested.add('qa-automation');
+    else requested.delete('qa-automation');
+    if (target.testing?.manual && (!testing.manual || needsTasks))
+      requested.add('manual-qa');
+    else requested.delete('manual-qa');
+  }
+
+  const unresolved = new Set<string>();
+  for (const id of requested) {
+    const specialty = getSpecialty(id);
+    if (!specialty) continue;
+    const support = specialtySupport(specialty, evidence);
+    const occupationChange =
+      mode === 'adaptive' && profile.occupation !== specialty.occupation;
+    if (
+      support.supported &&
+      (!occupationChange || support.historical.length || support.workCount >= 2)
+    )
+      continue;
+    const parts = COMPOSITE_SPECIALTIES[id] ?? [id];
+    for (const part of parts) unresolved.add(part);
+  }
+  return [...unresolved];
+}
+
+/** Semantic evidence is an optional, bounded step before the existing mode
+ * policy. The synchronous selector remains available for deterministic callers. */
+export async function selectResumeHeadlineWithSemantics(
+  input: HeadlineInput,
+  match: MatchSemanticEvidence = matchSemanticEvidence,
+): Promise<HeadlineDecision> {
+  const mode = resolveHeadlineMode(input.mode);
+  if (mode === 'strict') {
+    return { ...selectHeadlineDecision(input), semanticStatus: 'skipped' };
+  }
+  const profile = parseRole(input.profileTitle);
+  const target = parseRole(input.postingTitle);
+  if (!profile || !target || !relatedTechnical(profile)) {
+    return { ...selectHeadlineDecision(input), semanticStatus: 'skipped' };
+  }
+  const evidence = collectResumeEvidence(input.experience ?? []);
+  const prepared = { profile, target, evidence };
+  const specialties = unresolvedSpecialties(profile, target, evidence, mode);
+  const statements = specialties.length ? semanticWorkStatements(evidence) : [];
+  if (!statements.length)
+    return {
+      ...selectHeadlineDecision(input, prepared),
+      semanticStatus: 'skipped',
+    };
+
+  const result = await match(statements, specialties).catch(() => ({
+    status: 'error' as const,
+  }));
+  if ('evidence' in result && result.evidence)
+    evidence.semantic = result.evidence;
+  return {
+    ...selectHeadlineDecision(input, prepared),
+    semanticStatus: result.status,
   };
 }
 

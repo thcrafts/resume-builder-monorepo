@@ -30,6 +30,14 @@ export interface Specialty {
   headline?: string;
 }
 
+export const COMPOSITE_SPECIALTIES: Readonly<
+  Record<string, readonly string[]>
+> = {
+  'full-stack': ['frontend', 'backend'],
+  'ai-ml': ['ml', 'ai'],
+  'data-ai': ['data', 'ai'],
+};
+
 function specialty(
   id: string,
   label: string,
@@ -313,7 +321,7 @@ export const SPECIALTIES = [
     'game',
     'software',
     ['game software', 'game development', 'game', 'gameplay'],
-    /\b(?:gameplay|game (?:software|features?|development|applications?|systems?)|video games?)\b/i,
+    /\b(?:gameplay|game (?:software|features?|development|applications?|systems?)|(?:developed|built|programmed|created|maintained) video games?)\b/i,
     'Game Software Engineer',
   ),
   specialty(

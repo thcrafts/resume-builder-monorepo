@@ -2,15 +2,21 @@ import { textHasKeyword } from '@resume-builder/shared';
 import type { ResumeData } from '../templates';
 import { AI_TEST_WORK, parseRole, type Role } from './title';
 import {
+  COMPOSITE_SPECIALTIES,
   getSpecialty,
   type Domain,
   type Specialty,
   type Technology,
 } from './catalog';
+import type {
+  SemanticEvidence,
+  SemanticWorkStatement,
+} from './semantic-matcher';
 
 export type ResumeExperience = NonNullable<ResumeData['experience']>[number];
 
 const WORK_PREFIXES = [
+  /^(?:expos(?:e|ed|ing)|collect(?:ed|ing)?|schedul(?:e|ed|ing)|exercis(?:e|ed|ing)|prevent(?:ed|ing)?|process(?:ed|ing)?|index(?:ed|ing)?|consolidat(?:e|ed|ing)|extract(?:ed|ing)?|transform(?:ed|ing)?|publish(?:ed|ing)?|automat(?:e|ed|ing)|sanitiz(?:e|ed|ing)|escap(?:e|ed|ing)|provision(?:ed|ing)?|synchroniz(?:e|ed|ing)|harden(?:ed|ing)?|program(?:med|ming)?|retriev(?:e|ed|ing))\b/i,
   /^(?:defin(?:e|ed|ing)|analy[sz](?:e|ed|ing)|optimi[sz](?:e|ed|ing)|evaluat(?:e|ed|ing)|improv(?:e|ed|ing)|configur(?:e|ed|ing)|administer(?:ed|ing)?|train(?:ed|ing)?|monitor(?:ed|ing)?|document(?:ed|ing)?|review(?:ed|ing)?|remediat(?:e|ed|ing)|reconcil(?:e|ed|ing)|r(?:an|un|unning)|supervis(?:e|ed|ing))\b/i,
   /^(?:(?:worked|working|work) (?:on|with)|(?:participated|participating) in|(?:contributed|contributing) to|(?:focused|focusing) on)\b/i,
   /^(?:architect(?:ed|ing)?|build(?:ing)?|built|creat(?:e|ed|ing)|deploy(?:ed|ing)?|design(?:ed|ing)?|develop(?:ed|ing)?|implement(?:ed|ing)?|integrat(?:e|ed|ing)|maintain(?:ed|ing)?|migrat(?:e|ed|ing)|operat(?:e|ed|ing)|refactor(?:ed|ing)?|ship(?:ped|ping)?|writ(?:e|ing)|wrote)\b/i,
@@ -96,6 +102,7 @@ export interface ResumeEvidence {
   history: Role[];
   statements: string[];
   work: string[];
+  semantic?: SemanticEvidence;
 }
 
 /** Collect the completed résumé's evidence once, keeping role skills tied to
@@ -133,14 +140,17 @@ function hasSkill(entry: ExperienceEvidence, skill: string): boolean {
 }
 
 /** A mention in a recipient team's context does not establish that specialty. */
+function recipientContext(statement: string) {
+  return /\b(?:for|with|alongside)\s+(?:the )?([^,.]{1,60})\b(?:teams?|departments?|groups?|engineers|analysts|specialists|projects?|clients?|industry|sector)\b/i.exec(
+    statement,
+  );
+}
+
 function directWork(
   statement: string,
   matches: (text: string) => boolean,
 ): boolean {
-  const collaboration =
-    /\b(?:for|with|alongside)\s+(?:the )?([^,.]{1,60})\b(?:teams?|departments?|groups?|engineers|analysts|specialists|projects?|clients?|industry|sector)\b/i.exec(
-      statement,
-    );
+  const collaboration = recipientContext(statement);
   const work =
     collaboration && matches(collaboration[1])
       ? statement.slice(0, collaboration.index)
@@ -148,11 +158,29 @@ function directWork(
   return matches(work);
 }
 
-const COMPOSITE_SPECIALTIES: Readonly<Record<string, readonly string[]>> = {
-  'full-stack': ['frontend', 'backend'],
-  'ai-ml': ['ai', 'ml'],
-  'data-ai': ['data', 'ai'],
-};
+/** Similarity alone cannot establish ownership. Only applied work with the
+ * description of the recipient's work removed reaches the local model. */
+export function semanticWorkStatements(
+  evidence: ResumeEvidence,
+): SemanticWorkStatement[] {
+  return evidence.work.flatMap((source) => {
+    const collaboration = recipientContext(source);
+    const text = (
+      collaboration ? source.slice(0, collaboration.index) : source
+    ).trim();
+    if (
+      !isAppliedWork(text) ||
+      /^(?:(?:I|we)\s+)?(?:supported|collaborated|worked with|participated in|contributed to|focused on|used)\b/i.test(
+        text,
+      ) ||
+      /\b(?:planned to|proposed to|intended to|potential future|training course|awareness training)\b/i.test(
+        text,
+      )
+    )
+      return [];
+    return [{ source, text }];
+  });
+}
 
 function roleHasSpecialty(role: Role, id: string): boolean {
   return (
@@ -162,8 +190,28 @@ function roleHasSpecialty(role: Role, id: string): boolean {
   );
 }
 
-function workHasSpecialty(specialty: Specialty, statement: string): boolean {
-  return directWork(statement, (text) => specialty.work.test(text));
+function workHasSpecialty(
+  specialty: Specialty,
+  statement: string,
+  evidence: ResumeEvidence,
+): boolean {
+  return (
+    directWork(statement, (text) => specialty.work.test(text)) ||
+    !!evidence.semantic?.matches.get(specialty.id)?.has(statement)
+  );
+}
+
+function countDistinctWork(
+  statements: Iterable<string>,
+  evidence: ResumeEvidence,
+): number {
+  return new Set(
+    [...statements].map((statement) =>
+      (evidence.semantic?.representatives.get(statement) ?? statement)
+        .trim()
+        .toLowerCase(),
+    ),
+  ).size;
 }
 
 export function supportsDomain(
@@ -190,11 +238,9 @@ export function specialtySupport(
     roleHasSpecialty(role, specialty.id),
   );
   const statements = evidence.work.filter((statement) =>
-    workHasSpecialty(specialty, statement),
+    workHasSpecialty(specialty, statement, evidence),
   );
-  const workCount = new Set(
-    statements.map((statement) => statement.trim().toLowerCase()),
-  ).size;
+  const workCount = countDistinctWork(statements, evidence);
   const composite = COMPOSITE_SPECIALTIES[specialty.id] ?? [];
   const parts = composite.map((id) =>
     specialtySupport(getSpecialty(id)!, evidence),
@@ -214,15 +260,14 @@ export function specialtySupport(
     workCount: Math.max(
       workCount,
       supportedParts
-        ? new Set(
-            evidence.work
-              .filter((statement) =>
-                composite.some((id) =>
-                  workHasSpecialty(getSpecialty(id)!, statement),
-                ),
-              )
-              .map((statement) => statement.trim().toLowerCase()),
-          ).size
+        ? countDistinctWork(
+            evidence.work.filter((statement) =>
+              composite.some((id) =>
+                workHasSpecialty(getSpecialty(id)!, statement, evidence),
+              ),
+            ),
+            evidence,
+          )
         : 0,
     ),
   };
@@ -243,7 +288,7 @@ export function technologySupport(
         ? [context]
         : [];
   const relevantWork = (statement: string) =>
-    contexts.some((item) => workHasSpecialty(item, statement));
+    contexts.some((item) => workHasSpecialty(item, statement, evidence));
   const historical = evidence.history.filter(
     (role) =>
       role.technologies.some((item) => item.label === technology.label) &&
@@ -255,13 +300,11 @@ export function technologySupport(
         )),
   );
   const statements = new Set(
-    evidence.work
-      .filter(
-        (statement) =>
-          directWork(statement, matches) &&
-          (!requireContext || !context || relevantWork(statement)),
-      )
-      .map((statement) => statement.trim().toLowerCase()),
+    evidence.work.filter(
+      (statement) =>
+        directWork(statement, matches) &&
+        (!requireContext || !context || relevantWork(statement)),
+    ),
   );
   for (const entry of evidence.entries) {
     if (!entry.skills.some(matches) || !entry.work.length) continue;
@@ -277,14 +320,14 @@ export function technologySupport(
               ),
             )
       ) {
-        statements.add(statement.trim().toLowerCase());
+        statements.add(statement);
       }
     }
   }
   return {
     supported: historical.length > 0 || statements.size > 0,
     historical,
-    workCount: statements.size,
+    workCount: countDistinctWork(statements, evidence),
   };
 }
 
@@ -296,7 +339,7 @@ export function testingEvidence(evidence: ResumeEvidence) {
   const roles = evidence.history.filter(
     ({ occupation }) => occupation === 'software-testing',
   );
-  const automation =
+  const explicitAutomation =
     roles.some((role) => role.testing?.automation) ||
     evidence.work.some((statement) =>
       matches(statement, TEST_AUTOMATION_WORK, AUTOMATED_TEST_TOOLS),
@@ -308,33 +351,43 @@ export function testingEvidence(evidence: ResumeEvidence) {
           matches(statement, AUTOMATION_TEST_CONTEXT),
         ),
     );
-  const manual =
+  const explicitManual =
     roles.some((role) => role.testing?.manual) ||
     evidence.work.some((statement) => matches(statement, MANUAL_TEST_WORK));
   const aiAssisted =
     roles.some((role) => role.testing?.aiAssisted) ||
     evidence.work.some((statement) => matches(statement, AI_TEST_WORK));
   const directTasks = new Set(
-    evidence.work
-      .filter((statement) =>
-        matches(
-          statement,
-          TEST_AUTOMATION_WORK,
-          AUTOMATED_TEST_TOOLS,
-          MANUAL_TEST_WORK,
-          AI_TEST_WORK,
-          GENERAL_QA_WORK,
-        ),
-      )
-      .map((statement) => statement.trim().toLowerCase()),
+    evidence.work.filter((statement) =>
+      matches(
+        statement,
+        TEST_AUTOMATION_WORK,
+        AUTOMATED_TEST_TOOLS,
+        MANUAL_TEST_WORK,
+        AI_TEST_WORK,
+        GENERAL_QA_WORK,
+      ),
+    ),
   );
   for (const entry of evidence.entries) {
     if (AUTOMATION_TOOLS.some((tool) => hasSkill(entry, tool))) {
       for (const statement of entry.work.filter((text) =>
         matches(text, AUTOMATION_TEST_CONTEXT),
       ))
-        directTasks.add(statement.trim().toLowerCase());
+        directTasks.add(statement);
     }
+  }
+  const semanticAutomation = evidence.semantic?.matches.get('qa-automation');
+  const semanticManual = evidence.semantic?.matches.get('manual-qa');
+  const semanticTesting = evidence.semantic?.matches.get('qa');
+  const automation = explicitAutomation || !!semanticAutomation?.size;
+  const manual = explicitManual || !!semanticManual?.size;
+  for (const statements of [
+    semanticAutomation,
+    semanticManual,
+    semanticTesting,
+  ]) {
+    for (const statement of statements ?? []) directTasks.add(statement);
   }
   return {
     roles,
@@ -342,14 +395,15 @@ export function testingEvidence(evidence: ResumeEvidence) {
     manual,
     aiAssisted,
     taskCount: Math.max(
-      directTasks.size,
-      Number(automation) + Number(manual) + Number(aiAssisted),
+      countDistinctWork(directTasks, evidence),
+      Number(explicitAutomation) + Number(explicitManual) + Number(aiAssisted),
     ),
     hasTesting:
       roles.length > 0 ||
       automation ||
       manual ||
       aiAssisted ||
+      !!semanticTesting?.size ||
       evidence.work.some((statement) => matches(statement, GENERAL_QA_WORK)),
   };
 }

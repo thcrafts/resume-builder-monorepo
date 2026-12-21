@@ -1,98 +1,47 @@
 import { textHasKeyword } from '@resume-builder/shared';
-
-const OCCUPATIONS = [
-  {
-    id: 'software',
-    names:
-      /^(?:software (?:development )?engineer|software developer|software programmer|application (?:engineer|developer)|swe|sde)$/i,
-  },
-  {
-    id: 'software-testing',
-    names:
-      /^(?:(?:software )?(?:qa|quality assurance|test|testing|manual|manual qa|automation|automation qa|qa automation|test automation|automation test) (?:engineer|tester|analyst|specialist)|software (?:tester|quality engineer)|software (?:development )?engineer in test|sdet)$/i,
-  },
-  { id: 'data-engineer', names: /^(?:data engineer|data pipeline engineer)$/i },
-  { id: 'data-analyst', names: /^data (?:analyst|analytics analyst)$/i },
-  { id: 'data-scientist', names: /^data scientist$/i },
-  {
-    id: 'designer',
-    names: /^(?:product|UX|UI\/UX|user experience) designer$/i,
-  },
-  { id: 'researcher', names: /^(?:UX|user experience|user) researcher$/i },
-  { id: 'product-manager', names: /^product manager$/i },
-  { id: 'project-manager', names: /^project manager$/i },
-  { id: 'engineering-manager', names: /^(?:software )?engineering manager$/i },
-  { id: 'accountant', names: /^(?:financial )?accountant$/i },
-  { id: 'tax-accountant', names: /^tax accountant$/i },
-] as const;
-
-type Occupation = (typeof OCCUPATIONS)[number]['id'];
-export const FOCUS_LABELS = {
-  'full-stack': 'Full Stack',
-  frontend: 'Frontend',
-  backend: 'Backend',
-  mobile: 'Mobile',
-  web: 'Web',
-  platform: 'Platform',
-} as const;
-export type Focus = keyof typeof FOCUS_LABELS;
-
-const TECHNOLOGIES = [
-  { label: 'Java', names: /^java$/i },
-  { label: 'Python', names: /^python$/i },
-  { label: 'JavaScript', names: /^(?:javascript|js)$/i },
-  { label: 'TypeScript', names: /^(?:typescript|ts)$/i },
-  { label: 'React', names: /^react(?:\.?js)?$/i },
-  { label: 'Angular', names: /^angular$/i },
-  { label: 'Vue', names: /^vue(?:\.?js)?$/i },
-  { label: 'Node.js', names: /^node(?:[. ]?js)?$/i },
-  { label: '.NET', names: /^\.?net(?: core)?$/i },
-  { label: 'C#', names: /^c#$/i },
-  { label: 'C++', names: /^c\+\+$/i },
-  { label: 'Kotlin', names: /^kotlin$/i },
-  { label: 'Swift', names: /^swift$/i },
-  { label: 'Go', names: /^(?:go|golang)$/i },
-  { label: 'Ruby', names: /^ruby$/i },
-  { label: 'PHP', names: /^php$/i },
-  { label: 'Rust', names: /^rust$/i },
-] as const;
-export type Technology = (typeof TECHNOLOGIES)[number]['label'];
-
-const DOMAINS = [
-  {
-    label: 'Payments',
-    names: /^(?:payments|payment processing)$/i,
-    work: /\b(?:payment (?:processing|systems?|gateways?|APIs?)|payments platform|card transactions?)\b/i,
-  },
-  {
-    label: 'E-commerce',
-    names: /^(?:e[- ]?commerce|online retail)$/i,
-    work: /\b(?:e[- ]?commerce|online retail|online shopping)\b/i,
-  },
-  {
-    label: 'Healthcare',
-    names: /^(?:healthcare|health care|healthtech)$/i,
-    work: /\b(?:healthcare|health care|healthtech|electronic health records?|clinical systems?)\b/i,
-  },
-  {
-    label: 'Financial Services',
-    names: /^(?:financial services|banking|fintech)$/i,
-    work: /\b(?:financial services|banking|fintech|banking systems?)\b/i,
-  },
-  {
-    label: 'Logistics',
-    names: /^(?:logistics|supply chain)$/i,
-    work: /\b(?:logistics|supply chain|warehouse management)\b/i,
-  },
-] as const;
-type Domain = (typeof DOMAINS)[number];
+import {
+  DOMAINS,
+  SPECIALTIES,
+  TECHNOLOGIES,
+  getSpecialty,
+  type Domain,
+  type Occupation,
+  type Specialty,
+  type Technology,
+} from './catalog';
 
 const SENIORITY =
-  /^(Intern|Junior|Associate|Mid-Level|Senior|Staff|Principal|Lead)\s+/i;
+  /^(Senior Staff|Senior Principal|Intern|Junior|Associate|Mid-Level|Senior|Staff|Principal|Lead)\s+/i;
 const EMPLOYER_LEVEL =
   /\s+(?:(?:level|grade|l)\s*)?(?:[1-9]\d?|I|II|III|IV|V|VI)$/i;
 const WORK_ANNOTATION =
   /^(?:remote|hybrid|on[- ]?site|full[- ]?time|part[- ]?time|contract)\b/i;
+const PROFESSION_NOUN =
+  /^(?:(.+?) )?(Engineer|Developer|Programmer|Analyst|Scientist|Designer|Researcher|Consultant|Specialist|Architect|Manager|Tester|Accountant|Administrator|Lead)$/i;
+const GENERAL_SOFTWARE =
+  /^(?:software(?: development)? (?:engineer|developer|programmer|consultant|specialist)|application (?:engineer|developer)|computer programmer|programmer analyst|swe|sde|developer|solutions developer|software design engineer|product engineer|product software engineer|software (?:solutions|implementation|engineering|development) (?:engineer|specialist))$/i;
+const OTHER_OCCUPATIONS: Array<{ occupation: Occupation; names: RegExp }> = [
+  {
+    occupation: 'data-analyst',
+    names: /^data (?:analyst|analytics analyst)$/i,
+  },
+  {
+    occupation: 'data-scientist',
+    names: /^(?:data scientist|applied scientist)$/i,
+  },
+  {
+    occupation: 'designer',
+    names: /^(?:product|UX|UI\/UX|user experience) designer$/i,
+  },
+  {
+    occupation: 'researcher',
+    names: /^(?:UX|user experience|user) researcher$/i,
+  },
+  { occupation: 'product-manager', names: /^product manager$/i },
+  { occupation: 'project-manager', names: /^project manager$/i },
+  { occupation: 'accountant', names: /^(?:financial )?accountant$/i },
+  { occupation: 'tax-accountant', names: /^tax accountant$/i },
+];
 
 export const AI_TEST_WORK =
   /\b(?:AI[- ]assisted testing|AI[- ]powered testing|AI[- ]generated test (?:cases|scripts)|(?:AI|LLMs?) (?:to|for) (?:generate|generating|design|designing|automate|automating) test)\b/i;
@@ -108,52 +57,86 @@ export function normalizeTitle(title?: string): string {
     .replace(/\bBack[\s-]?end\b/gi, 'Backend');
 }
 
-function readFocus(value: string): Focus | undefined {
-  return (Object.keys(FOCUS_LABELS) as Focus[]).find(
-    (id) => FOCUS_LABELS[id].toLowerCase() === value.toLowerCase(),
-  );
+function titleKey(value: string): string {
+  return normalizeTitle(value)
+    .toLowerCase()
+    .replace(/-/g, ' ')
+    .replace(/\s*\/\s*/g, '/')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
-function readTechnology(value: string): Technology | undefined {
-  return TECHNOLOGIES.find(({ names }) => names.test(value))?.label;
+function escapePattern(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-function readSoftwareSpecialty(value: string):
-  | {
-      focus?: Focus;
-      technology?: Technology;
-    }
-  | undefined {
-  const focus = readFocus(value);
-  const technology = readTechnology(value);
-  if (focus || technology) return { focus, technology };
+type Component =
+  | { kind: 'specialty'; value: Specialty }
+  | { kind: 'technology'; value: Technology }
+  | { kind: 'domain'; value: Domain };
 
-  for (const [id, label] of Object.entries(FOCUS_LABELS)) {
-    const prefix = value.toLowerCase().startsWith(label.toLowerCase() + ' ');
-    const suffix = value.toLowerCase().endsWith(' ' + label.toLowerCase());
-    const remaining = prefix
-      ? value.slice(label.length + 1)
-      : suffix
-        ? value.slice(0, -label.length - 1)
-        : '';
-    const tech = readTechnology(remaining);
-    if (tech) return { focus: id as Focus, technology: tech };
+const catalogEntries: Component[] = [
+  ...SPECIALTIES.map((value): Component => ({ kind: 'specialty', value })),
+  ...TECHNOLOGIES.map((value): Component => ({ kind: 'technology', value })),
+  ...DOMAINS.map((value): Component => ({ kind: 'domain', value })),
+];
+
+const aliases = new Map<string, Component>();
+for (const component of catalogEntries) {
+  for (const alias of component.value.aliases) {
+    const key = titleKey(alias);
+    if (!aliases.has(key)) aliases.set(key, component);
   }
-  return undefined;
+}
+const componentPattern = new RegExp(
+  '(?<![a-z0-9+#])(?:' +
+    [...aliases.keys()]
+      .sort((a, b) => b.length - a.length)
+      .map(escapePattern)
+      .join('|') +
+    ')(?![a-z0-9+#])',
+  'gi',
+);
+
+function readComponents(text: string) {
+  const specialties = new Map<string, Specialty>();
+  const technologies = new Map<string, Technology>();
+  const domains = new Map<string, Domain>();
+  const remaining = titleKey(text).replace(componentPattern, (match) => {
+    const component = aliases.get(match.toLowerCase())!;
+    switch (component.kind) {
+      case 'specialty':
+        specialties.set(component.value.id, component.value);
+        break;
+      case 'technology':
+        technologies.set(component.value.label, component.value);
+        break;
+      case 'domain':
+        domains.set(component.value.label, component.value);
+        break;
+    }
+    return ' ';
+  });
+  return {
+    specialties: [...specialties.values()],
+    technologies: [...technologies.values()],
+    domains: [...domains.values()],
+    remaining: remaining.trim().replace(/\s+/g, ' '),
+  };
 }
 
 export interface Role {
   occupation: Occupation;
+  family: string;
   core: string;
   seniority: string;
-  focus?: Focus;
-  technology?: Technology;
+  noun: string;
+  specialties: Specialty[];
+  technologies: Technology[];
   domain?: Domain;
-  testing?: {
-    automation: boolean;
-    manual: boolean;
-    aiAssisted: boolean;
-  };
+  authority?: string;
+  primary?: Specialty;
+  testing?: { automation: boolean; manual: boolean; aiAssisted: boolean };
 }
 
 function readTitleParts(title?: string) {
@@ -161,87 +144,294 @@ function readTitleParts(title?: string) {
     .split(/\s*[,|()]\s*|\s+[-–—]\s+/)
     .filter((part) => part && !WORK_ANNOTATION.test(part));
   if (!first) return undefined;
-
   const level = SENIORITY.exec(first)?.[1];
-  const seniority = level
-    ? level[0].toUpperCase() + level.slice(1).toLowerCase()
-    : '';
-  const core = first.replace(SENIORITY, '').replace(EMPLOYER_LEVEL, '');
-  return { core, seniority, annotations };
+  return {
+    core: first.replace(SENIORITY, '').replace(EMPLOYER_LEVEL, ''),
+    seniority: level
+      ? level
+          .split(' ')
+          .map((word) => word[0].toUpperCase() + word.slice(1).toLowerCase())
+          .join(' ')
+      : '',
+    annotations,
+  };
 }
 
+const SPECIALTY_ORDER = [
+  'api-qa',
+  'performance-qa',
+  'security-qa',
+  'mobile-qa',
+  'frontend-qa',
+  'backend-qa',
+  'test-infra',
+  'qa-automation',
+  'manual-qa',
+  'qa',
+  'data-ai',
+  'ai-ml',
+  'game-engine',
+  'multiplayer',
+  'game',
+  'appsec',
+  'cloud-security',
+  'network-security',
+  'infrastructure-security',
+  'iam',
+  'devsecops',
+  'penetration',
+  'vulnerability',
+  'crypto',
+  'security',
+  'rag',
+  'llm',
+  'genai',
+  'agents',
+  'ai-automation',
+  'conversational-ai',
+  'deep-learning',
+  'nlp',
+  'vision',
+  'mlops',
+  'ml-platform',
+  'ai-platform',
+  'prompt',
+  'applied-science',
+  'ml',
+  'ai',
+  'dbadmin',
+  'etl',
+  'analytics',
+  'database',
+  'data',
+  'cicd',
+  'sre',
+  'devops',
+  'observability',
+  'infrastructure',
+  'cloud',
+  'full-stack',
+  'design-systems',
+  'accessibility',
+  'frontend',
+  'backend',
+  'mobile',
+  'microservices',
+  'distributed',
+  'api',
+  'embedded',
+  'firmware',
+  'operating-systems',
+  'real-time',
+  'robotics',
+  'automotive',
+  'iot',
+  'device-software',
+  'graphics',
+  'simulation',
+  'smart-contract',
+  'web3',
+  'blockchain',
+  'protocol',
+  'defi',
+  'erp',
+  'crm',
+  'mainframe',
+  'enterprise',
+  'developer-tools',
+  'recommendations',
+  'search',
+  'gis',
+  'networking',
+  'research',
+  'edge',
+  'transformation',
+  'performance',
+  'automation',
+  'platform',
+  'integration',
+  'web',
+  'systems',
+  'architecture',
+  'leadership',
+];
+
+const priority = new Map(SPECIALTY_ORDER.map((id, index) => [id, index]));
+function choosePrimary(specialties: Specialty[]): Specialty | undefined {
+  return [...specialties].sort(
+    (a, b) => (priority.get(a.id) ?? 999) - (priority.get(b.id) ?? 999),
+  )[0];
+}
+
+function authorityOf(
+  core: string,
+): { occupation: Occupation; authority: string } | undefined {
+  if (/^(?:cto|chief technology officer)$/i.test(core))
+    return { occupation: 'executive', authority: 'CTO' };
+  if (/^(?:vp|vice president) of (?:software )?engineering$/i.test(core))
+    return { occupation: 'executive', authority: 'VP of Engineering' };
+  if (/^head of (?:software )?engineering$/i.test(core))
+    return { occupation: 'executive', authority: 'Head of Engineering' };
+  if (/^director of (?:software )?engineering$/i.test(core))
+    return { occupation: 'executive', authority: 'Director of Engineering' };
+  if (/^(?:software )?engineering manager$/i.test(core))
+    return {
+      occupation: 'engineering-manager',
+      authority: 'Engineering Manager',
+    };
+  if (/^(?:technical|engineering|software development) lead$/i.test(core))
+    return { occupation: 'technical-lead', authority: 'Technical Lead' };
+  return undefined;
+}
+
+/** Parse the title once into compatible occupation, specialty, technology and level components. */
 export function parseRole(title?: string): Role | undefined {
   const parts = readTitleParts(title);
   if (!parts) return undefined;
   const { core, seniority, annotations } = parts;
-  const knownOccupation = OCCUPATIONS.find(({ names }) => names.test(core))?.id;
-  const specialtyPrefix =
-    /^(.*?) (?:Software |Application )?(?:Engineer|Developer|Programmer)$/i.exec(
+  const authority = authorityOf(core);
+  const other = OTHER_OCCUPATIONS.find(({ names }) => names.test(core));
+  const coreMatch = readComponents(core);
+  const coreNoun = PROFESSION_NOUN.exec(core)?.[2] ?? '';
+  const knownSoftware = GENERAL_SOFTWARE.test(core);
+  const knownAbbreviation =
+    /^(?:sdet|swe|sde|sre|dba|software (?:development )?engineer in test)$/i.test(
       core,
-    )?.[1];
-  const specialized = specialtyPrefix
-    ? readSoftwareSpecialty(specialtyPrefix)
-    : undefined;
-  const occupation = knownOccupation ?? (specialized ? 'software' : undefined);
-  if (!occupation) return undefined;
+    );
+  if (!authority && !other && !knownSoftware && !knownAbbreviation && !coreNoun)
+    return undefined;
 
-  const specialties =
-    occupation === 'software'
-      ? [specialized, ...annotations.map(readSoftwareSpecialty)]
-      : [];
-  const focuses = new Set(specialties.flatMap((part) => part?.focus ?? []));
-  const technologies = new Set(
-    specialties.flatMap((part) => part?.technology ?? []),
-  );
-  if (
-    focuses.size > 1 ||
-    annotations.some((part) =>
-      OCCUPATIONS.some(
-        ({ names, id }) => id !== occupation && names.test(part),
-      ),
+  // A recognized annotation can clarify a specialty; a second, different
+  // occupation is ambiguous. Parenthetical abbreviations remain aliases.
+  const annotationParts = annotations.flatMap((part) => {
+    if (authority && authorityOf(part)?.authority === authority.authority)
+      return [];
+    const competing =
+      OTHER_OCCUPATIONS.some(({ names }) => names.test(part)) ||
+      authorityOf(part) ||
+      (/\b(?:engineer|developer|architect|manager|analyst|scientist|designer|researcher|tester|administrator)$/i.test(
+        part,
+      ) &&
+        !/^(?:software (?:development )?engineer in test)$/i.test(part));
+    if (competing) return [{ conflict: true, part: readComponents(part) }];
+    const parsed = readComponents(part.replace(/\s+role$/i, ''));
+    return parsed.remaining ? [] : [{ conflict: false, part: parsed }];
+  });
+  if (annotationParts.some(({ conflict }) => conflict)) return undefined;
+
+  const specialties = [
+    ...new Map(
+      [
+        ...coreMatch.specialties,
+        ...annotationParts.flatMap(({ part }) => part.specialties),
+      ].map((item) => [item.id, item]),
+    ).values(),
+  ];
+  const technologies = [
+    ...new Map(
+      [
+        ...coreMatch.technologies,
+        ...annotationParts.flatMap(({ part }) => part.technologies),
+      ].map((item) => [item.label, item]),
+    ).values(),
+  ];
+  const domains = [
+    ...new Map(
+      [
+        ...coreMatch.domains,
+        ...annotationParts.flatMap(({ part }) => part.domains),
+      ].map((item) => [item.label, item]),
+    ).values(),
+  ];
+  const coreRemaining = coreMatch.remaining
+    .replace(
+      /\b(?:software|application|product|computer|engineering|development|solutions|implementation|business|hardware|integration|quality|build|release|cross|platform|design|technical|engineer|developer|programmer|analyst|scientist|designer|researcher|consultant|specialist|architect|manager|tester|accountant|administrator|lead|in|sde|swe|sdet|sre|dba)\b/g,
+      '',
     )
+    .trim();
+  if (
+    !authority &&
+    !other &&
+    !knownSoftware &&
+    !knownAbbreviation &&
+    (coreRemaining ||
+      (!specialties.length && !technologies.length && !domains.length))
   )
     return undefined;
-  const domains = DOMAINS.filter(({ names }) =>
-    annotations.some((part) => names.test(part)),
+  if (
+    specialties.some((item) => item.id === 'frontend') &&
+    specialties.some((item) => item.id === 'backend') &&
+    !specialties.some((item) => item.id === 'full-stack')
+  )
+    return undefined;
+  const inferred = technologies.flatMap((item) =>
+    item.specialty ? (getSpecialty(item.specialty) ?? []) : [],
   );
-  const titleText = [core, ...annotations].join(' ');
+  const candidates = specialties.length ? specialties : inferred;
+  const scopedFamily = ['game', 'blockchain', 'mobile', 'embedded'].find(
+    (family) => candidates.some((item) => item.family === family),
+  );
+  const primary = choosePrimary(
+    candidates.some((item) =>
+      ['testing', 'security', 'ai'].includes(item.family),
+    ) || !scopedFamily
+      ? candidates
+      : candidates.filter((item) => item.family === scopedFamily),
+  );
+  let occupation =
+    authority?.occupation ??
+    other?.occupation ??
+    primary?.occupation ??
+    'software';
+  if (!authority && !other && /^architect$/i.test(coreNoun))
+    occupation = 'architect';
+  if (occupation === 'software' && /\b(?:qa|testing|test|sdet)\b/i.test(core))
+    occupation = 'software-testing';
+  // An ordinary programming language remains a software specialization.
+  const testingTitle = [core, ...annotations].join(' ');
   return {
     occupation,
+    family: authority
+      ? 'leadership'
+      : occupation === 'architect'
+        ? 'architecture'
+        : (primary?.family ?? 'software'),
     core,
     seniority,
-    focus: [...focuses][0],
-    technology:
-      specialized?.technology ??
-      (technologies.size === 1 ? [...technologies][0] : undefined),
+    noun: coreNoun || 'Engineer',
+    specialties,
+    technologies,
+    primary,
     domain: domains.length === 1 ? domains[0] : undefined,
+    authority: authority?.authority,
     testing:
       occupation === 'software-testing'
         ? {
             automation:
               /\b(?:automation|automated|sdet|engineer in test)\b/i.test(
-                titleText,
+                testingTitle,
               ),
-            manual: /\bmanual\b/i.test(titleText),
-            aiAssisted: AI_TEST_WORK.test(titleText),
+            manual: /\bmanual\b/i.test(testingTitle),
+            aiAssisted: AI_TEST_WORK.test(testingTitle),
           }
         : undefined,
   };
 }
 
-const PROFESSION_NOUN =
-  /^(.+?) (Engineer|Developer|Programmer|Analyst|Scientist|Designer|Researcher|Consultant|Specialist|Architect|Manager|Tester|Accountant)$/i;
-
 export function readProfession(title?: string) {
   const parts = readTitleParts(title);
   if (!parts) return undefined;
   const match = PROFESSION_NOUN.exec(parts.core);
-  if (!match) return undefined;
+  if (!match?.[1]) return undefined;
   const [, subject, noun] = match;
-  const family = /^(?:engineer|developer|programmer)$/i.test(noun)
-    ? 'engineering'
-    : noun.toLowerCase();
-  return { ...parts, subject, noun, family };
+  return {
+    ...parts,
+    subject,
+    noun,
+    family: /^(?:engineer|developer|programmer)$/i.test(noun)
+      ? 'engineering'
+      : noun.toLowerCase(),
+  };
 }
 
 function isSpecialtyPhrase(value: string): boolean {
@@ -268,7 +458,6 @@ export function readUnclassifiedProfession(title?: string) {
     role.annotations.some((part) => PROFESSION_NOUN.test(part))
   )
     return undefined;
-
   const annotations = role.annotations.filter(
     (part) =>
       isSpecialtyPhrase(part) &&

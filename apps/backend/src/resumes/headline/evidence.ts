@@ -1,28 +1,17 @@
 import { textHasKeyword } from '@resume-builder/shared';
 import type { ResumeData } from '../templates';
+import { AI_TEST_WORK, parseRole, type Role } from './title';
 import {
-  AI_TEST_WORK,
-  parseRole,
-  type Focus,
-  type Role,
+  getSpecialty,
+  type Domain,
+  type Specialty,
   type Technology,
-} from './title';
+} from './catalog';
 
 export type ResumeExperience = NonNullable<ResumeData['experience']>[number];
 
-const FRONTEND_WORK =
-  /\b(?:(?:front[- ]?end|client[- ]side) (?:development|engineering|applications?|features?|components?|interfaces?)|user interfaces?|web interfaces?|UI components?|React components?|(?:built|build(?:ing)?|develop(?:ed|ing)?|design(?:ed|ing)?|implement(?:ed|ing)?|maintain(?:ed|ing)?|work(?:ed|ing)? on|responsible for) (?:the )?front[- ]?end)\b/i;
-const BACKEND_WORK =
-  /\b(?:back[- ]?end (?:development|engineering|architecture|services?|systems?|logic|applications?)|server[- ]side (?:development|engineering|services?|logic|applications?)|microservices?|API (?:design|development|implementation)|(?:built|build(?:ing)?|develop(?:ed|ing)?|design(?:ed|ing)?|implement(?:ed|ing)?|creat(?:e|ed|ing)|maintain(?:ed|ing)?|work(?:ed|ing)? on|responsible for) (?:\w+ ){0,4}(?:APIs?|back[- ]?end))\b/i;
-const FOCUS_WORK: Record<Exclude<Focus, 'full-stack'>, RegExp> = {
-  frontend: FRONTEND_WORK,
-  backend: BACKEND_WORK,
-  mobile: /\b(?:mobile (?:apps?|applications?|development)|iOS|Android)\b/i,
-  web: /\b(?:web (?:apps?|applications?|development)|websites?)\b/i,
-  platform:
-    /\b(?:platform engineering|developer platforms?|infrastructure platforms?)\b/i,
-};
 const WORK_PREFIXES = [
+  /^(?:defin(?:e|ed|ing)|analy[sz](?:e|ed|ing)|optimi[sz](?:e|ed|ing)|evaluat(?:e|ed|ing)|improv(?:e|ed|ing)|configur(?:e|ed|ing)|administer(?:ed|ing)?|train(?:ed|ing)?|monitor(?:ed|ing)?|document(?:ed|ing)?|review(?:ed|ing)?|remediat(?:e|ed|ing)|reconcil(?:e|ed|ing)|r(?:an|un|unning)|supervis(?:e|ed|ing))\b/i,
   /^(?:(?:worked|working|work) (?:on|with)|(?:participated|participating) in|(?:contributed|contributing) to|(?:focused|focusing) on)\b/i,
   /^(?:architect(?:ed|ing)?|build(?:ing)?|built|creat(?:e|ed|ing)|deploy(?:ed|ing)?|design(?:ed|ing)?|develop(?:ed|ing)?|implement(?:ed|ing)?|integrat(?:e|ed|ing)|maintain(?:ed|ing)?|migrat(?:e|ed|ing)|operat(?:e|ed|ing)|refactor(?:ed|ing)?|ship(?:ped|ping)?|writ(?:e|ing)|wrote)\b/i,
   /^(?:test(?:ed|ing)?|automate[ds]?|automating|perform(?:ed|ing)?|execut(?:e|ed|ing)|conduct(?:ed|ing)?|validat(?:e|ed|ing)|ensur(?:e|ed|ing)|verif(?:y|ied|ying))\b/i,
@@ -67,7 +56,7 @@ function experienceStatements({
             .trim()
             .replace(/^(?:[-*•]|\d+[.)])\s+/, '')
             .split(
-              /\b(?:without|rather than|instead of|but not|never|did not|didn't|no (?:\w+ ){0,3}experience|not responsible for|not involved in|not using|plan(?:ning)? to|want(?:ed)? to|would like to|learned|learning (?:to|about)|(?:and|only|currently|still) learning|studied|training in|familiar with|exposure to)\b/i,
+              /\b(?:without|rather than|instead of|but not|never|did not|didn't|no (?:\w+ ){0,3}experience|not responsible for|not involved in|not using|plan(?:ning)? to|want(?:ed)? to|would like to|learned|learning (?:to|about)|(?:and|only|currently|still) learning|studied|train(?:ed|ing) in|familiar with|exposure to)\b/i,
               1,
             )[0],
       ),
@@ -143,101 +132,225 @@ function hasSkill(entry: ExperienceEvidence, skill: string): boolean {
   return entry.skills.some((text) => containsSkill(text, skill));
 }
 
-function roleSupportsFocus(role: Role, focus: Focus): boolean {
-  return (
-    role.focus === focus ||
-    (role.focus === 'full-stack' &&
-      (focus === 'frontend' || focus === 'backend'))
-  );
-}
-
-function workSupportsFocus(focus: Focus, statement: string): boolean {
-  if (focus === 'full-stack') {
-    return (
-      /\bfull[- ]?stack\b/i.test(statement) ||
-      (FRONTEND_WORK.test(statement) && BACKEND_WORK.test(statement))
-    );
-  }
-  return FOCUS_WORK[focus].test(statement);
-}
-
-export function supportsFocus(
-  focus: Focus,
-  roles: readonly Role[],
-  work: string[],
+/** A mention in a recipient team's context does not establish that specialty. */
+function directWork(
+  statement: string,
+  matches: (text: string) => boolean,
 ): boolean {
-  if (
-    roles.some((role) => roleSupportsFocus(role, focus)) ||
-    work.some((statement) => workSupportsFocus(focus, statement))
-  )
-    return true;
+  const collaboration =
+    /\b(?:for|with|alongside)\s+(?:the )?([^,.]{1,60})\b(?:teams?|departments?|groups?|engineers|analysts|specialists|projects?|clients?|industry|sector)\b/i.exec(
+      statement,
+    );
+  const work =
+    collaboration && matches(collaboration[1])
+      ? statement.slice(0, collaboration.index)
+      : statement;
+  return matches(work);
+}
+
+const COMPOSITE_SPECIALTIES: Readonly<Record<string, readonly string[]>> = {
+  'full-stack': ['frontend', 'backend'],
+  'ai-ml': ['ai', 'ml'],
+  'data-ai': ['data', 'ai'],
+};
+
+function roleHasSpecialty(role: Role, id: string): boolean {
   return (
-    focus === 'full-stack' &&
-    supportsFocus('frontend', roles, work) &&
-    supportsFocus('backend', roles, work)
+    role.specialties.some((item) => item.id === id) ||
+    role.primary?.id === id ||
+    !!(role.primary && COMPOSITE_SPECIALTIES[role.primary.id]?.includes(id))
   );
 }
 
-export function supportsTechnology(
-  technology: Technology,
-  focus: Focus | undefined,
-  roles: readonly Role[],
+function workHasSpecialty(specialty: Specialty, statement: string): boolean {
+  return directWork(statement, (text) => specialty.work.test(text));
+}
+
+export function supportsDomain(
+  domain: Domain,
   evidence: ResumeEvidence,
 ): boolean {
   return (
-    roles.some(
-      (role) =>
-        role.technology === technology &&
-        (!focus || roleSupportsFocus(role, focus)),
-    ) ||
-    evidence.work.some(
-      (statement) =>
-        containsSkill(statement, technology) &&
-        (!focus || workSupportsFocus(focus, statement)),
-    ) ||
-    evidence.entries.some((entry) => {
-      if (!hasSkill(entry, technology) || !entry.work.length) return false;
-      // A role-level skill can corroborate work described in the same role.
-      return focus
-        ? supportsFocus(focus, entry.role ? [entry.role] : [], entry.work)
-        : entry.role?.occupation === 'software';
-    })
+    evidence.history.some((role) => role.domain?.label === domain.label) ||
+    evidence.work.some((statement) =>
+      directWork(statement, (text) => domain.work.test(text)),
+    )
   );
 }
 
+export function specialtySupport(
+  specialty: Specialty,
+  evidence: ResumeEvidence,
+): {
+  supported: boolean;
+  historical: Role[];
+  workCount: number;
+} {
+  const historical = evidence.history.filter((role) =>
+    roleHasSpecialty(role, specialty.id),
+  );
+  const statements = evidence.work.filter((statement) =>
+    workHasSpecialty(specialty, statement),
+  );
+  const workCount = new Set(
+    statements.map((statement) => statement.trim().toLowerCase()),
+  ).size;
+  const composite = COMPOSITE_SPECIALTIES[specialty.id] ?? [];
+  const parts = composite.map((id) =>
+    specialtySupport(getSpecialty(id)!, evidence),
+  );
+  const supportedParts =
+    parts.length > 0 && parts.every((part) => part.supported);
+  return {
+    supported: historical.length > 0 || workCount > 0 || supportedParts,
+    historical: supportedParts
+      ? [
+          ...new Set([
+            ...historical,
+            ...parts.flatMap((part) => part.historical),
+          ]),
+        ]
+      : historical,
+    workCount: Math.max(
+      workCount,
+      supportedParts
+        ? new Set(
+            evidence.work
+              .filter((statement) =>
+                composite.some((id) =>
+                  workHasSpecialty(getSpecialty(id)!, statement),
+                ),
+              )
+              .map((statement) => statement.trim().toLowerCase()),
+          ).size
+        : 0,
+    ),
+  };
+}
+
+export function technologySupport(
+  technology: Technology,
+  context: Specialty | undefined,
+  evidence: ResumeEvidence,
+  requireContext = true,
+): { supported: boolean; historical: Role[]; workCount: number } {
+  const matches = (text: string) =>
+    technology.aliases.some((alias) => containsSkill(text, alias));
+  const contexts =
+    context?.id === 'full-stack'
+      ? [context, getSpecialty('frontend')!, getSpecialty('backend')!]
+      : context
+        ? [context]
+        : [];
+  const relevantWork = (statement: string) =>
+    contexts.some((item) => workHasSpecialty(item, statement));
+  const historical = evidence.history.filter(
+    (role) =>
+      role.technologies.some((item) => item.label === technology.label) &&
+      (!context ||
+        contexts.some(
+          (item) =>
+            roleHasSpecialty(role, item.id) ||
+            role.primary?.family === item.family,
+        )),
+  );
+  const statements = new Set(
+    evidence.work
+      .filter(
+        (statement) =>
+          directWork(statement, matches) &&
+          (!requireContext || !context || relevantWork(statement)),
+      )
+      .map((statement) => statement.trim().toLowerCase()),
+  );
+  for (const entry of evidence.entries) {
+    if (!entry.skills.some(matches) || !entry.work.length) continue;
+    // Role skills only corroborate technology when the same role describes relevant work.
+    for (const statement of entry.work) {
+      if (
+        context
+          ? relevantWork(statement)
+          : entry.role?.occupation === 'software' &&
+            directWork(statement, (text) =>
+              /\b(?:software|applications?|services?|APIs?|code|features?|systems?|programs?|libraries|modules?|interfaces?)\b/i.test(
+                text,
+              ),
+            )
+      ) {
+        statements.add(statement.trim().toLowerCase());
+      }
+    }
+  }
+  return {
+    supported: historical.length > 0 || statements.size > 0,
+    historical,
+    workCount: statements.size,
+  };
+}
+
 export function testingEvidence(evidence: ResumeEvidence) {
+  const matches = (statement: string, ...patterns: RegExp[]) =>
+    directWork(statement, (text) =>
+      patterns.some((pattern) => pattern.test(text)),
+    );
   const roles = evidence.history.filter(
     ({ occupation }) => occupation === 'software-testing',
   );
   const automation =
     roles.some((role) => role.testing?.automation) ||
-    evidence.work.some(
-      (statement) =>
-        TEST_AUTOMATION_WORK.test(statement) ||
-        AUTOMATED_TEST_TOOLS.test(statement),
+    evidence.work.some((statement) =>
+      matches(statement, TEST_AUTOMATION_WORK, AUTOMATED_TEST_TOOLS),
     ) ||
     evidence.entries.some(
       (entry) =>
         AUTOMATION_TOOLS.some((tool) => hasSkill(entry, tool)) &&
-        entry.work.some((statement) => AUTOMATION_TEST_CONTEXT.test(statement)),
+        entry.work.some((statement) =>
+          matches(statement, AUTOMATION_TEST_CONTEXT),
+        ),
     );
   const manual =
     roles.some((role) => role.testing?.manual) ||
-    evidence.work.some((statement) => MANUAL_TEST_WORK.test(statement));
+    evidence.work.some((statement) => matches(statement, MANUAL_TEST_WORK));
   const aiAssisted =
     roles.some((role) => role.testing?.aiAssisted) ||
-    evidence.work.some((statement) => AI_TEST_WORK.test(statement));
+    evidence.work.some((statement) => matches(statement, AI_TEST_WORK));
+  const directTasks = new Set(
+    evidence.work
+      .filter((statement) =>
+        matches(
+          statement,
+          TEST_AUTOMATION_WORK,
+          AUTOMATED_TEST_TOOLS,
+          MANUAL_TEST_WORK,
+          AI_TEST_WORK,
+          GENERAL_QA_WORK,
+        ),
+      )
+      .map((statement) => statement.trim().toLowerCase()),
+  );
+  for (const entry of evidence.entries) {
+    if (AUTOMATION_TOOLS.some((tool) => hasSkill(entry, tool))) {
+      for (const statement of entry.work.filter((text) =>
+        matches(text, AUTOMATION_TEST_CONTEXT),
+      ))
+        directTasks.add(statement.trim().toLowerCase());
+    }
+  }
   return {
     roles,
     automation,
     manual,
     aiAssisted,
+    taskCount: Math.max(
+      directTasks.size,
+      Number(automation) + Number(manual) + Number(aiAssisted),
+    ),
     hasTesting:
       roles.length > 0 ||
       automation ||
       manual ||
       aiAssisted ||
-      evidence.work.some((statement) => GENERAL_QA_WORK.test(statement)),
+      evidence.work.some((statement) => matches(statement, GENERAL_QA_WORK)),
   };
 }
 
@@ -255,44 +368,24 @@ export function supportsTransferableOccupation(
   );
 }
 
-// Concept aliases complement phrase matching without assigning every possible
-// profession to a fixed occupation list.
-const SPECIALTY_EVIDENCE_TERMS: Record<string, readonly string[]> = {
-  'application security': [
-    'AppSec',
-    'secure code review',
-    'application vulnerability assessment',
-    'threat modeling',
-  ],
-};
-
 export function countSpecialtyWork(
   topic: string,
   noun: string,
   appliedWork: string[],
 ): number {
   const terms = topic.includes(' ')
-    ? [topic, ...(SPECIALTY_EVIDENCE_TERMS[topic.toLowerCase()] ?? [])]
+    ? [topic]
     : [
-        `${topic} ${noun}`,
-        ...(noun.toLowerCase() === 'engineer' ? [`${topic} engineering`] : []),
+        topic + ' ' + noun,
+        ...(noun.toLowerCase() === 'engineer' ? [topic + ' engineering'] : []),
       ];
   return new Set(
     appliedWork
-      .filter((statement) => {
-        const collaboration =
-          /\b(?:for|with|alongside)\s+(?:the )?([^,.]{1,60})\b(?:teams?|departments?|groups?|engineers|analysts|specialists|projects?|clients?|industry|sector)\b/i.exec(
-            statement,
-          );
-        // Work delivered to another specialist's team does not itself establish
-        // the specialist occupation.
-        const work =
-          collaboration &&
-          terms.some((term) => textHasKeyword(collaboration[1], term))
-            ? statement.slice(0, collaboration.index)
-            : statement;
-        return terms.some((term) => textHasKeyword(work, term));
-      })
+      .filter((statement) =>
+        directWork(statement, (work) =>
+          terms.some((term) => textHasKeyword(work, term)),
+        ),
+      )
       .map((statement) => statement.trim().toLowerCase()),
   ).size;
 }

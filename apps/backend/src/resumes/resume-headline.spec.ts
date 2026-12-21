@@ -162,7 +162,7 @@ describe('export headline selection', () => {
           },
         ],
       }),
-    ).toBe(profileTitle);
+    ).toBe('Senior Backend Engineer');
   });
 
   it('uses role-level generated skills to corroborate experience in the same role', () => {
@@ -185,7 +185,7 @@ describe('export headline selection', () => {
         postingTitle: target,
         experience: [{ ...role, achievements: [] }],
       }),
-    ).toBe(profileTitle);
+    ).toBe('Senior Backend Engineer');
   });
 
   it('requires documented evidence for an Adaptive occupation change or level', () => {
@@ -329,7 +329,7 @@ describe('software testing headlines', () => {
   it.each([
     [
       'My role involved writing integration and end-to-end tests using Jest, Cypress, and Playwright.',
-      'QA Tester | Test Automation',
+      'Senior Software Engineer | Test Automation',
     ],
     [
       'Ensuring product quality through automated and manual testing.',
@@ -337,7 +337,7 @@ describe('software testing headlines', () => {
     ],
     [
       'In charge of end-to-end testing using Playwright.',
-      'QA Tester | Test Automation',
+      'Senior Software Engineer | Test Automation',
     ],
     [
       'Designed and executed manual and automation testing for SaaS products.',
@@ -345,7 +345,7 @@ describe('software testing headlines', () => {
     ],
     [
       'Implemented unit and integration tests using Jest and Cypress.',
-      'QA Tester | Test Automation',
+      'Senior Software Engineer | Test Automation',
     ],
     [
       'As part of my role, I performed manual testing and automated regression testing.',
@@ -353,7 +353,7 @@ describe('software testing headlines', () => {
     ],
     [
       'Creation and execution of manual test cases.',
-      'QA Tester | Manual Testing',
+      'Senior Software Engineer | Software Testing',
     ],
   ] as const)(
     'recognizes the documented responsibility "%s"',
@@ -386,7 +386,7 @@ describe('software testing headlines', () => {
         experience: manualOnly,
         mode: 'adaptive',
       }),
-    ).toBe('QA Tester | Manual Testing');
+    ).toBe('Senior Software Engineer | Software Testing');
     expect(
       selectResumeHeadline({
         profileTitle,
@@ -394,7 +394,7 @@ describe('software testing headlines', () => {
         experience: testingExperience.slice(1),
         mode: 'adaptive',
       }),
-    ).toBe('QA Tester | Test Automation');
+    ).toBe('Senior Software Engineer | Test Automation');
     const aiSupported = [
       ...testingExperience,
       {
@@ -427,6 +427,22 @@ describe('software testing headlines', () => {
         profileTitle,
         postingTitle,
         experience: [role],
+        mode: 'adaptive',
+      }),
+    ).toBe('Senior Software Engineer | Test Automation');
+    expect(
+      selectResumeHeadline({
+        profileTitle,
+        postingTitle,
+        experience: [
+          {
+            ...role,
+            achievements: [
+              ...role.achievements,
+              'Maintained regression tests for billing workflows.',
+            ],
+          },
+        ],
         mode: 'adaptive',
       }),
     ).toBe('QA Tester | Test Automation');

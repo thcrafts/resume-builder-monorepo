@@ -12,7 +12,7 @@ import { isAbsolute, join } from 'path';
 let wsl: boolean | null = null;
 
 /** True when this backend runs inside WSL (Linux on Windows). */
-export function isWsl(): boolean {
+function isWsl(): boolean {
   if (wsl === null) {
     try {
       wsl =

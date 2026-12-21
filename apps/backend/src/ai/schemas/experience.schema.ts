@@ -22,8 +22,6 @@ export function buildExperienceJsonSchema(options?: {
   } as const;
 }
 
-export const experienceJsonSchema = buildExperienceJsonSchema();
-
 export interface ExperienceChunkResult {
   achievements: string[];
   skills: string[];

@@ -6,7 +6,7 @@ import { Resume } from '../resumes/schemas/resume.schema';
 import { normalizeCompany, normalizeTitle } from './match';
 import { type TypesenseSearch, type TypesenseSearchResult, TypesenseService, tsValue } from './typesense.service';
 
-export const RESUMES_COLLECTION = 'resumes';
+const RESUMES_COLLECTION = 'resumes';
 const PAGE = 250;
 const SYNC_OVERLAP_MS = 2_000;
 const MAX_PAGES = 8; // up to 2,000 hits per search

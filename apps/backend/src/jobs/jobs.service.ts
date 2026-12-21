@@ -28,7 +28,7 @@ import {
 } from './typesense.service';
 
 /** Descriptions shorter than this are treated as missing and enriched on open. */
-export const MIN_DESCRIPTION_CHARS = 200;
+const MIN_DESCRIPTION_CHARS = 200;
 const ENRICH_RETRY_MS = 24 * 3600 * 1000;
 const MAX_FILTER_IDS = 1500;
 const FACET_CACHE_LIMIT = 128;
@@ -59,6 +59,7 @@ export interface JobListItem {
   generation: JobGeneration | null;
 }
 
+/** Response types exported for the jobs controller's inferred return type. */
 export interface JobSection {
   items: JobListItem[];
   total: number;

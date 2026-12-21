@@ -1,7 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
-
-export type JobApplicationDocument = HydratedDocument<JobApplication>;
+import { Types } from 'mongoose';
 
 /** Per-user "applied" / "failed" state for a collected job. */
 @Schema({ timestamps: true })

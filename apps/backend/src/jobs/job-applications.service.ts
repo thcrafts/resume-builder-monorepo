@@ -48,7 +48,7 @@ export interface ResumeJobLink {
   failedAt: Date | null;
 }
 
-export function toState(
+function toState(
   app: Pick<JobApplication, 'appliedAt' | 'failedAt' | 'source' | 'resumeId'>,
 ): ApplicationState {
   return {
@@ -69,7 +69,7 @@ export interface JobGeneration {
 }
 
 /** Resumes older than this no longer flag their job as "generation failed". */
-export const GENERATION_LOOKBACK_MS = 14 * 24 * 3600 * 1000;
+const GENERATION_LOOKBACK_MS = 14 * 24 * 3600 * 1000;
 
 interface GenerationResume {
   _id: unknown;

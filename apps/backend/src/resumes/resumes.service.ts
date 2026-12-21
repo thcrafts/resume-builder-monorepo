@@ -21,7 +21,7 @@ import { normalizeCompany, normalizeTitle } from '../jobs/match';
 import { withAiUsage } from '../openrouter/usage-context';
 
 /** Resume list row: heavy fields are loaded on demand. */
-export type ResumeListItem = Omit<
+type ResumeListItem = Omit<
   Resume,
   | 'resumeJson'
   | 'jobDescription'

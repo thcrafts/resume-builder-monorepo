@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
-export const TYPESENSE_JOBS_COLLECTION = 'jobs';
+const TYPESENSE_JOBS_COLLECTION = 'jobs';
 const UNAVAILABLE =
   'Job search unavailable — is Docker/Typesense running? Start it with `npm run infra:up`.';
 

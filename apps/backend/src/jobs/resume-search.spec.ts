@@ -1,6 +1,7 @@
 import { Types } from 'mongoose';
 
 import { ResumeSearchService } from './resume-search.service';
+import type { TypesenseSearch } from './typesense.service';
 
 describe('ResumeSearchService.toDoc', () => {
   it('indexes list fields plus normalized company/title for exact lookups', () => {
@@ -91,13 +92,16 @@ describe('ResumeSearchService incremental sync', () => {
       createdAt: new Date(),
       updatedAt: new Date(),
     };
-    const exec = jest.fn().mockImplementation(async () => [resume]);
+    const exec = jest.fn(() => Promise.resolve([resume]));
     const find = jest.fn().mockReturnValue({ lean: () => ({ exec }) });
     const importDocuments = jest.fn().mockResolvedValue(0);
-    const service = new ResumeSearchService({ find } as never, {
-      ensureCollection: jest.fn().mockResolvedValue(true),
-      importDocuments,
-    } as never);
+    const service = new ResumeSearchService(
+      { find } as never,
+      {
+        ensureCollection: jest.fn().mockResolvedValue(true),
+        importDocuments,
+      } as never,
+    );
 
     expect(await service.syncUser(userId.toString())).toBe(true);
     expect(await service.syncUser(userId.toString())).toBe(true);
@@ -112,17 +116,28 @@ describe('ResumeSearchService incremental sync', () => {
 
   it('batches independent company and role searches and preserves their intersection', async () => {
     const hits = (...ids: string[]) => ids.map((id) => ({ document: { id } }));
-    const multiSearch = jest.fn().mockResolvedValue([
-      { found: 3, hits: hits('a', 'b', 'c') },
-      { found: 2, hits: hits('c', 'a') },
-    ]);
-    const service = new ResumeSearchService({} as never, { multiSearch } as never);
+    const multiSearch = jest.fn((_searches: TypesenseSearch[]) =>
+      Promise.resolve([
+        { found: 3, hits: hits('a', 'b', 'c') },
+        { found: 2, hits: hits('c', 'a') },
+      ]),
+    );
+    const service = new ResumeSearchService(
+      {} as never,
+      { multiSearch } as never,
+    );
     jest.spyOn(service, 'syncUser').mockResolvedValue(true);
-    const ids = await service.search(new Types.ObjectId().toString(), { companyName: 'Example', roleType: 'Engineer' });
+    const ids = await service.search(new Types.ObjectId().toString(), {
+      companyName: 'Example',
+      roleType: 'Engineer',
+    });
     expect(ids).toEqual(['a', 'c']);
     expect(multiSearch).toHaveBeenCalledTimes(1);
     expect(multiSearch.mock.calls[0][0]).toEqual([
-      expect.objectContaining({ query_by: 'companyName', include_fields: 'id' }),
+      expect.objectContaining({
+        query_by: 'companyName',
+        include_fields: 'id',
+      }),
       expect.objectContaining({ query_by: 'roleType', include_fields: 'id' }),
     ]);
   });

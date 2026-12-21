@@ -190,22 +190,28 @@ describe('SuperAdminGuard', () => {
   });
 });
 
-
 describe('Typesense job list request shapes', () => {
   const params = listJobsSchema.parse({
     from: '2026-11-25T08:00:00.000Z',
     to: '2026-11-26T08:00:00.000Z',
   });
   const setup = () => {
-    const multiSearch = jest.fn().mockImplementation(async (searches: Array<{ facet_by?: string }>) =>
-      searches.map((search) => search.facet_by
-        ? { found: 42, hits: [], facet_counts: [] }
-        : { found: 1, hits: [{ document: { id: 'job', postedAt: 1 } }] }),
+    const multiSearch = jest.fn((searches: Array<{ facet_by?: string }>) =>
+      Promise.resolve(
+        searches.map((search) =>
+          search.facet_by
+            ? { found: 42, hits: [], facet_counts: [] }
+            : { found: 1, hits: [{ document: { id: 'job', postedAt: 1 } }] },
+        ),
+      ),
     );
     const service = new JobsService(
       {} as never,
       { multiSearch } as never,
-      { forRange: async () => new Map(), generationStates: async () => new Map() } as never,
+      {
+        forRange: () => Promise.resolve(new Map()),
+        generationStates: () => Promise.resolve(new Map()),
+      } as never,
       {} as never,
       {} as never,
       { get: () => '' } as never,
@@ -216,22 +222,42 @@ describe('Typesense job list request shapes', () => {
 
   it('polls one ID-only search and skips polling completely for rejected jobs', async () => {
     const { multiSearch, service } = setup();
-    expect(await service.list('user', { ...params, view: 'preview' })).toEqual({ ids: ['job'], total: 1 });
-    expect(multiSearch.mock.calls[0][0]).toEqual([expect.objectContaining({ include_fields: 'id' })]);
-    expect(await service.list('user', { ...params, view: 'preview', outcome: 'failed' })).toEqual({ ids: [], total: 0 });
+    expect(await service.list('user', { ...params, view: 'preview' })).toEqual({
+      ids: ['job'],
+      total: 1,
+    });
+    expect(multiSearch.mock.calls[0][0]).toEqual([
+      expect.objectContaining({ include_fields: 'id' }),
+    ]);
+    expect(
+      await service.list('user', {
+        ...params,
+        view: 'preview',
+        outcome: 'failed',
+      }),
+    ).toEqual({ ids: [], total: 0 });
     expect(multiSearch).toHaveBeenCalledTimes(1);
   });
 
   it('reuses public facets for the same window and omits facets from pagination', async () => {
     const { multiSearch, service } = setup();
     const full = await service.list('user-one', params);
-    const second = await service.list('user-two', { ...params, regions: ['US'] });
+    const second = await service.list('user-two', {
+      ...params,
+      regions: ['US'],
+    });
     expect(full).toMatchObject({ totalInWindow: 42 });
     expect(second).toMatchObject({ totalInWindow: 42 });
     expect(multiSearch.mock.calls[0][0]).toHaveLength(2);
     expect(multiSearch.mock.calls[1][0]).toHaveLength(1);
-    await service.list('user-one', { ...params, view: 'notApplied', notAppliedPage: 2 });
-    expect(multiSearch.mock.calls[2][0]).toEqual([expect.objectContaining({ page: 2 })]);
+    await service.list('user-one', {
+      ...params,
+      view: 'notApplied',
+      notAppliedPage: 2,
+    });
+    expect(multiSearch.mock.calls[2][0]).toEqual([
+      expect.objectContaining({ page: 2 }),
+    ]);
   });
 });
 
@@ -256,14 +282,20 @@ describe('matching a Workable posting by URL', () => {
       const result = {
         limit: () => result,
         lean: () => result,
-        exec: async () => value,
+        exec: () => Promise.resolve(value),
       };
       return result;
     }
-    const find = jest.fn().mockReturnValueOnce(query(exact)).mockReturnValue(query(fallback));
+    const find = jest
+      .fn((_filter: Record<string, unknown>, _projection?: unknown) =>
+        query(fallback),
+      )
+      .mockReturnValueOnce(query(exact));
     const findById = jest.fn().mockReturnValue(query(original));
-    const forJob = jest.fn(async () => null);
-    const appliedBefore = jest.fn(async () => [{ resumeId: 'same-title-resume' }]);
+    const forJob = jest.fn(() => Promise.resolve(null));
+    const appliedBefore = jest.fn(() =>
+      Promise.resolve([{ resumeId: 'same-title-resume' }]),
+    );
     const service = new JobsService(
       { find, findById } as never,
       {} as never,
@@ -276,22 +308,35 @@ describe('matching a Workable posting by URL', () => {
     return { service, find, findById, forJob };
   }
 
-  it.each([overview, overview + 'apply/'])('matches both stored URL forms from %s', async (url) => {
-    const { service, find, forJob } = setup({ exact: [posting] });
-    await expect(service.match('user', { url })).resolves.toMatchObject({
-      job: { id: posting._id, title: posting.title, company: posting.company },
-    });
-    expect(find.mock.calls[0][0]).toEqual({
-      canonicalUrl: { $in: expect.arrayContaining([canonicalUrl, canonicalUrl + '/apply']) },
-    });
-    expect(find).toHaveBeenCalledTimes(1);
-    expect(forJob).toHaveBeenCalledWith('user', posting._id);
-  });
+  it.each([overview, overview + 'apply/'])(
+    'matches both stored URL forms from %s',
+    async (url) => {
+      const { service, find, forJob } = setup({ exact: [posting] });
+      await expect(service.match('user', { url })).resolves.toMatchObject({
+        job: {
+          id: posting._id,
+          title: posting.title,
+          company: posting.company,
+        },
+      });
+      expect(find.mock.calls[0][0]).toEqual({
+        canonicalUrl: {
+          $in: expect.arrayContaining([
+            canonicalUrl,
+            canonicalUrl + '/apply',
+          ]) as unknown,
+        },
+      });
+      expect(find).toHaveBeenCalledTimes(1);
+      expect(forJob).toHaveBeenCalledWith('user', posting._id);
+    },
+  );
 
   it('uses the exact board and shortcode only when the canonical lookup misses', async () => {
     const { service, find } = setup({ fallback: [posting] });
-    await expect(service.match('user', { url: overview + 'apply/' }))
-      .resolves.toMatchObject({ job: { id: posting._id } });
+    await expect(
+      service.match('user', { url: overview + 'apply/' }),
+    ).resolves.toMatchObject({ job: { id: posting._id } });
     expect(find.mock.calls[1][0]).toEqual({
       platformKey: 'workable',
       boardSlug: 'activtrak',
@@ -300,8 +345,13 @@ describe('matching a Workable posting by URL', () => {
   });
 
   it('resolves a duplicate alias to its original posting', async () => {
-    const { service, findById } = setup({ exact: [duplicate], original: posting });
-    await expect(service.match('user', { url: overview })).resolves.toMatchObject({
+    const { service, findById } = setup({
+      exact: [duplicate],
+      original: posting,
+    });
+    await expect(
+      service.match('user', { url: overview }),
+    ).resolves.toMatchObject({
       job: { id: posting._id },
     });
     expect(findById).toHaveBeenCalledWith(posting._id, expect.any(Object));
@@ -312,17 +362,31 @@ describe('matching a Workable posting by URL', () => {
     { fallback: [posting, { ...posting, _id: 'another-job' }] },
     { exact: [duplicate] },
     {},
-  ])('returns no job when the posting cannot be identified uniquely (%j)', async (hits) => {
-    const { service, forJob } = setup(hits);
-    await expect(service.match('user', { url: overview, company: posting.company, title: posting.title }))
-      .resolves.toEqual({ job: null, appliedBefore: [{ resumeId: 'same-title-resume' }] });
-    expect(forJob).not.toHaveBeenCalled();
-  });
+  ])(
+    'returns no job when the posting cannot be identified uniquely (%j)',
+    async (hits) => {
+      const { service, forJob } = setup(hits);
+      await expect(
+        service.match('user', {
+          url: overview,
+          company: posting.company,
+          title: posting.title,
+        }),
+      ).resolves.toEqual({
+        job: null,
+        appliedBefore: [{ resumeId: 'same-title-resume' }],
+      });
+      expect(forJob).not.toHaveBeenCalled();
+    },
+  );
 
   it('never uses the Workable fallback for a different host', async () => {
     const { service, find } = setup({ fallback: [posting] });
-    await expect(service.match('user', { url: overview.replace('workable.com', 'example.test') }))
-      .resolves.toMatchObject({ job: null });
+    await expect(
+      service.match('user', {
+        url: overview.replace('workable.com', 'example.test'),
+      }),
+    ).resolves.toMatchObject({ job: null });
     expect(find).toHaveBeenCalledTimes(1);
   });
 });

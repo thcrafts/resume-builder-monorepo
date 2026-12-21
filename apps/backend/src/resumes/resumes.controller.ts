@@ -121,7 +121,10 @@ export class ResumesController {
       req.user._id,
       filters,
     );
-    const links = await this.jobApplications.linksForResumes(req.user._id, resumes);
+    const links = await this.jobApplications.linksForResumes(
+      req.user._id,
+      resumes,
+    );
     return resumes.map((r) => ({
       ...r,
       job: links.get(String(r._id)) ?? null,
@@ -543,9 +546,16 @@ export class ResumesController {
 
   @UseGuards(JwtAuthGuard)
   @Get('generation-statuses')
-  generationStatuses(@Request() req: AuthedRequest, @Query('ids') ids?: string) {
+  generationStatuses(
+    @Request() req: AuthedRequest,
+    @Query('ids') ids?: string,
+  ) {
     const requested = typeof ids === 'string' ? ids.split(',') : [];
-    if (!requested.length || requested.length > 100 || requested.some((id) => !/^[a-f0-9]{24}$/i.test(id))) {
+    if (
+      !requested.length ||
+      requested.length > 100 ||
+      requested.some((id) => !/^[a-f0-9]{24}$/i.test(id))
+    ) {
       throw new BadRequestException('Provide 1 to 100 resume IDs');
     }
     return this.resumesService.generationStatuses(requested, req.user._id);

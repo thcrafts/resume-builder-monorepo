@@ -57,7 +57,7 @@ export const SPECIALTIES = [
     'Full Stack',
     'full-stack',
     'software',
-    ['full stack', 'fullstack'],
+    ['full stack'],
     /\bfull[- ]?stack\b/i,
   ),
   specialty(
@@ -65,14 +65,7 @@ export const SPECIALTIES = [
     'Frontend',
     'frontend',
     'software',
-    [
-      'frontend',
-      'front end',
-      'front-end',
-      'ui',
-      'user interface',
-      'client side',
-    ],
+    ['frontend', 'ui', 'user interface', 'client side'],
     /\b(?:frontend|front[- ]end|client[- ]side) (?:development|engineering|applications?|features?|components?|interfaces?)|\b(?:user interfaces?|web interfaces?|UI components?|React components?)\b|\b(?:built|developed|implemented|maintained|responsible for) (?:the )?front[- ]?end\b/i,
   ),
   specialty(
@@ -80,7 +73,7 @@ export const SPECIALTIES = [
     'Backend',
     'backend',
     'software',
-    ['backend', 'back end', 'back-end', 'server side', 'server-side'],
+    ['backend', 'server side'],
     /\b(?:back[- ]?end (?:development|engineering|architecture|services?|systems?|logic|applications?)|server[- ]side (?:development|engineering|services?|logic|applications?)|microservices?|API (?:design|development|implementation)|(?:built|build(?:ing)?|develop(?:ed|ing)?|design(?:ed|ing)?|implement(?:ed|ing)?|creat(?:e|ed|ing)|maintain(?:ed|ing)?|work(?:ed|ing)? on|responsible for) (?:\w+ ){0,4}(?:APIs?|back[- ]?end))\b/i,
   ),
   specialty(
@@ -128,12 +121,7 @@ export const SPECIALTIES = [
     'Mobile',
     'mobile',
     'software',
-    [
-      'cross platform mobile',
-      'cross-platform mobile',
-      'mobile application',
-      'mobile',
-    ],
+    ['cross platform mobile', 'mobile application', 'mobile'],
     /\b(?:mobile (?:apps?|applications?|development|features?|UI)|iOS (?:apps?|applications?|features?)|Android (?:apps?|applications?|features?)|cross[- ]platform mobile)\b/i,
   ),
   specialty(
@@ -226,7 +214,7 @@ export const SPECIALTIES = [
     'Real-Time Systems',
     'embedded',
     'software',
-    ['real-time systems', 'real time systems'],
+    ['real-time systems'],
     /\b(?:real[- ]time systems?|RTOS|real[- ]time software)\b/i,
   ),
   specialty(
@@ -440,7 +428,7 @@ export const SPECIALTIES = [
     'RAG',
     'ai',
     'ai',
-    ['rag', 'retrieval augmented generation', 'retrieval-augmented generation'],
+    ['rag', 'retrieval augmented generation'],
     /\b(?:retrieval[- ]augmented generation|RAG (?:pipelines?|systems?|applications?)|retrieval pipelines? for LLMs?)\b/i,
   ),
   specialty(
@@ -603,9 +591,7 @@ export const SPECIALTIES = [
       'systems automation',
       'automation',
       'low code',
-      'low-code',
       'no code',
-      'no-code',
     ],
     /\b(?:workflow automation|automated workflows?|systems automation|automated business processes?|low[- ]code applications?|no[- ]code applications?)\b/i,
     'Automation Engineer',

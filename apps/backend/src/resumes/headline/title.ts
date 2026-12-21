@@ -127,10 +127,8 @@ function readComponents(text: string) {
 
 export interface Role {
   occupation: Occupation;
-  family: string;
   core: string;
   seniority: string;
-  noun: string;
   specialties: Specialty[];
   technologies: Technology[];
   domain?: Domain;
@@ -391,14 +389,8 @@ export function parseRole(title?: string): Role | undefined {
   const testingTitle = [core, ...annotations].join(' ');
   return {
     occupation,
-    family: authority
-      ? 'leadership'
-      : occupation === 'architect'
-        ? 'architecture'
-        : (primary?.family ?? 'software'),
     core,
     seniority,
-    noun: coreNoun || 'Engineer',
     specialties,
     technologies,
     primary,

@@ -16,7 +16,7 @@ import type {
 export type ResumeExperience = NonNullable<ResumeData['experience']>[number];
 
 const WORK_PREFIXES = [
-  /^(?:expos(?:e|ed|ing)|collect(?:ed|ing)?|schedul(?:e|ed|ing)|exercis(?:e|ed|ing)|prevent(?:ed|ing)?|process(?:ed|ing)?|index(?:ed|ing)?|consolidat(?:e|ed|ing)|extract(?:ed|ing)?|transform(?:ed|ing)?|publish(?:ed|ing)?|automat(?:e|ed|ing)|sanitiz(?:e|ed|ing)|escap(?:e|ed|ing)|provision(?:ed|ing)?|synchroniz(?:e|ed|ing)|harden(?:ed|ing)?|program(?:med|ming)?|retriev(?:e|ed|ing))\b/i,
+  /^(?:expos(?:e|ed|ing)|collect(?:ed|ing)?|schedul(?:e|ed|ing)|exercis(?:e|ed|ing)|prevent(?:ed|ing)?|process(?:ed|ing)?|index(?:ed|ing)?|consolidat(?:e|ed|ing)|extract(?:ed|ing)?|transform(?:ed|ing)?|publish(?:ed|ing)?|sanitiz(?:e|ed|ing)|escap(?:e|ed|ing)|provision(?:ed|ing)?|synchroniz(?:e|ed|ing)|harden(?:ed|ing)?|program(?:med|ming)?|retriev(?:e|ed|ing))\b/i,
   /^(?:defin(?:e|ed|ing)|analy[sz](?:e|ed|ing)|optimi[sz](?:e|ed|ing)|evaluat(?:e|ed|ing)|improv(?:e|ed|ing)|configur(?:e|ed|ing)|administer(?:ed|ing)?|train(?:ed|ing)?|monitor(?:ed|ing)?|document(?:ed|ing)?|review(?:ed|ing)?|remediat(?:e|ed|ing)|reconcil(?:e|ed|ing)|r(?:an|un|unning)|supervis(?:e|ed|ing))\b/i,
   /^(?:(?:worked|working|work) (?:on|with)|(?:participated|participating) in|(?:contributed|contributing) to|(?:focused|focusing) on)\b/i,
   /^(?:architect(?:ed|ing)?|build(?:ing)?|built|creat(?:e|ed|ing)|deploy(?:ed|ing)?|design(?:ed|ing)?|develop(?:ed|ing)?|implement(?:ed|ing)?|integrat(?:e|ed|ing)|maintain(?:ed|ing)?|migrat(?:e|ed|ing)|operat(?:e|ed|ing)|refactor(?:ed|ing)?|ship(?:ped|ping)?|writ(?:e|ing)|wrote)\b/i,

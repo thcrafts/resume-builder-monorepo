@@ -36,7 +36,7 @@ export type MatchSemanticEvidence = (
   specialties: readonly string[],
 ) => Promise<SemanticResult>;
 
-export function cosineSimilarity(left: Vector, right: Vector): number {
+function cosineSimilarity(left: Vector, right: Vector): number {
   // The encoder normalizes each vector, so the dot product is cosine similarity.
   let score = 0;
   for (let index = 0; index < left.length; index++)

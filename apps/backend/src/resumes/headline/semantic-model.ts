@@ -28,7 +28,7 @@ export const MODEL_FILES = {
     'afdb6f1a0e45b715d0bb9b11772f032c399babd23bfc31fed1c170afc848bdb1',
 };
 
-export const VECTOR_DIMENSIONS = 384;
+const VECTOR_DIMENSIONS = 384;
 export type Vector = readonly number[];
 export type EncodeSentences = (
   sentences: string[],

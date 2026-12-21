@@ -6,7 +6,6 @@ import {
   currentFontName,
   currentFontSize,
 } from './pdf-doc-internals';
-import * as PDFKit from 'pdfkit';
 import { existsSync } from 'fs';
 import { join } from 'path';
 import {
@@ -48,21 +47,6 @@ export class ResumePDFTemplate5 {
     this.pdfSettings = pdfSettings;
     this.contentWidth = this.pageWidth - 2 * this.marginX;
     this._findFonts();
-  }
-
-  private _normalizeData(data: ResumeData): ResumeData {
-    return {
-      name: data.name || '',
-      title: data.title || '',
-      contact: data.contact || {},
-      summary: data.summary || '',
-      skills: data.skills,
-      experience: data.experience || [],
-      education: data.education || [],
-      certifications: Array.isArray(data.certifications)
-        ? data.certifications
-        : [],
-    };
   }
 
   private _findFonts() {

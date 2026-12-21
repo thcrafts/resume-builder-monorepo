@@ -5,7 +5,6 @@ import {
   currentFontName,
   currentFontSize,
 } from './pdf-doc-internals';
-import * as PDFKit from 'pdfkit';
 import sharp from 'sharp';
 import { existsSync } from 'fs';
 import { join } from 'path';
@@ -60,21 +59,6 @@ export class ResumePDFTemplate2 {
         this.headerImagePath = defaultLogoPath;
       }
     }
-  }
-
-  private _normalizeData(data: ResumeData): ResumeData {
-    return {
-      name: data.name || '',
-      title: data.title || '',
-      contact: data.contact || {},
-      summary: data.summary || '',
-      skills: data.skills,
-      experience: data.experience || [],
-      education: data.education || [],
-      certifications: Array.isArray(data.certifications)
-        ? data.certifications
-        : [],
-    };
   }
 
   private _findFonts() {

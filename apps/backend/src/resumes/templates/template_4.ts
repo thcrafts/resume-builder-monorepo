@@ -6,8 +6,6 @@ import {
   currentFontName,
   currentFontSize,
 } from './pdf-doc-internals';
-import * as PDFKit from 'pdfkit';
-import sharp from 'sharp';
 import { existsSync } from 'fs';
 import { join } from 'path';
 import {
@@ -37,45 +35,16 @@ export class ResumePDFTemplate4 {
   private fontBoldPath: string | null = null;
   private fontItalicPath: string | null = null;
   private fontBoldItalicPath: string | null = null;
-  private headerImagePath: string | null = null;
-  private headerImageAspectRatio: number | null = null;
   private pdfSettings: ResumePdfSettings;
 
   constructor(
     data: ResumeData,
     pdfSettings: ResumePdfSettings = DEFAULT_RESUME_PDF_SETTINGS,
-    headerImagePath?: string,
   ) {
     this.data = normalizeResumeData(data);
     this.pdfSettings = pdfSettings;
     this.contentWidth = this.pageWidth - 2 * this.marginX;
     this._findFonts();
-
-    // Set header image path
-    if (headerImagePath && existsSync(headerImagePath)) {
-      this.headerImagePath = headerImagePath;
-    } else {
-      // Try default logo path in backend root
-      const defaultLogoPath = join(process.cwd(), 'assets', 'template_4.png');
-      if (existsSync(defaultLogoPath)) {
-        this.headerImagePath = defaultLogoPath;
-      }
-    }
-  }
-
-  private _normalizeData(data: ResumeData): ResumeData {
-    return {
-      name: data.name || '',
-      title: data.title || '',
-      contact: data.contact || {},
-      summary: data.summary || '',
-      skills: data.skills,
-      experience: data.experience || [],
-      education: data.education || [],
-      certifications: Array.isArray(data.certifications)
-        ? data.certifications
-        : [],
-    };
   }
 
   private _findFonts() {
@@ -798,63 +767,7 @@ export class ResumePDFTemplate4 {
     doc.moveDown(1);
   }
 
-  private _drawHeaderImage(doc: PDFKit.PDFDocument) {
-    if (
-      this.headerImagePath &&
-      existsSync(this.headerImagePath) &&
-      this.headerImageAspectRatio
-    ) {
-      try {
-        const imageWidth = this.pageWidth;
-        const imageHeight = imageWidth * this.headerImageAspectRatio;
-        const x = 0;
-        const y1 = 0;
-        const y2 = this.pageHeight - imageHeight;
-        const centerX = x + imageWidth / 2;
-        const centerY = y2 + imageHeight / 2;
-
-        doc.save();
-        doc.opacity(0.1);
-        doc.image(this.headerImagePath, x, y1, {
-          width: imageWidth,
-          height: imageHeight,
-          fit: [imageWidth, imageHeight],
-        });
-
-        doc.translate(centerX, centerY);
-        doc.rotate(180);
-        doc.translate(-centerX, -centerY);
-        doc.image(this.headerImagePath, x, y2, {
-          width: imageWidth,
-          height: imageHeight,
-          fit: [imageWidth, imageHeight],
-        });
-        doc.restore();
-      } catch (e) {
-        const errorMessage = e instanceof Error ? e.message : String(e);
-        logger.warn(`Could not draw header image: ${errorMessage}`);
-      }
-    }
-  }
-
-  /** Read the header image ratio before drawing (sharp is async; PDFKit drawing is not). */
-  private async _loadHeaderImageRatio(): Promise<void> {
-    if (this.headerImagePath && existsSync(this.headerImagePath)) {
-      try {
-        const metadata = await sharp(this.headerImagePath).metadata();
-        if (metadata.height && metadata.width) {
-          this.headerImageAspectRatio = metadata.height / metadata.width;
-        }
-      } catch (e) {
-        const errorMessage = e instanceof Error ? e.message : String(e);
-        logger.warn(`Could not read header image dimensions: ${errorMessage}`);
-        this.headerImageAspectRatio = null;
-      }
-    }
-  }
-
-  async generate(): Promise<Buffer> {
-    await this._loadHeaderImageRatio();
+  generate(): Promise<Buffer> {
     return new Promise((resolve, reject) => {
       try {
         const doc = createPdfDocument({

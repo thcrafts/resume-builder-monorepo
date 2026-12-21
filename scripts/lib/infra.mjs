@@ -9,7 +9,7 @@ import { resolve } from 'node:path';
 import { ROOT, sharedEnv } from './env.mjs';
 
 export const isWin = process.platform === 'win32';
-export const DEV_DIR = resolve(ROOT, '.dev');
+const DEV_DIR = resolve(ROOT, '.dev');
 /** Runtime overrides discovered at startup (e.g. Typesense via the WSL IP). */
 export const INFRA_ENV_FILE = resolve(DEV_DIR, 'infra.env');
 
@@ -85,7 +85,7 @@ export function dockerHelp(reason) {
   return isWin ? 'Start Docker Desktop (or the WSL distro that runs Docker).' : 'Start Docker: sudo systemctl start docker';
 }
 
-export function compose(args, { quiet = false } = {}) {
+function compose(args, { quiet = false } = {}) {
   const c = resolveCompose();
   if (!c) return false;
   const r = spawnSync(c.cmd, [...c.pre, ...args], {

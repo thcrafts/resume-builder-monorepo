@@ -8,8 +8,11 @@
   "scripts": {
     "build": "nest build",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
+    "prestart": "npm run headline:setup -- --startup",
     "start": "nest start",
+    "prestart:dev": "npm run headline:setup -- --startup",
     "start:dev": "nest start --watch",
+    "prestart:debug": "npm run headline:setup -- --startup",
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/main",
     "lint": "eslint \"{src,test,scripts}/**/*.ts\" --fix",
@@ -21,6 +24,7 @@
     "sa": "ts-node -r tsconfig-paths/register --transpile-only scripts/super-admin.ts",
     "prompts:eval": "ts-node -r tsconfig-paths/register --transpile-only scripts/prompts-eval.ts",
     "headline:setup": "ts-node --transpile-only scripts/setup-headline-model.ts",
+    "headline:check": "npm run headline:setup -- --check",
     "headline:evaluate": "ts-node --transpile-only scripts/evaluate-headline-semantics.ts"
   },
   "dependencies": {

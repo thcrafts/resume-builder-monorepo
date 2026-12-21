@@ -15,16 +15,27 @@ import {
 const checksum = (bytes: Uint8Array) =>
   createHash('sha256').update(bytes).digest('hex');
 
+const args = new Set(process.argv.slice(2));
+const checkOnly = args.has('--check');
+const startup = args.has('--startup') && !checkOnly;
+
 async function setup() {
+  // A missing model must not leave the normal development startup waiting on
+  // unreliable connectivity. Explicit setup can take longer on slow networks.
+  const startupDownloadSignal = startup
+    ? AbortSignal.timeout(30_000)
+    : undefined;
   for (const [file, expected] of Object.entries(MODEL_FILES)) {
     const path = resolve(MODEL_DIRECTORY, SEMANTIC_MODEL, file);
     const existing = await readFile(path).catch(() => undefined);
     if (existing && checksum(existing) === expected) continue;
+    if (checkOnly)
+      throw new Error(`Missing or invalid local model file: ${file}`);
     console.log(`[headline] Downloading ${file}`);
     const response = await fetch(
       `https://huggingface.co/${SEMANTIC_MODEL}/resolve/${MODEL_REVISION}/${file}`,
       {
-        signal: AbortSignal.timeout(120_000),
+        signal: startupDownloadSignal ?? AbortSignal.timeout(120_000),
       },
     );
     if (!response.ok)
@@ -47,7 +58,8 @@ async function setup() {
     await readReferenceVectors();
     console.log('[headline] Local model and reference embeddings ready.');
     return;
-  } catch {
+  } catch (error) {
+    if (checkOnly) throw error;
     console.log('[headline] Computing reference embeddings on CPU.');
   }
   const encode = await loadSemanticEncoder();
@@ -62,9 +74,14 @@ async function setup() {
 }
 
 setup().catch((error: unknown) => {
-  console.error(
-    '[headline] Setup failed:',
-    error instanceof Error ? error.message : error,
-  );
+  const message = error instanceof Error ? error.message : String(error);
+  if (startup) {
+    console.warn(`[headline] Local semantic matching unavailable: ${message}`);
+    console.warn(
+      '[headline] Continuing with deterministic headline rules. Run npm run headline:setup -w resume-builder-backend to retry.',
+    );
+    return;
+  }
+  console.error('[headline] Setup failed:', message);
   process.exitCode = 1;
 });

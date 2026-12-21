@@ -21,9 +21,9 @@ import { persistNestBase, fillActiveTab, injectContentScript, sendToFrames } fro
 import { getCapture, getToken, saveCapture } from './storage';
 import { showTabOverlay } from './tab-overlay';
 
-export const COMMAND_CAPTURE_JOB = 'capture-job';
-export const COMMAND_CAPTURE_QUESTIONS = 'capture-questions';
-export const COMMAND_FILL_APPLICATION = 'fill-application';
+const COMMAND_CAPTURE_JOB = 'capture-job';
+const COMMAND_CAPTURE_QUESTIONS = 'capture-questions';
+const COMMAND_FILL_APPLICATION = 'fill-application';
 
 const APP = 'Rolefit Apply';
 /** A board description shorter than this is not worth skipping extraction for. */

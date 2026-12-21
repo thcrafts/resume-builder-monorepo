@@ -4,7 +4,7 @@ export function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-export function jitter(min: number, max: number): number {
+function jitter(min: number, max: number): number {
   return min + Math.random() * (max - min);
 }
 
@@ -22,7 +22,7 @@ function pause(min: number, max: number, instantMs: number): Promise<void> {
   return sleep(instant() ? instantMs : jitter(min, max));
 }
 
-export async function pauseBetweenFields(): Promise<void> {
+async function pauseBetweenFields(): Promise<void> {
   await pause(180, 520, 50);
 }
 
@@ -44,12 +44,12 @@ function dispatchInput(el: HTMLElement, extra?: Event): void {
   if (extra) el.dispatchEvent(extra);
 }
 
-export async function scrollIntoView(el: HTMLElement): Promise<void> {
+async function scrollIntoView(el: HTMLElement): Promise<void> {
   el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: instant() ? 'auto' : 'smooth' });
   await pause(150, 280, 0);
 }
 
-export async function focusClick(el: HTMLElement): Promise<void> {
+async function focusClick(el: HTMLElement): Promise<void> {
   await scrollIntoView(el);
   el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
   el.focus();

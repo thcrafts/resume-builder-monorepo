@@ -17,7 +17,7 @@ export interface AtsAdapter {
   workHistoryContainer?(): HTMLElement | null;
 }
 
-export function qs<T extends Element>(
+function qs<T extends Element>(
   selector: string,
   root: ParentNode = document,
 ): T | null {

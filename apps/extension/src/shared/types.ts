@@ -60,15 +60,14 @@ export const DEFAULT_APPLY_DEFAULTS: ApplyDefaults = {
 
 /** Nest origin. Never use :5173 — that is the web app proxy and sharing it breaks resume fetch. */
 export const DEFAULT_API_BASE_URL = 'http://127.0.0.1:3001';
-export const VITE_PROXY_API_BASE_URL = 'http://localhost:5173';
-export const LEGACY_API_BASE_URL = VITE_PROXY_API_BASE_URL;
+const VITE_PROXY_API_BASE_URL = 'http://localhost:5173';
 
 export const NEST_UNREACHABLE_HINT =
   'Could not reach Nest on 127.0.0.1:3001 or localhost:3001. Set API URL to the Vite log target, e.g. http://192.168.x.x:3001. Do not use :5173.';
 
 export function isViteDevProxyUrl(url: string): boolean {
   const trimmed = url.replace(/\/$/, '');
-  if (trimmed === VITE_PROXY_API_BASE_URL || trimmed === LEGACY_API_BASE_URL) {
+  if (trimmed === VITE_PROXY_API_BASE_URL) {
     return true;
   }
   try {
@@ -96,7 +95,7 @@ export interface EducationRow {
   location: string;
 }
 
-export interface QaPair {
+interface QaPair {
   question: string;
   answer: string;
 }
@@ -229,7 +228,7 @@ export interface QuestionCapture {
   hasForm: boolean;
 }
 
-export type CaptureStatus =
+type CaptureStatus =
   | 'idle'
   | 'extracting'
   | 'generating'
@@ -241,7 +240,7 @@ export type CaptureStatus =
   | 'failed';
 
 /** An earlier application to the same company + title (from the web app). */
-export interface AppliedBeforeEntry {
+interface AppliedBeforeEntry {
   kind: 'resume' | 'application';
   company: string;
   title: string;

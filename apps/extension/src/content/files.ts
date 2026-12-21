@@ -17,7 +17,7 @@ const RESUME = /(?<![a-zà-ÿ])(?:r[eé]sum[eé]|cv|curriculum(?:\s+vitae)?|lebe
 const GENERIC = /^(?:attach(?:ment)?s?|upload(?:\s+(?:a\s+)?file)?|file|choose file|browse|drop files? here)?$/i;
 
 /** Which document a file field asks for, from its label, name, id and hints. */
-export function classifyFileField(text: string): FileRole {
+function classifyFileField(text: string): FileRole {
   const words = text.replace(/[_\-.]+/g, ' ');
   if (COVER.test(words)) return 'cover';
   if (RESUME.test(words)) return 'resume';

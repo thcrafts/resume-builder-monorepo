@@ -3,8 +3,9 @@ import {
   createPdfDocument,
   resumePdfInfo,
   drawContactLine,
-  currentFontName,
-  currentFontSize,
+  estimateTextHeight,
+  formatResumeDateRange,
+  formatResumeGraduationDate,
 } from './pdf-doc-internals';
 import { existsSync } from 'fs';
 import { join } from 'path';
@@ -20,48 +21,6 @@ import { normalizeResumeData } from './base-pdf-template';
 const logger = new Logger('ResumePDFTemplate6');
 
 const defaultColor = '#000000';
-
-const MONTH_ABBREVIATIONS = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-] as const;
-
-const MONTH_NAME_TO_ABBREV: Record<string, string> = {
-  jan: 'Jan',
-  january: 'Jan',
-  feb: 'Feb',
-  february: 'Feb',
-  mar: 'Mar',
-  march: 'Mar',
-  apr: 'Apr',
-  april: 'Apr',
-  may: 'May',
-  jun: 'Jun',
-  june: 'Jun',
-  jul: 'Jul',
-  july: 'Jul',
-  aug: 'Aug',
-  august: 'Aug',
-  sep: 'Sep',
-  sept: 'Sep',
-  september: 'Sep',
-  oct: 'Oct',
-  october: 'Oct',
-  nov: 'Nov',
-  november: 'Nov',
-  dec: 'Dec',
-  december: 'Dec',
-};
 
 export class ResumePDFTemplate6 {
   private data: ResumeData;
@@ -89,85 +48,6 @@ export class ResumePDFTemplate6 {
     this.pdfSettings = pdfSettings;
     this.contentWidth = this.pageWidth - 2 * this.marginX;
     this._findFonts();
-  }
-
-  private _formatDatePart(part: string): string {
-    const text = part.trim();
-    if (!text) {
-      return '';
-    }
-
-    if (/^(present|current|now)$/i.test(text)) {
-      return 'Present';
-    }
-
-    const slashMonthYearMatch = text.match(/^(\d{1,2})\/(\d{4})$/);
-    if (slashMonthYearMatch) {
-      const month = Number.parseInt(slashMonthYearMatch[1], 10);
-      const year = slashMonthYearMatch[2];
-      const monthName = MONTH_ABBREVIATIONS[month - 1];
-      if (monthName) {
-        return `${monthName} ${year}`;
-      }
-    }
-
-    const slashFullDateMatch = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-    if (slashFullDateMatch) {
-      const month = Number.parseInt(slashFullDateMatch[1], 10);
-      const year = slashFullDateMatch[3];
-      const monthName = MONTH_ABBREVIATIONS[month - 1];
-      if (monthName) {
-        return `${monthName} ${year}`;
-      }
-    }
-
-    const monthYearMatch = text.match(/^([A-Za-z.]+)\s+(\d{4})$/);
-    if (monthYearMatch) {
-      const monthName =
-        MONTH_NAME_TO_ABBREV[
-          monthYearMatch[1].replace(/\./g, '').toLowerCase()
-        ];
-      if (monthName) {
-        return `${monthName} ${monthYearMatch[2]}`;
-      }
-    }
-
-    return text;
-  }
-
-  private _formatDateRange(dateRange: string): string {
-    const trimmed = dateRange.trim();
-    if (!trimmed) {
-      return '';
-    }
-
-    const rangeMatch = trimmed.match(/^(.+?)\s*(?:-|–|—|\sto\s)\s*(.+)$/i);
-    if (!rangeMatch) {
-      return this._formatDatePart(trimmed);
-    }
-
-    const start = this._formatDatePart(rangeMatch[1]);
-    const end = this._formatDatePart(rangeMatch[2]);
-
-    if (start && end) {
-      return `${start} – ${end}`;
-    }
-
-    return start || end || trimmed;
-  }
-
-  private _formatGraduationDate(dateRange: string): string {
-    const trimmed = dateRange.trim();
-    if (!trimmed) {
-      return '';
-    }
-
-    const rangeMatch = trimmed.match(/^(.+?)\s*(?:-|–|—|\sto\s)\s*(.+)$/i);
-    if (rangeMatch) {
-      return this._formatDatePart(rangeMatch[2]);
-    }
-
-    return this._formatDatePart(trimmed);
   }
 
   private _findFonts() {
@@ -352,89 +232,6 @@ export class ResumePDFTemplate6 {
     doc.moveDown(0.5);
   }
 
-  private _estimateTextHeight(
-    doc: PDFKit.PDFDocument,
-    text: string,
-    width: number,
-    fontSize: number,
-    lineHeight?: number,
-  ): number {
-    const effectiveLineHeight = lineHeight || fontSize * 1.2;
-
-    // Save current font and font size
-    const savedFont = currentFontName(doc);
-    const savedFontSize = currentFontSize(doc);
-
-    // Temporarily set font size for measurement
-    doc.fontSize(fontSize);
-
-    try {
-      // Try to use PDFKit's widthOfString to calculate wrapping
-      const words = text.split(' ');
-      let currentLine = '';
-      let lines = 1;
-
-      for (const word of words) {
-        const testLine = currentLine ? `${currentLine} ${word}` : word;
-        let lineWidth: number;
-
-        try {
-          lineWidth = doc.widthOfString(testLine);
-        } catch {
-          // Fallback: estimate based on average character width
-          // Average character width is approximately 0.6 * fontSize for most fonts
-          const avgCharWidth = fontSize * 0.6;
-          lineWidth = testLine.length * avgCharWidth;
-        }
-
-        if (lineWidth > width) {
-          if (currentLine) {
-            lines++;
-            currentLine = word;
-          } else {
-            // Single word is too long, estimate how many lines it needs
-            let wordWidth: number;
-            try {
-              wordWidth = doc.widthOfString(word);
-            } catch {
-              const avgCharWidth = fontSize * 0.6;
-              wordWidth = word.length * avgCharWidth;
-            }
-            lines += Math.max(1, Math.ceil(wordWidth / width));
-            currentLine = '';
-          }
-        } else {
-          currentLine = testLine;
-        }
-      }
-
-      // Restore font state
-      if (savedFont) {
-        doc.font(savedFont).fontSize(savedFontSize);
-      } else {
-        doc.fontSize(savedFontSize);
-      }
-
-      return lines * effectiveLineHeight;
-    } catch {
-      // If all else fails, use a simple character-based estimation
-      // Restore font state
-      if (savedFont) {
-        doc.font(savedFont).fontSize(savedFontSize);
-      } else {
-        doc.fontSize(savedFontSize);
-      }
-
-      // Estimate: average 80 characters per line for 11pt font at standard width
-      const avgCharsPerLine = Math.floor(width / (fontSize * 0.6));
-      const estimatedLines = Math.max(
-        1,
-        Math.ceil(text.length / avgCharsPerLine),
-      );
-      return estimatedLines * effectiveLineHeight;
-    }
-  }
-
   private _addSummary(doc: PDFKit.PDFDocument) {
     this._addSectionHeader(doc, 'PROFESSIONAL SUMMARY');
     const summary = (this.data.summary || '').replace(/\n/g, ' ');
@@ -470,7 +267,7 @@ export class ResumePDFTemplate6 {
 
       // Estimate height needed for this skill line
       const fontSize = 11;
-      const estimatedHeight = this._estimateTextHeight(
+      const estimatedHeight = estimateTextHeight(
         doc,
         fullText,
         this.contentWidth,
@@ -526,7 +323,7 @@ export class ResumePDFTemplate6 {
       const itemText = String(item).replace(/\n/g, ' ');
       const bulletText = `• ${itemText}`;
       totalContentHeight +=
-        this._estimateTextHeight(
+        estimateTextHeight(
           doc,
           bulletText,
           heightEstimateWidth,
@@ -657,7 +454,7 @@ export class ResumePDFTemplate6 {
       }
 
       const company = exp.company || '';
-      const dateRange = this._formatDateRange(exp.date_range || '');
+      const dateRange = formatResumeDateRange(exp.date_range || '');
       const companyText = company.trim();
 
       // Get current Y position
@@ -777,7 +574,7 @@ export class ResumePDFTemplate6 {
     for (const edu of educationList) {
       const institution = (edu.institution || '').trim();
       const degree = (edu.degree || '').trim();
-      const graduationDate = this._formatGraduationDate(edu.date_range || '');
+      const graduationDate = formatResumeGraduationDate(edu.date_range || '');
       const degreeLine = graduationDate
         ? `${degree} – ${graduationDate}`
         : degree;

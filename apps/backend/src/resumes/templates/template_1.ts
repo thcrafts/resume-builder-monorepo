@@ -4,8 +4,7 @@ import {
   resumePdfInfo,
   drawContactLine,
   graduationLabel,
-  currentFontName,
-  currentFontSize,
+  estimateTextHeight,
 } from './pdf-doc-internals';
 import { existsSync } from 'fs';
 import { join } from 'path';
@@ -232,89 +231,6 @@ export class ResumePDFTemplate1 {
     doc.moveDown(0.5);
   }
 
-  private _estimateTextHeight(
-    doc: PDFKit.PDFDocument,
-    text: string,
-    width: number,
-    fontSize: number,
-    lineHeight?: number,
-  ): number {
-    const effectiveLineHeight = lineHeight || fontSize * 1.2;
-
-    // Save current font and font size
-    const savedFont = currentFontName(doc);
-    const savedFontSize = currentFontSize(doc);
-
-    // Temporarily set font size for measurement
-    doc.fontSize(fontSize);
-
-    try {
-      // Try to use PDFKit's widthOfString to calculate wrapping
-      const words = text.split(' ');
-      let currentLine = '';
-      let lines = 1;
-
-      for (const word of words) {
-        const testLine = currentLine ? `${currentLine} ${word}` : word;
-        let lineWidth: number;
-
-        try {
-          lineWidth = doc.widthOfString(testLine);
-        } catch {
-          // Fallback: estimate based on average character width
-          // Average character width is approximately 0.6 * fontSize for most fonts
-          const avgCharWidth = fontSize * 0.6;
-          lineWidth = testLine.length * avgCharWidth;
-        }
-
-        if (lineWidth > width) {
-          if (currentLine) {
-            lines++;
-            currentLine = word;
-          } else {
-            // Single word is too long, estimate how many lines it needs
-            let wordWidth: number;
-            try {
-              wordWidth = doc.widthOfString(word);
-            } catch {
-              const avgCharWidth = fontSize * 0.6;
-              wordWidth = word.length * avgCharWidth;
-            }
-            lines += Math.max(1, Math.ceil(wordWidth / width));
-            currentLine = '';
-          }
-        } else {
-          currentLine = testLine;
-        }
-      }
-
-      // Restore font state
-      if (savedFont) {
-        doc.font(savedFont).fontSize(savedFontSize);
-      } else {
-        doc.fontSize(savedFontSize);
-      }
-
-      return lines * effectiveLineHeight;
-    } catch {
-      // If all else fails, use a simple character-based estimation
-      // Restore font state
-      if (savedFont) {
-        doc.font(savedFont).fontSize(savedFontSize);
-      } else {
-        doc.fontSize(savedFontSize);
-      }
-
-      // Estimate: average 80 characters per line for 11pt font at standard width
-      const avgCharsPerLine = Math.floor(width / (fontSize * 0.6));
-      const estimatedLines = Math.max(
-        1,
-        Math.ceil(text.length / avgCharsPerLine),
-      );
-      return estimatedLines * effectiveLineHeight;
-    }
-  }
-
   private _addSummary(doc: PDFKit.PDFDocument) {
     this._addSectionHeader(doc, 'PROFESSIONAL SUMMARY');
     const summary = (this.data.summary || '').replace(/\n/g, ' ');
@@ -350,7 +266,7 @@ export class ResumePDFTemplate1 {
 
       // Estimate height needed for this skill line
       const fontSize = 11;
-      const estimatedHeight = this._estimateTextHeight(
+      const estimatedHeight = estimateTextHeight(
         doc,
         fullText,
         this.contentWidth,
@@ -406,7 +322,7 @@ export class ResumePDFTemplate1 {
       const itemText = String(item).replace(/\n/g, ' ');
       const bulletText = `• ${itemText}`;
       totalContentHeight +=
-        this._estimateTextHeight(
+        estimateTextHeight(
           doc,
           bulletText,
           heightEstimateWidth,

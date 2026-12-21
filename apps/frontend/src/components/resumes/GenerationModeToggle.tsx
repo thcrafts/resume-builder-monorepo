@@ -40,7 +40,7 @@ interface Props {
 }
 
 /** Normal (best quality) vs Optimization (cheapest vetted model) for AI resumes. */
-export const GenerationModeToggle: React.FC<Props> = ({ value, onChange, disabled, compact }) => {
+const GenerationModeToggle: React.FC<Props> = ({ value, onChange, disabled, compact }) => {
   const { catalog } = useAiModels();
   const economy = catalog.economyModel;
   return (

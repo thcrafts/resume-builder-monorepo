@@ -98,7 +98,7 @@ export type ListItem =
   | { type: "row"; key: string; resume: ResumeResponse };
 
 /** "Today", "Yesterday", or "Mon, Nov 24" for a resume's local day. */
-export function dayHeading(day: string, today = localDayString()): string {
+function dayHeading(day: string, today = localDayString()): string {
   if (day === today) return "Today";
   const [y, m, d] = today.split("-").map(Number);
   if (day === localDayString(new Date(y, m - 1, d - 1))) return "Yesterday";

@@ -154,7 +154,7 @@ export function resolveModelSelectionInCatalog(
   };
 }
 
-export function getProvider(
+function getProvider(
   catalog: AiModelCatalog | null | undefined,
   providerId: string,
 ): AiProviderOption | undefined {
@@ -176,7 +176,7 @@ export function getRepresentativeModelIdForProvider(
   return getVersionsForProvider(catalog, providerId)[0]?.id ?? providerId;
 }
 
-export function getModelOption(
+function getModelOption(
   catalog: AiModelCatalog | null | undefined,
   aiVersion: string,
   aiModel?: string,
@@ -189,7 +189,7 @@ export function getModelOption(
   );
 }
 
-export function getModelVersionLabel(
+function getModelVersionLabel(
   catalog: AiModelCatalog | null | undefined,
   aiModel: string,
   aiVersion: string,

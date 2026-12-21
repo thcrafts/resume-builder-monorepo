@@ -1,4 +1,4 @@
-export const DUPLICATE_RESUME_DRAFT_KEY = "duplicateResumeDraft";
+const DUPLICATE_RESUME_DRAFT_KEY = "duplicateResumeDraft";
 
 export interface DuplicateResumeDraft {
   companyName: string;

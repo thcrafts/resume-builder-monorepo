@@ -27,7 +27,7 @@ export interface JobListItem {
   generation: JobGeneration | null;
 }
 
-export interface JobGeneration {
+interface JobGeneration {
   status: "generating" | "failed";
   resumeId: string;
 }
@@ -91,7 +91,7 @@ export interface JobDetail {
   appliedBefore: AppliedBeforeEntry[];
 }
 
-export interface AppliedBeforeEntry {
+interface AppliedBeforeEntry {
   kind: "resume" | "application";
   company: string;
   title: string;

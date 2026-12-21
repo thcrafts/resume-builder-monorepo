@@ -1,7 +1,7 @@
 const TOKEN_STORAGE_KEY = 'access_token';
 const EXPIRY_SKEW_SECONDS = 30;
 
-export type JwtPayload = {
+type JwtPayload = {
   exp?: number;
   [key: string]: unknown;
 };
@@ -20,7 +20,7 @@ export function getStoredToken(): string | null {
   return localStorage.getItem(TOKEN_STORAGE_KEY);
 }
 
-export function decodeJwtPayload(token: string): JwtPayload | null {
+function decodeJwtPayload(token: string): JwtPayload | null {
   try {
     const parts = token.split('.');
     if (parts.length !== 3) {

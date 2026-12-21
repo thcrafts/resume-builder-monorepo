@@ -13,7 +13,7 @@ import { Label } from "../ui/label";
 import { Textarea } from "../ui/textarea";
 import { Badge, Spinner } from "../ui/misc";
 
-export interface QuestionsDialogProps {
+interface QuestionsDialogProps {
   open: boolean;
   resumeId: string | null;
   handleClose: () => void;

@@ -23,7 +23,7 @@ import {
 } from '@resume-builder/shared';
 import { withAiUsage } from '../openrouter/usage-context';
 import { ChunkedResumeBuilder } from './chunked-resume.builder';
-import { selectResumeHeadlineDecision } from './resume-headline';
+import { selectResumeHeadlineWithSemantics } from './resume-headline';
 import { JobApplicationsService } from '../jobs/job-applications.service';
 
 /** Per-run choices (Regenerate); unset fields use the user's settings. */
@@ -117,12 +117,13 @@ export class ResumeGenerationService {
       const headlineMode = resolveHeadlineMode(
         overrides.headlineMode ?? resume.headlineMode,
       );
-      const { headline, reason } = selectResumeHeadlineDecision({
-        profileTitle: user.candidateProfile?.professionalTitle,
-        postingTitle: resume.roleType,
-        experience: resumeJson.experience,
-        mode: headlineMode,
-      });
+      const { headline, reason, semanticStatus } =
+        await selectResumeHeadlineWithSemantics({
+          profileTitle: user.candidateProfile?.professionalTitle,
+          postingTitle: resume.roleType,
+          experience: resumeJson.experience,
+          mode: headlineMode,
+        });
 
       const {
         resume: updatedResume,
@@ -141,7 +142,7 @@ export class ResumeGenerationService {
       );
 
       this.logger.log(
-        `Resume ${resumeId} generated (headline mode: ${headlineMode}, headline: ${headline ?? resumeJson.title ?? ''}, reason: ${reason})`,
+        `Resume ${resumeId} generated (headline mode: ${headlineMode}, headline: ${headline ?? resumeJson.title ?? ''}, reason: ${reason}, semantic: ${semanticStatus})`,
       );
 
       // Only a finished resume counts as applying to the job it was built for

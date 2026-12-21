@@ -15,6 +15,7 @@ import { ResumesService } from './resumes.service';
 import type { ResumeData } from './templates';
 
 import { ResumeGenerationService } from './resume-generation.service';
+import { matchSemanticEvidence } from './headline/semantic-matcher';
 
 const postingTitle = 'Senior Java Backend Engineer, Payments';
 const company = {
@@ -118,7 +119,18 @@ function fixture(achievements = defaultAchievements) {
   return { builder, provider };
 }
 
+jest.mock('./headline/semantic-matcher', () => ({
+  matchSemanticEvidence: jest.fn(() =>
+    Promise.resolve({ status: 'unavailable' }),
+  ),
+}));
+
 describe('headline-only generation', () => {
+  beforeEach(() => {
+    jest
+      .mocked(matchSemanticEvidence)
+      .mockResolvedValue({ status: 'unavailable' });
+  });
   const jobDescription = 'Required: Java for backend payment processing.';
   const resume = { jobDescription, roleType: postingTitle };
   const cases: Array<[GenerationMode, HeadlineMode, string]> = [
@@ -268,6 +280,23 @@ describe('headline-only generation', () => {
       balanced: 'Senior Software Engineer',
       adaptive: 'Senior Software Engineer',
     },
+    {
+      name: 'Application Security expressed through semantic evidence',
+      roleType: 'Application Security Engineer',
+      jobDescription:
+        'Application security engineering and prevention of injection attacks.',
+      achievements: [
+        'Prevented script injection by encoding untrusted user input on checkout pages.',
+        'Hardened request handling to prevent unauthorized access to customer records.',
+        'Maintained payment services and documented release procedures.',
+        'Implemented a notification service for transaction status updates.',
+        'Designed endpoints for settlement and reconciliation of payments.',
+        'Updated service-level tests for merchant processing workflows.',
+      ],
+      profileHasTestingNotes: false,
+      balanced: 'Senior Software Engineer | Application Security',
+      adaptive: 'Application Security Engineer',
+    },
   ];
 
   it.each(
@@ -286,6 +315,36 @@ describe('headline-only generation', () => {
       balanced,
       adaptive,
     }) => {
+      if (name === 'Application Security expressed through semantic evidence') {
+        jest
+          .mocked(matchSemanticEvidence)
+          .mockImplementation((statements, specialties) =>
+            Promise.resolve({
+              status: 'used',
+              evidence: {
+                matches: new Map(
+                  specialties.includes('appsec')
+                    ? [
+                        [
+                          'appsec',
+                          new Set(
+                            statements
+                              .filter(({ source }) =>
+                                /^(Prevented script injection|Hardened request handling)/.test(
+                                  source,
+                                ),
+                              )
+                              .map(({ source }) => source),
+                          ),
+                        ],
+                      ]
+                    : [],
+                ),
+                representatives: new Map(),
+              },
+            }),
+          );
+      }
       const generationUser = {
         ...user,
         generationMode: mode,

@@ -13,6 +13,17 @@ export type GenerateProgress = {
 /** Tabs above the list. `rejected` = the job application was marked failed. */
 export type StatusTab = "all" | "completed" | "in_progress" | "failed" | "rejected" | "manual";
 export type ChipFilter = StatusTab | `provider:${string}`;
+type ResumeStatusTab = Exclude<StatusTab, "all" | "manual">;
+
+export interface TabCounts {
+  all: number;
+  completed: number;
+  in_progress: number;
+  failed: number;
+  rejected: number;
+  manual: number;
+  providers: Map<string, number>;
+}
 
 export type SortKey = "newest" | "oldest" | "company" | "role" | "status";
 
@@ -24,7 +35,7 @@ export const SORT_OPTIONS: Array<{ key: SortKey; label: string }> = [
   { key: "status", label: "Status" },
 ];
 
-export function normalizeResumeProvider(aiModel?: string, aiVersion?: string): string {
+function normalizeResumeProvider(aiModel?: string, aiVersion?: string): string {
   if (!aiModel) {
     if (aiVersion?.startsWith("anthropic/")) return "anthropic";
     if (aiVersion?.startsWith("openai/")) return "openai";
@@ -35,7 +46,27 @@ export function normalizeResumeProvider(aiModel?: string, aiVersion?: string): s
   return aiModel.split("/")[0] || aiModel;
 }
 
-export const isRejected = (resume: ResumeResponse) => !!resume.job?.failedAt;
+const isRejected = (resume: ResumeResponse) => !!resume.job?.failedAt;
+
+/** Generation and retry states take precedence. Finished resumes have exactly
+ * one outcome tab, including older rows without a recorded generation status. */
+function statusTabForResume(resume: ResumeResponse): ResumeStatusTab {
+  if (resume.status === "in_progress" || resume.status === "failed") return resume.status;
+  return isRejected(resume) ? "rejected" : "completed";
+}
+
+export function countResumeTabs(resumes: readonly ResumeResponse[]): TabCounts {
+  const counts: TabCounts = { all: resumes.length, completed: 0, in_progress: 0, failed: 0, rejected: 0, manual: 0, providers: new Map() };
+  for (const resume of resumes) {
+    counts[statusTabForResume(resume)]++;
+    if (resume.generationSource === "manual") counts.manual++;
+    else {
+      const provider = normalizeResumeProvider(resume.aiModel, resume.aiVersion);
+      counts.providers.set(provider, (counts.providers.get(provider) ?? 0) + 1);
+    }
+  }
+  return counts;
+}
 
 export const matchesChipFilter = (resume: ResumeResponse, filter: ChipFilter) => {
   switch (filter) {
@@ -44,9 +75,8 @@ export const matchesChipFilter = (resume: ResumeResponse, filter: ChipFilter) =>
     case "completed":
     case "in_progress":
     case "failed":
-      return resume.status === filter;
     case "rejected":
-      return isRejected(resume);
+      return statusTabForResume(resume) === filter;
     case "manual":
       return resume.generationSource === "manual";
     default: {
@@ -98,7 +128,7 @@ export type ListItem =
   | { type: "row"; key: string; resume: ResumeResponse };
 
 /** "Today", "Yesterday", or "Mon, Nov 24" for a resume's local day. */
-export function dayHeading(day: string, today = localDayString()): string {
+function dayHeading(day: string, today = localDayString()): string {
   if (day === today) return "Today";
   const [y, m, d] = today.split("-").map(Number);
   if (day === localDayString(new Date(y, m - 1, d - 1))) return "Yesterday";

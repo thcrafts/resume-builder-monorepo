@@ -107,18 +107,26 @@ export function profileEvidence(user: {
   const profile = user.candidateProfile;
   return [
     profile?.professionalTitle ?? '',
-    ...(Array.isArray(profile?.baselineSkills) ? profile.baselineSkills : []).flatMap(
-      (category) => category?.items ?? [],
+    ...(Array.isArray(profile?.baselineSkills)
+      ? profile.baselineSkills
+      : []
+    ).flatMap((category) => category?.items ?? []),
+    ...(Array.isArray(profile?.certifications)
+      ? profile.certifications
+      : []
+    ).map((certification) =>
+      typeof certification === 'string'
+        ? certification
+        : JSON.stringify(certification),
     ),
-    ...(Array.isArray(profile?.certifications) ? profile.certifications : []).map((certification) =>
-      typeof certification === 'string' ? certification : JSON.stringify(certification),
+    ...(Array.isArray(user.companies) ? user.companies : []).flatMap(
+      (company) => [
+        company?.title,
+        company?.product,
+        company?.mission,
+        company?.context,
+      ],
     ),
-    ...(Array.isArray(user.companies) ? user.companies : []).flatMap((company) => [
-      company?.title,
-      company?.product,
-      company?.mission,
-      company?.context,
-    ]),
   ]
     .filter(Boolean)
     .join('\n');

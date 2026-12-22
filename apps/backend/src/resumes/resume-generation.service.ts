@@ -23,7 +23,7 @@ import {
 } from '@resume-builder/shared';
 import { withAiUsage } from '../openrouter/usage-context';
 import { ChunkedResumeBuilder } from './chunked-resume.builder';
-import { selectResumeHeadline } from './resume-headline';
+import { selectResumeHeadlineWithSemantics } from './resume-headline';
 import { JobApplicationsService } from '../jobs/job-applications.service';
 
 /** Per-run choices (Regenerate); unset fields use the user's settings. */
@@ -112,17 +112,19 @@ export class ResumeGenerationService {
         delete resumeJson.cover_letter;
       }
 
-      // The existing generator and ATS pass use their original title.
-      // Only the exported headline takes the new selection.
+      // Select the headline from the completed experience section after the
+      // existing generator and ATS pass have finished.
       const headlineMode = resolveHeadlineMode(
         overrides.headlineMode ?? resume.headlineMode,
       );
-      const headline = selectResumeHeadline({
-        profileTitle: user.candidateProfile?.professionalTitle,
-        postingTitle: resume.roleType,
-        companies: user.companies ?? [],
-        mode: headlineMode,
-      });
+      const { headline, reason, semanticStatus, semanticDetail } =
+        await selectResumeHeadlineWithSemantics({
+          profileTitle: user.candidateProfile?.professionalTitle,
+          postingTitle: resume.roleType,
+          experience: resumeJson.experience,
+          summary: resumeJson.summary,
+          mode: headlineMode,
+        });
 
       const {
         resume: updatedResume,
@@ -141,7 +143,7 @@ export class ResumeGenerationService {
       );
 
       this.logger.log(
-        `Resume ${resumeId} generated (headline mode: ${headlineMode}, headline: ${headline ?? resumeJson.title ?? ''})`,
+        `Resume ${resumeId} generated (headline mode: ${headlineMode}, headline: ${headline ?? resumeJson.title ?? ''}, reason: ${reason}, semantic: ${semanticStatus}${semanticDetail ? ` (${semanticDetail})` : ''})`,
       );
 
       // Only a finished resume counts as applying to the job it was built for

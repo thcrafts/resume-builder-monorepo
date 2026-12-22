@@ -361,27 +361,30 @@ export class StatsService {
   }
 
   private async latestMonthlyReview() {
-    const doc = await this.connection.collection<{ _id: string; value: object }>('collector_state').findOne(
-      { _id: /^monthly_review:\d{4}-\d{2}$/ },
-      { sort: { _id: -1 }, projection: { value: 1 } },
-    );
+    const doc = await this.connection
+      .collection<{ _id: string; value: object }>('collector_state')
+      .findOne(
+        { _id: /^monthly_review:\d{4}-\d{2}$/ },
+        { sort: { _id: -1 }, projection: { value: 1 } },
+      );
     return doc?.value ?? null;
   }
 
   private async collectorHealth(tz: string) {
     const runs = this.connection.collection<CollectorRunDoc>('collector_runs');
-    const [lastRun, lastCompleted, typesenseUp, monthlyReview] = await Promise.all([
-      runs.findOne(
-        {},
-        { sort: { startedAt: -1 }, projection: { errorSamples: 0 } },
-      ),
-      runs.findOne(
-        { status: { $in: ['completed', 'stopped'] } },
-        { sort: { startedAt: -1 }, projection: { errorSamples: 0 } },
-      ),
-      this.typesense.health(),
-      this.latestMonthlyReview(),
-    ]);
+    const [lastRun, lastCompleted, typesenseUp, monthlyReview] =
+      await Promise.all([
+        runs.findOne(
+          {},
+          { sort: { startedAt: -1 }, projection: { errorSamples: 0 } },
+        ),
+        runs.findOne(
+          { status: { $in: ['completed', 'stopped'] } },
+          { sort: { startedAt: -1 }, projection: { errorSamples: 0 } },
+        ),
+        this.typesense.health(),
+        this.latestMonthlyReview(),
+      ]);
     const today = dateInZone(new Date(), tz);
     const { start, end } = utcCoverage(today, today);
     const jobsToday = await this.jobModel

@@ -55,7 +55,7 @@ export interface ResumeAts {
   unsupported: string[];
 }
 
-export interface ResumeJobLink {
+interface ResumeJobLink {
   id: string;
   url: string;
   title: string;

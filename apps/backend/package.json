@@ -8,8 +8,11 @@
   "scripts": {
     "build": "nest build",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
+    "prestart": "npm run headline:setup -- --startup",
     "start": "nest start",
+    "prestart:dev": "npm run headline:setup -- --startup",
     "start:dev": "nest start --watch",
+    "prestart:debug": "npm run headline:setup -- --startup",
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/main",
     "lint": "eslint \"{src,test,scripts}/**/*.ts\" --fix",
@@ -19,10 +22,13 @@
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:e2e": "jest --config ./test/jest-e2e.json",
     "sa": "ts-node -r tsconfig-paths/register --transpile-only scripts/super-admin.ts",
-    "prompts:eval": "ts-node -r tsconfig-paths/register --transpile-only scripts/prompts-eval.ts"
+    "prompts:eval": "ts-node -r tsconfig-paths/register --transpile-only scripts/prompts-eval.ts",
+    "headline:setup": "ts-node --transpile-only scripts/setup-headline-model.ts",
+    "headline:check": "npm run headline:setup -- --check",
+    "headline:evaluate": "ts-node --transpile-only scripts/evaluate-headline-semantics.ts"
   },
   "dependencies": {
-    "@resume-builder/shared": "*",
+    "@huggingface/transformers": "3.8.1",
     "@nestjs/common": "^11.0.1",
     "@nestjs/config": "^4.0.2",
     "@nestjs/core": "^11.0.1",
@@ -32,6 +38,7 @@
     "@nestjs/platform-express": "^11.0.1",
     "@nestjs/platform-socket.io": "^11.1.14",
     "@nestjs/websockets": "^11.1.14",
+    "@resume-builder/shared": "*",
     "bcrypt": "^6.0.0",
     "mongoose": "^9.1.3",
     "passport-jwt": "^4.0.1",

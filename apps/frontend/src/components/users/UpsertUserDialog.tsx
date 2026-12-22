@@ -45,7 +45,7 @@ const schema = yup
   })
   .required();
 
-export interface UpsertUserDialogProps {
+interface UpsertUserDialogProps {
   open: boolean;
   user?: UserResponse;
   handleClose: () => void;

@@ -17,7 +17,7 @@ function isLoopback(address: string): boolean {
 let ownCache: { at: number; addresses: Set<string> } | null = null;
 
 /** Addresses of this computer's network interfaces (cached briefly). */
-export function ownAddresses(): Set<string> {
+function ownAddresses(): Set<string> {
   if (ownCache && Date.now() - ownCache.at < 60_000) return ownCache.addresses;
   const addresses = new Set<string>();
   for (const list of Object.values(networkInterfaces())) {

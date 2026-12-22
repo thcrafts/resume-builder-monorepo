@@ -3,7 +3,7 @@ import type { AtsAdapter } from '../adapters/types';
 import { visible } from '../adapters/types';
 import { inferSemantic } from './matcher';
 
-export type FieldKind =
+type FieldKind =
   | 'text'
   | 'textarea'
   | 'select'
@@ -27,7 +27,7 @@ export interface DiscoveredField {
 const CONTROL = 'input, select, textarea, button, [role="combobox"], [role="listbox"], [contenteditable="true"]';
 const REQUIRED_MARK = /\s*(\*|✱|\(required\)|required)\s*$/i;
 
-export function cleanLabel(text: string): string {
+function cleanLabel(text: string): string {
   let out = text.replace(/\s+/g, ' ').trim();
   // "Email *", "Full name ✱", "Phone (required)" → the question only.
   for (let i = 0; i < 3 && REQUIRED_MARK.test(out); i += 1) out = out.replace(REQUIRED_MARK, '').trim();
@@ -197,7 +197,7 @@ export function labelFor(el: HTMLElement): string {
 }
 
 /** Contact / identity fields: filled from the profile, never AI-answered. */
-export const PROFILE_KEYS = new Set<SemanticKey>([
+const PROFILE_KEYS = new Set<SemanticKey>([
   'first_name',
   'last_name',
   'full_name',
@@ -219,7 +219,7 @@ export const PROFILE_KEYS = new Set<SemanticKey>([
 ]);
 
 /** Reads as a question, not a one-word form field ("Phone"). */
-export function questionLike(label: string): boolean {
+function questionLike(label: string): boolean {
   return /\?\s*$/.test(label) || label.split(/\s+/).length >= 6;
 }
 

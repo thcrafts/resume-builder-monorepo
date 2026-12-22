@@ -44,22 +44,3 @@ export function bestMatch<T>(
   }
   return best;
 }
-
-export function pickResumeByPage(
-  resumes: Array<{ companyName: string; roleType: string }>,
-  companyGuess: string,
-  roleGuess: string,
-): number {
-  let bestIndex = 0;
-  let best = -1;
-  resumes.forEach((resume, index) => {
-    const company = tokenOverlap(companyGuess, resume.companyName);
-    const role = tokenOverlap(roleGuess, resume.roleType);
-    const score = company * 0.7 + role * 0.3;
-    if (score > best) {
-      best = score;
-      bestIndex = index;
-    }
-  });
-  return bestIndex;
-}

@@ -28,12 +28,13 @@ import {
 } from './typesense.service';
 
 /** Descriptions shorter than this are treated as missing and enriched on open. */
-export const MIN_DESCRIPTION_CHARS = 200;
+const MIN_DESCRIPTION_CHARS = 200;
 const ENRICH_RETRY_MS = 24 * 3600 * 1000;
 const MAX_FILTER_IDS = 1500;
 const FACET_CACHE_LIMIT = 128;
 const FACET_CACHE_MS = 30_000;
-const JOB_LIST_FIELDS = 'id,title,company,url,location,regions,platform,postedAt,hasSalary,closed,employmentType';
+const JOB_LIST_FIELDS =
+  'id,title,company,url,location,regions,platform,postedAt,hasSalary,closed,employmentType';
 /** Same rule as the collector: a "Location: X / hybrid" line beats an ATS remote flag. */
 const NON_REMOTE_LOCATION_LINE =
   /\b(?:location|work(?:place)? (?:type|model|arrangement)|working pattern)\s*[:-]\s*[^.\n]{0,60}?\b(?:hybrid|on[- ]?site|in[- ]?office)\b/i;
@@ -59,6 +60,7 @@ export interface JobListItem {
   generation: JobGeneration | null;
 }
 
+/** Response types exported for the jobs controller's inferred return type. */
 export interface JobSection {
   items: JobListItem[];
   total: number;
@@ -124,7 +126,10 @@ export function selectGeneratingIds(
 export class JobsService {
   private readonly logger = new Logger(JobsService.name);
   private readonly enrichModel: string;
-  private readonly facets = new Map<string, { expiresAt: number; result: TypesenseSearchResult }>();
+  private readonly facets = new Map<
+    string,
+    { expiresAt: number; result: TypesenseSearchResult }
+  >();
   private readonly enriching = new Map<string, Promise<void>>();
 
   constructor(
@@ -196,8 +201,13 @@ export class JobsService {
       ].join(' && '),
     };
     if (dto.view === 'preview') {
-      const [result] = await this.typesense.multiSearch([{ ...notApplied, include_fields: 'id' }]);
-      return { ids: (result?.hits ?? []).map(({ document }) => document.id), total: result?.found ?? 0 };
+      const [result] = await this.typesense.multiSearch([
+        { ...notApplied, include_fields: 'id' },
+      ]);
+      return {
+        ids: (result?.hits ?? []).map(({ document }) => document.id),
+        total: result?.found ?? 0,
+      };
     }
     // At most a handful (generation is capped per user): one page, no paging.
     const generating: TypesenseSearch | null = generatingIds.length
@@ -233,7 +243,8 @@ export class JobsService {
     };
     const facetKey = JSON.stringify(facets);
     const cached = !dto.view ? this.facets.get(facetKey) : undefined;
-    const cachedFacets = cached && cached.expiresAt > Date.now() ? cached.result : null;
+    const cachedFacets =
+      cached && cached.expiresAt > Date.now() ? cached.result : null;
 
     // When "Rejected only" is selected, only the applied section is relevant.
     const rejectedOnly = dto.outcome === 'failed';
@@ -252,10 +263,13 @@ export class JobsService {
     const facetResult = cachedFacets ?? byIndex[3];
     if (!cachedFacets && facetResult?.facet_counts) {
       this.facets.delete(facetKey);
-      this.facets.set(facetKey, { expiresAt: Date.now() + FACET_CACHE_MS, result: facetResult });
+      this.facets.set(facetKey, {
+        expiresAt: Date.now() + FACET_CACHE_MS,
+        result: facetResult,
+      });
       if (this.facets.size > FACET_CACHE_LIMIT) {
-        const oldest = this.facets.keys().next().value;
-        if (oldest !== undefined) this.facets.delete(oldest);
+        const oldest = this.facets.keys().next();
+        if (!oldest.done) this.facets.delete(oldest.value);
       }
     }
 
@@ -304,7 +318,11 @@ export class JobsService {
   ) {
     const keys = input.url ? urlMatchCandidates(input.url) : [];
     const projection = {
-      title: 1, company: 1, url: 1, closedAt: 1, duplicateOf: 1,
+      title: 1,
+      company: 1,
+      url: 1,
+      closedAt: 1,
+      duplicateOf: 1,
     };
     const hitLimit = 5;
     let hits = keys.length
@@ -320,7 +338,9 @@ export class JobsService {
         // Company feeds store the board slug and Workable shortcode separately.
         // The collector's platformKey/boardSlug index bounds the fallback to that board.
         const { boardSlug, code } = workable;
-        const codes = [...new Set([code, code.toUpperCase(), code.toLowerCase()])];
+        const codes = [
+          ...new Set([code, code.toUpperCase(), code.toLowerCase()]),
+        ];
         hits = await this.jobModel
           .find(
             { platformKey: 'workable', boardSlug, externalId: { $in: codes } },
@@ -336,7 +356,7 @@ export class JobsService {
     const identities = new Set(hits.map((hit) => hit.duplicateOf ?? hit._id));
     let job =
       identities.size === 1 && hits.length < hitLimit
-        ? hits.find((hit) => !hit.duplicateOf) ?? hits[0]
+        ? (hits.find((hit) => !hit.duplicateOf) ?? hits[0])
         : null;
     if (job?.duplicateOf) {
       const original = await this.jobModel

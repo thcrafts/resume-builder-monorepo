@@ -1,4 +1,4 @@
-export function getFrontendOrigins(): string[] | true {
+function getFrontendOrigins(): string[] | true {
   const configuredOrigins = (process.env.FRONTEND_URL || '')
     .split(',')
     .map((origin) => origin.trim())

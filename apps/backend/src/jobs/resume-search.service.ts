@@ -4,9 +4,14 @@ import { Model, Types } from 'mongoose';
 
 import { Resume } from '../resumes/schemas/resume.schema';
 import { normalizeCompany, normalizeTitle } from './match';
-import { type TypesenseSearch, type TypesenseSearchResult, TypesenseService, tsValue } from './typesense.service';
+import {
+  type TypesenseSearch,
+  type TypesenseSearchResult,
+  TypesenseService,
+  tsValue,
+} from './typesense.service';
 
-export const RESUMES_COLLECTION = 'resumes';
+const RESUMES_COLLECTION = 'resumes';
 const PAGE = 250;
 const SYNC_OVERLAP_MS = 2_000;
 const MAX_PAGES = 8; // up to 2,000 hits per search
@@ -50,7 +55,10 @@ type IndexedResume = Pick<
 export class ResumeSearchService implements OnModuleInit {
   private readonly logger = new Logger(ResumeSearchService.name);
   private ready = false;
-  private readonly syncState = new Map<string, { since: Date; recent: Map<string, string> }>();
+  private readonly syncState = new Map<
+    string,
+    { since: Date; recent: Map<string, string> }
+  >();
   private readonly syncing = new Map<string, Promise<boolean>>();
 
   constructor(
@@ -105,7 +113,11 @@ export class ResumeSearchService implements OnModuleInit {
             userId: new Types.ObjectId(userId),
             // 2s overlap: writes that land while we read are picked up next time.
             ...(previous
-              ? { updatedAt: { $gte: new Date(previous.since.getTime() - SYNC_OVERLAP_MS) } }
+              ? {
+                  updatedAt: {
+                    $gte: new Date(previous.since.getTime() - SYNC_OVERLAP_MS),
+                  },
+                }
               : {}),
           },
           {
@@ -125,13 +137,19 @@ export class ResumeSearchService implements OnModuleInit {
       for (const resume of changed) {
         const doc = ResumeSearchService.toDoc(resume);
         const signature = JSON.stringify(doc);
-        if (resume.updatedAt && +resume.updatedAt >= +startedAt - SYNC_OVERLAP_MS) {
+        if (
+          resume.updatedAt &&
+          +resume.updatedAt >= +startedAt - SYNC_OVERLAP_MS
+        ) {
           recent.set(doc.id, signature);
         }
         if (previous?.recent.get(doc.id) !== signature) docs.push(doc);
       }
       if (docs.length) {
-        const failed = await this.typesense.importDocuments(RESUMES_COLLECTION, docs);
+        const failed = await this.typesense.importDocuments(
+          RESUMES_COLLECTION,
+          docs,
+        );
         if (failed) {
           this.logger.warn(`${failed} resume(s) failed to index`);
           return false;
@@ -171,21 +189,39 @@ export class ResumeSearchService implements OnModuleInit {
       include_fields: 'id',
       highlight_fields: 'none',
     });
-    const ids = (result: TypesenseSearchResult) => (result.hits ?? []).map(({ document }) => document.id);
-    const first = await this.typesense.multiSearch(queries.map((_, i) => page(i, 1)), RESUMES_COLLECTION);
+    const ids = (result: TypesenseSearchResult) =>
+      (result.hits ?? []).map(({ document }) => document.id);
+    const first = await this.typesense.multiSearch(
+      queries.map((_, i) => page(i, 1)),
+      RESUMES_COLLECTION,
+    );
     const matches = first.map(ids);
-    const remaining = first.flatMap((result, i) => Array.from(
-      { length: Math.max(0, Math.min(MAX_PAGES, Math.ceil(result.found / PAGE)) - 1) },
-      (_, offset) => ({ i, search: page(i, offset + 2) }),
-    ));
+    const remaining = first.flatMap((result, i) =>
+      Array.from(
+        {
+          length: Math.max(
+            0,
+            Math.min(MAX_PAGES, Math.ceil(result.found / PAGE)) - 1,
+          ),
+        },
+        (_, offset) => ({ i, search: page(i, offset + 2) }),
+      ),
+    );
     if (remaining.length) {
-      const results = await this.typesense.multiSearch(remaining.map(({ search }) => search), RESUMES_COLLECTION);
-      results.forEach((result, i) => matches[remaining[i].i].push(...ids(result)));
+      const results = await this.typesense.multiSearch(
+        remaining.map(({ search }) => search),
+        RESUMES_COLLECTION,
+      );
+      results.forEach((result, i) =>
+        matches[remaining[i].i].push(...ids(result)),
+      );
     }
     return matches;
   }
 
-  private async searchIds(params: Pick<TypesenseSearch, 'q' | 'query_by' | 'filter_by'>): Promise<string[]> {
+  private async searchIds(
+    params: Pick<TypesenseSearch, 'q' | 'query_by' | 'filter_by'>,
+  ): Promise<string[]> {
     const [ids] = await this.searchIdsByField([params]);
     return ids;
   }

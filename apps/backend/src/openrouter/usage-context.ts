@@ -3,7 +3,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import type { GenerationMode } from '@resume-builder/shared';
 
 /** What an OpenRouter call was made for (recorded with its cost). */
-export type AiUsagePurpose =
+type AiUsagePurpose =
   | 'resume'
   | 'cover-letter'
   | 'questions'

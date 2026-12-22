@@ -14,8 +14,8 @@ import re
 from collections import Counter
 from pathlib import Path
 from urllib.parse import urlparse
-from . import net
 
+from . import net
 from .config import DATA_DIR
 
 SEED_DIR = Path(__file__).resolve().parent / "seeds"

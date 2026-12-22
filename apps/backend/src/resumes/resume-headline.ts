@@ -1,534 +1,748 @@
 import {
   resolveHeadlineMode,
   textHasKeyword,
-  type CompanyEntry,
   type HeadlineMode,
 } from '@resume-builder/shared';
+import {
+  COMPOSITE_SPECIALTIES,
+  getSpecialty,
+  type Specialty,
+  type Technology,
+} from './headline/catalog';
+import {
+  applySemanticEvidence,
+  collectResumeEvidence,
+  countSpecialtyWork,
+  semanticWorkStatements,
+  specialtySupport,
+  supportsDomain,
+  technologySupport,
+  supportsTransferableOccupation,
+  testingEvidence,
+  type ResumeEvidence,
+  type ResumeExperience,
+} from './headline/evidence';
+import {
+  matchSemanticEvidence,
+  type MatchSemanticEvidence,
+  type SemanticStatus,
+} from './headline/semantic-matcher';
+import {
+  normalizeTitle,
+  parseRole,
+  readProfession,
+  readUnclassifiedProfession,
+  specialtyLabel,
+  type Role,
+  type UnclassifiedProfession,
+} from './headline/title';
 
-const OCCUPATIONS = [
-  {
-    id: 'software',
-    names:
-      /^(?:software (?:development )?engineer|software developer|software programmer|application (?:engineer|developer)|swe|sde)$/i,
-  },
-  {
-    id: 'software-testing',
-    names:
-      /^(?:(?:software )?(?:qa|quality assurance|test|testing|manual|manual qa|automation|automation qa|qa automation|test automation|automation test) (?:engineer|tester|analyst|specialist)|software (?:tester|quality engineer)|software (?:development )?engineer in test|sdet)$/i,
-  },
-  { id: 'data-engineer', names: /^(?:data engineer|data pipeline engineer)$/i },
-  { id: 'data-analyst', names: /^data (?:analyst|analytics analyst)$/i },
-  { id: 'data-scientist', names: /^data scientist$/i },
-  {
-    id: 'designer',
-    names: /^(?:product|UX|UI\/UX|user experience) designer$/i,
-  },
-  { id: 'researcher', names: /^(?:UX|user experience|user) researcher$/i },
-  { id: 'product-manager', names: /^product manager$/i },
-  { id: 'project-manager', names: /^project manager$/i },
-  { id: 'engineering-manager', names: /^(?:software )?engineering manager$/i },
-  { id: 'accountant', names: /^(?:financial )?accountant$/i },
-  { id: 'tax-accountant', names: /^tax accountant$/i },
-] as const;
-
-type Occupation = (typeof OCCUPATIONS)[number]['id'];
-const FOCUS_LABELS = {
-  'full-stack': 'Full Stack',
-  frontend: 'Frontend',
-  backend: 'Backend',
-  mobile: 'Mobile',
-  web: 'Web',
-  platform: 'Platform',
-} as const;
-type Focus = keyof typeof FOCUS_LABELS;
-
-const TECHNOLOGIES = [
-  { label: 'Java', names: /^java$/i },
-  { label: 'Python', names: /^python$/i },
-  { label: 'JavaScript', names: /^(?:javascript|js)$/i },
-  { label: 'TypeScript', names: /^(?:typescript|ts)$/i },
-  { label: 'React', names: /^react(?:\.?js)?$/i },
-  { label: 'Angular', names: /^angular$/i },
-  { label: 'Vue', names: /^vue(?:\.?js)?$/i },
-  { label: 'Node.js', names: /^node(?:[. ]?js)?$/i },
-  { label: '.NET', names: /^\.?net(?: core)?$/i },
-  { label: 'C#', names: /^c#$/i },
-  { label: 'C++', names: /^c\+\+$/i },
-  { label: 'Kotlin', names: /^kotlin$/i },
-  { label: 'Swift', names: /^swift$/i },
-  { label: 'Go', names: /^(?:go|golang)$/i },
-  { label: 'Ruby', names: /^ruby$/i },
-  { label: 'PHP', names: /^php$/i },
-  { label: 'Rust', names: /^rust$/i },
-] as const;
-type Technology = (typeof TECHNOLOGIES)[number]['label'];
-
-const DOMAINS = [
-  {
-    label: 'Payments',
-    names: /^(?:payments|payment processing)$/i,
-    work: /\b(?:payment (?:processing|systems?|gateways?|APIs?)|payments platform|card transactions?)\b/i,
-  },
-  {
-    label: 'E-commerce',
-    names: /^(?:e[- ]?commerce|online retail)$/i,
-    work: /\b(?:e[- ]?commerce|online retail|online shopping)\b/i,
-  },
-  {
-    label: 'Healthcare',
-    names: /^(?:healthcare|health care|healthtech)$/i,
-    work: /\b(?:healthcare|health care|healthtech|electronic health records?|clinical systems?)\b/i,
-  },
-  {
-    label: 'Financial Services',
-    names: /^(?:financial services|banking|fintech)$/i,
-    work: /\b(?:financial services|banking|fintech|banking systems?)\b/i,
-  },
-  {
-    label: 'Logistics',
-    names: /^(?:logistics|supply chain)$/i,
-    work: /\b(?:logistics|supply chain|warehouse management)\b/i,
-  },
-] as const;
-type Domain = (typeof DOMAINS)[number];
-
-const SENIORITY =
-  /^(Intern|Junior|Associate|Mid-Level|Senior|Staff|Principal|Lead)\s+/i;
-const EMPLOYER_LEVEL =
-  /\s+(?:(?:level|grade|l)\s*)?(?:[1-9]\d?|I|II|III|IV|V|VI)$/i;
-const WORK_ANNOTATION =
-  /^(?:remote|hybrid|on[- ]?site|full[- ]?time|part[- ]?time|contract)\b/i;
-
-const FRONTEND_WORK =
-  /\b(?:(?:front[- ]?end|client[- ]side) (?:development|engineering|applications?|features?|components?|interfaces?)|user interfaces?|web interfaces?|UI components?|React components?|(?:built|build(?:ing)?|develop(?:ed|ing)?|design(?:ed|ing)?|implement(?:ed|ing)?|maintain(?:ed|ing)?|work(?:ed|ing)? on|responsible for) (?:the )?front[- ]?end)\b/i;
-const BACKEND_WORK =
-  /\b(?:back[- ]?end (?:development|engineering|architecture|services?|systems?|logic|applications?)|server[- ]side (?:development|engineering|services?|logic|applications?)|microservices?|API (?:design|development|implementation)|(?:built|build(?:ing)?|develop(?:ed|ing)?|design(?:ed|ing)?|implement(?:ed|ing)?|creat(?:e|ed|ing)|maintain(?:ed|ing)?|work(?:ed|ing)? on|responsible for) (?:\w+ ){0,4}(?:APIs?|back[- ]?end))\b/i;
-const FOCUS_WORK: Record<Exclude<Focus, 'full-stack'>, RegExp> = {
-  frontend: FRONTEND_WORK,
-  backend: BACKEND_WORK,
-  mobile: /\b(?:mobile (?:apps?|applications?|development)|iOS|Android)\b/i,
-  web: /\b(?:web (?:apps?|applications?|development)|websites?)\b/i,
-  platform:
-    /\b(?:platform engineering|developer platforms?|infrastructure platforms?)\b/i,
-};
-const APPLIED_WORK =
-  /^(?:(?:worked|working|work) (?:on|with)|(?:participated|participating) in|(?:contributed|contributing) to|(?:focused|focusing) on|architect(?:ed|ing)?|build(?:ing)?|built|creat(?:e|ed|ing)|deploy(?:ed|ing)?|design(?:ed|ing)?|develop(?:ed|ing)?|implement(?:ed|ing)?|integrat(?:e|ed|ing)|maintain(?:ed|ing)?|migrat(?:e|ed|ing)|operat(?:e|ed|ing)|refactor(?:ed|ing)?|ship(?:ped|ping)?|writ(?:e|ing)|wrote|test(?:ed|ing)?|automate[ds]?|automating|perform(?:ed|ing)?|execut(?:e|ed|ing)|conduct(?:ed|ing)?|validat(?:e|ed|ing)|us(?:e|ed|ing)|manag(?:e|ed|ing)|lead(?:ing)?|led|own(?:ed|ing)?|support(?:ed|ing)?)\b/i;
-const RESPONSIBILITY =
-  /^(?:responsible for|tasked with|(?:my |our )?responsibilities(?: include[d]?| were|:)|(?:front[- ]?end(?: (?:and|&) back[- ]?end)?|back[- ]?end(?: (?:and|&) front[- ]?end)?|full[- ]?stack|mobile|web|software|test|quality assurance) (?:development|engineering|testing|automation|design)|manual testing|automated testing)(?:\b|(?<=:))/i;
-const TEST_AUTOMATION_WORK =
-  /\b(?:test automation|automation tests?|automated (?:testing|(?:API |UI |integration |end[- ]to[- ]end |regression )?tests?|test cases?|test suites?)|automat(?:ed|ing|e|ion of) (?:\w+ ){0,3}tests?|(?:end[- ]to[- ]end|e2e|regression|integration) test(?:s| suites?)? (?:with|using|in) (?:playwright|selenium|cypress|appium|puppeteer|testcafe))\b/i;
-const MANUAL_TEST_WORK =
-  /\b(?:manual (?:(?:and|&) automat(?:ed|ion) )?(?:testing|tests?|test cases?)|exploratory testing)\b/i;
-const GENERAL_QA_WORK =
-  /\b(?:quality assurance|software testing|QA testing|regression testing|acceptance testing|test plans?|test case (?:design|execution)|defect (?:tracking|triage))\b/i;
-const AI_TEST_WORK =
-  /\b(?:AI[- ]assisted testing|AI[- ]powered testing|AI[- ]generated test (?:cases|scripts)|(?:AI|LLMs?) (?:to|for) (?:generate|generating|design|designing|automate|automating) test)\b/i;
-const PEOPLE_MANAGEMENT =
-  /^(?:(?:I|we)\s+)?(?:managed|supervised) (?:(?:a team of|a|our|my|\d+) )?(?:software engineers|engineers|engineering team|software developers|direct reports)\b/i;
-const USER_RESEARCH =
-  /^(?:(?:I|we)\s+)?(?:conducted|ran|led)\b.*\b(?:user research|usability tests?|user interviews)\b/i;
-
-function normalizeTitle(title?: string): string {
-  return (title ?? '')
-    .trim()
-    .replace(/\s+/g, ' ')
-    .replace(/\bSr\b\.?/gi, 'Senior')
-    .replace(/\bJr\b\.?/gi, 'Junior')
-    .replace(/\bFull[\s-]?stack\b/gi, 'Full Stack')
-    .replace(/\bFront[\s-]?end\b/gi, 'Frontend')
-    .replace(/\bBack[\s-]?end\b/gi, 'Backend');
+type SelectionReason =
+  | 'strict'
+  | 'missing-profile-title'
+  | 'ambiguous-or-unknown-title'
+  | 'original-identity'
+  | 'insufficient-generated-evidence'
+  | 'supported-specialty'
+  | 'supported-partial-specialty'
+  | 'supported-occupation';
+interface HeadlineDecision {
+  headline: string | undefined;
+  mode: HeadlineMode;
+  reason: SelectionReason;
+  semanticStatus?: SemanticStatus;
+  semanticDetail?: string;
 }
 
-function readFocus(value: string): Focus | undefined {
-  return (Object.keys(FOCUS_LABELS) as Focus[]).find(
-    (id) => FOCUS_LABELS[id].toLowerCase() === value.toLowerCase(),
+interface HeadlineInput {
+  profileTitle?: string;
+  postingTitle?: string;
+  experience?: readonly ResumeExperience[];
+  summary?: string;
+  mode?: HeadlineMode;
+}
+
+function relatedTechnical(profile: Role | undefined): boolean {
+  return (
+    !!profile &&
+    [
+      'software',
+      'ai',
+      'cloud',
+      'data-engineer',
+      'data-analyst',
+      'data-scientist',
+      'database-admin',
+      'software-testing',
+      'security',
+      'architect',
+      'technical-lead',
+    ].includes(profile.occupation)
   );
 }
 
-function readTechnology(value: string): Technology | undefined {
-  return TECHNOLOGIES.find(({ names }) => names.test(value))?.label;
+function appendSpecialty(title: string, label: string): string {
+  return textHasKeyword(title, label) ? title : title + ' | ' + label;
 }
 
-function readSoftwareSpecialty(value: string):
-  | {
-      focus?: Focus;
-      technology?: Technology;
-    }
-  | undefined {
-  const focus = readFocus(value);
-  const technology = readTechnology(value);
-  if (focus || technology) return { focus, technology };
-
-  for (const [id, label] of Object.entries(FOCUS_LABELS)) {
-    const prefix = value.toLowerCase().startsWith(label.toLowerCase() + ' ');
-    const suffix = value.toLowerCase().endsWith(' ' + label.toLowerCase());
-    const remaining = prefix
-      ? value.slice(label.length + 1)
-      : suffix
-        ? value.slice(0, -label.length - 1)
-        : '';
-    const tech = readTechnology(remaining);
-    if (tech) return { focus: id as Focus, technology: tech };
-  }
-  return undefined;
-}
-
-interface Role {
-  occupation: Occupation;
-  core: string;
-  seniority: string;
-  focus?: Focus;
-  technology?: Technology;
-  domain?: Domain;
-  testing?: {
-    automation: boolean;
-    manual: boolean;
-    aiAssisted: boolean;
-  };
-}
-
-function parseRole(title?: string): Role | undefined {
-  const [first, ...annotations] = normalizeTitle(title)
-    .split(/\s*[,|()]\s*|\s+[-–—]\s+/)
-    .filter((part) => part && !WORK_ANNOTATION.test(part));
-  if (!first) return undefined;
-
-  const level = SENIORITY.exec(first)?.[1];
-  const seniority = level
-    ? level[0].toUpperCase() + level.slice(1).toLowerCase()
+function destinationSeniority(
+  profile: Role | undefined,
+  target: Role,
+  history: readonly Role[],
+): string {
+  if (profile?.occupation === target.occupation) return profile.seniority;
+  return profile?.seniority &&
+    history.some((role) => role.seniority === profile.seniority)
+    ? profile.seniority
     : '';
-  const core = first.replace(SENIORITY, '').replace(EMPLOYER_LEVEL, '');
-  const knownOccupation = OCCUPATIONS.find(({ names }) => names.test(core))?.id;
-  const specialtyPrefix =
-    /^(.*?) (?:Software |Application )?(?:Engineer|Developer|Programmer)$/i.exec(
-      core,
-    )?.[1];
-  const specialized = specialtyPrefix
-    ? readSoftwareSpecialty(specialtyPrefix)
-    : undefined;
-  const occupation = knownOccupation ?? (specialized ? 'software' : undefined);
-  if (!occupation) return undefined;
-
-  const specialties =
-    occupation === 'software'
-      ? [specialized, ...annotations.map(readSoftwareSpecialty)]
-      : [];
-  const focuses = new Set(specialties.flatMap((part) => part?.focus ?? []));
-  const technologies = new Set(
-    specialties.flatMap((part) => part?.technology ?? []),
-  );
-  if (
-    focuses.size > 1 ||
-    annotations.some((part) =>
-      OCCUPATIONS.some(
-        ({ names, id }) => id !== occupation && names.test(part),
-      ),
-    )
-  )
-    return undefined;
-  const domains = DOMAINS.filter(({ names }) =>
-    annotations.some((part) => names.test(part)),
-  );
-  const titleText = [core, ...annotations].join(' ');
-  return {
-    occupation,
-    core,
-    seniority,
-    focus: [...focuses][0],
-    technology:
-      specialized?.technology ??
-      (technologies.size === 1 ? [...technologies][0] : undefined),
-    domain: domains.length === 1 ? domains[0] : undefined,
-    testing:
-      occupation === 'software-testing'
-        ? {
-            automation:
-              /\b(?:automation|automated|sdet|engineer in test)\b/i.test(
-                titleText,
-              ),
-            manual: /\bmanual\b/i.test(titleText),
-            aiAssisted: AI_TEST_WORK.test(titleText),
-          }
-        : undefined,
-  };
 }
 
-type Employment = Partial<Pick<CompanyEntry, 'title' | 'mission' | 'context'>>;
-
-function experienceStatements(companies: readonly Employment[]): string[] {
-  return companies.flatMap(({ mission, context }) =>
-    [mission ?? '', context ?? ''].flatMap((text) =>
-      text.split(/\r?\n|(?<=[.!?])\s+(?=[A-Z])/).map(
-        (line) =>
-          line
-            .trim()
-            .replace(/^(?:[-*•]|\d+[.)])\s+/, '')
-            .split(
-              /\b(?:without|rather than|instead of|but not|never|did not|didn't|no (?:\w+ ){0,3}experience|not responsible for|not involved in|not using|plan(?:ning)? to|want(?:ed)? to|would like to|learn(?:ed|ing)|studied|training in|familiar with|exposure to)\b/i,
-              1,
-            )[0],
-      ),
-    ),
+function selectUnclassifiedHeadline(
+  profileTitle: string,
+  target: UnclassifiedProfession,
+  evidence: ResumeEvidence,
+  mode: HeadlineMode,
+): string {
+  const profile = readProfession(profileTitle);
+  const matchingRoles = evidence.entries
+    .flatMap(({ title }) => readProfession(title) ?? [])
+    .filter((role) => role.family === target.family);
+  const sameSubject = (a: string, b: string) =>
+    a.toLowerCase() === b.toLowerCase();
+  const specificHistory = matchingRoles.filter((role) =>
+    sameSubject(role.subject, target.topic),
   );
-}
-
-function isAppliedWork(statement: string): boolean {
-  const work = statement
-    .trim()
-    .replace(/^(?:as an? [^,]{1,80},|in (?:this|my) role[:,]?)\s*/i, '')
-    .replace(/^(?:(?:I|we)\s+)?(?:(?:am|was|were)\s+)?/i, '');
-  return (
-    work.split(/\s+/).length >= 3 &&
-    !/^(?:test automation|manual testing|automated testing|frontend development|backend development)\s*[,;/]/i.test(
-      work,
-    ) &&
-    (APPLIED_WORK.test(work) || RESPONSIBILITY.test(work)) &&
-    !/\b(?:will|would|should|must|could|may|might)\s+(?:be |have )?(?:responsible|develop|implement|build|test|use)\b/i.test(
-      statement,
-    )
+  const occupationHistory = matchingRoles.filter((role) =>
+    sameSubject(role.subject, target.subject),
   );
-}
-
-function workSupportsFocus(focus: Focus, statement: string): boolean {
-  if (focus === 'full-stack') {
-    return (
-      /\bfull[- ]?stack\b/i.test(statement) ||
-      (FRONTEND_WORK.test(statement) && BACKEND_WORK.test(statement))
-    );
+  const applied = countSpecialtyWork(target.topic, target.noun, evidence.work);
+  const related = profile !== undefined && profile.family === target.family;
+  const sameOccupation =
+    related &&
+    (sameSubject(profile.subject, target.subject) ||
+      sameSubject(profile.subject, target.topic));
+  const history = [...specificHistory, ...occupationHistory];
+  const seniority = sameOccupation
+    ? profile.seniority
+    : profile?.seniority &&
+        history.some((role) => role.seniority === profile.seniority)
+      ? profile.seniority
+      : '';
+  if (!specificHistory.length && !applied) {
+    return mode === 'adaptive' && occupationHistory.length
+      ? [seniority, specialtyLabel(target.core)].filter(Boolean).join(' ')
+      : profileTitle;
   }
-  return FOCUS_WORK[focus].test(statement);
-}
-
-function supportsFocus(
-  focus: Focus,
-  roles: Role[],
-  statements: string[],
-): boolean {
-  if (roles.some((role) => role.focus === focus)) return true;
-  const applied = statements.filter(isAppliedWork);
-  const front =
-    roles.some(
-      (role) => role.focus === 'frontend' || role.focus === 'full-stack',
-    ) || applied.some((statement) => FRONTEND_WORK.test(statement));
-  const back =
-    roles.some(
-      (role) => role.focus === 'backend' || role.focus === 'full-stack',
-    ) || applied.some((statement) => BACKEND_WORK.test(statement));
-  if (focus === 'full-stack')
-    return (
-      (front && back) ||
-      applied.some((statement) => workSupportsFocus(focus, statement))
-    );
-  if (focus === 'frontend') return front;
-  if (focus === 'backend') return back;
-  return applied.some((statement) => workSupportsFocus(focus, statement));
-}
-
-function supportsTechnology(
-  technology: Technology,
-  focus: Focus | undefined,
-  roles: Role[],
-  statements: string[],
-): boolean {
-  return (
-    roles.some(
-      (role) =>
-        role.technology === technology &&
-        (!focus ||
-          role.focus === focus ||
-          (role.focus === 'full-stack' &&
-            (focus === 'frontend' || focus === 'backend'))),
-    ) ||
-    statements.some((statement) => {
-      if (!isAppliedWork(statement)) return false;
-      const text =
-        technology === 'Java'
-          ? statement.replace(/\bJava\s*Script\b/gi, '')
-          : statement;
-      return (
-        textHasKeyword(text, technology) &&
-        (!focus || workSupportsFocus(focus, statement))
-      );
-    })
-  );
-}
-
-function supportedSeniority(target: Role, history: Role[]): string {
-  return (
-    history.find(({ seniority }) => seniority && seniority === target.seniority)
-      ?.seniority ?? ''
-  );
+  // A single unknown word is insufficient to infer a new profession from work.
+  // A matching historical title remains direct evidence.
+  if (!history.length && !target.topic.includes(' ')) return profileTitle;
+  const focused = related
+    ? appendSpecialty(profileTitle, specialtyLabel(target.topic))
+    : profileTitle;
+  if (mode === 'balanced' || (!history.length && (!related || applied < 2)))
+    return focused;
+  return [seniority, specialtyLabel(target.topic), specialtyLabel(target.noun)]
+    .filter(Boolean)
+    .join(' ');
 }
 
 function selectTestingHeadline(
   profileTitle: string,
   profile: Role | undefined,
   target: Role,
-  history: Role[],
-  statements: string[],
+  evidence: ResumeEvidence,
   mode: HeadlineMode,
 ): string {
-  const testingRoles = [profile, ...history].filter(
-    (role): role is Role => role?.occupation === 'software-testing',
-  );
-  const applied = statements.filter(isAppliedWork);
-  const automation =
-    testingRoles.some((role) => role.testing?.automation) ||
-    applied.some((statement) => TEST_AUTOMATION_WORK.test(statement));
-  const manual =
-    testingRoles.some((role) => role.testing?.manual) ||
-    applied.some((statement) => MANUAL_TEST_WORK.test(statement));
-  const aiAssisted =
-    testingRoles.some((role) => role.testing?.aiAssisted) ||
-    applied.some((statement) => AI_TEST_WORK.test(statement));
-  const testing =
-    testingRoles.length > 0 ||
-    automation ||
-    manual ||
-    aiAssisted ||
-    applied.some((statement) => GENERAL_QA_WORK.test(statement));
-  if (!testing || (profile?.occupation !== 'software' && !testingRoles.length))
+  const { roles, automation, manual, aiAssisted, hasTesting, taskCount } =
+    testingEvidence(evidence);
+  const subtype =
+    target.primary &&
+    !['qa', 'qa-automation', 'manual-qa'].includes(target.primary.id)
+      ? target.primary
+      : undefined;
+  const specific = subtype ? specialtySupport(subtype, evidence) : undefined;
+  if (
+    (!hasTesting && !specific?.supported) ||
+    (!relatedTechnical(profile) && !roles.length)
+  )
     return profileTitle;
 
   const targetAutomation = target.testing?.automation && automation;
   const targetManual = target.testing?.manual && manual;
   const targetAi = target.testing?.aiAssisted && aiAssisted;
-
-  if (mode === 'balanced') {
-    if (profile?.occupation === 'software-testing') {
-      if (targetAutomation && !profile.testing?.automation)
-        return `${profileTitle} | Test Automation`;
-      if (targetManual && !profile.testing?.manual)
-        return `${profileTitle} | Manual Testing`;
-      return profileTitle;
-    }
-    if (profile?.occupation !== 'software') return profileTitle;
-    const specialty = targetAutomation ? 'Test Automation' : 'Software Testing';
-    return /\b(?:software testing|test automation|quality assurance)\b/i.test(
-      profileTitle,
-    )
-      ? profileTitle
-      : `${profileTitle} | ${specialty}`;
-  }
-
-  const level =
+  const focused =
     profile?.occupation === 'software-testing'
-      ? profile.seniority
-      : supportedSeniority(target, testingRoles);
+      ? targetAutomation && !profile.testing?.automation
+        ? appendSpecialty(profileTitle, 'Test Automation')
+        : targetManual && !profile.testing?.manual
+          ? appendSpecialty(profileTitle, 'Manual Testing')
+          : profileTitle
+      : relatedTechnical(profile)
+        ? appendSpecialty(
+            profileTitle,
+            specific?.supported && subtype
+              ? subtype.label
+              : targetAutomation
+                ? 'Test Automation'
+                : 'Software Testing',
+          )
+        : profileTitle;
+  if (
+    mode === 'balanced' ||
+    (profile?.occupation !== 'software-testing' &&
+      !roles.length &&
+      taskCount < 2 &&
+      (specific?.workCount ?? 0) < 2)
+  )
+    return focused;
+
+  const seniority = destinationSeniority(profile, target, roles);
+  if (
+    subtype &&
+    specific?.supported &&
+    (specific.historical.length ||
+      specific.workCount >= 2 ||
+      profile?.occupation === 'software-testing')
+  ) {
+    return [seniority, subtype.headline ?? subtype.label + ' Engineer']
+      .filter(Boolean)
+      .join(' ');
+  }
   const automationTitle =
     /\b(?:automation|automated|sdet|engineer in test)\b/i.test(target.core);
   const targetEngineer = /\bengineer\b/i.test(target.core);
   const engineeringEvidence =
     automation ||
-    testingRoles.some((role) => /\b(?:engineer|sdet)\b/i.test(role.core));
+    roles.some((role) => /\b(?:engineer|sdet)\b/i.test(role.core));
   const role =
     automationTitle && targetAutomation
       ? 'QA Automation Engineer'
       : targetEngineer && engineeringEvidence
         ? 'QA Engineer'
         : 'QA Tester';
-  const base = [level, role].filter(Boolean).join(' ');
+  const base = [seniority, role].filter(Boolean).join(' ');
   const methods = [
     targetManual ? 'Manual' : '',
     targetAutomation && role !== 'QA Automation Engineer' ? 'Automated' : '',
     targetAi ? 'AI-Assisted' : '',
   ].filter(Boolean);
   if (!methods.length) return base;
-  const specialty =
-    methods.length === 1 && methods[0] === 'Automated'
-      ? 'Test Automation'
-      : `${methods.length > 1 ? `${methods.slice(0, -1).join(', ')} & ${methods.at(-1)}` : methods[0]} Testing`;
-  return `${base} | ${specialty}`;
+  if (methods.length === 1)
+    return (
+      base +
+      ' | ' +
+      (methods[0] === 'Automated' ? 'Test Automation' : methods[0] + ' Testing')
+    );
+  return (
+    base +
+    ' | ' +
+    methods.slice(0, -1).join(', ') +
+    ' & ' +
+    methods.at(-1) +
+    ' Testing'
+  );
 }
 
-export function selectResumeHeadline(input: {
-  profileTitle?: string;
-  postingTitle?: string;
-  companies: readonly Employment[];
-  mode?: HeadlineMode;
-}): string | undefined {
-  const profileTitle = normalizeTitle(input.profileTitle ?? '');
-  if (!profileTitle) return undefined;
-  const mode = resolveHeadlineMode(input.mode);
-  if (mode === 'strict') return profileTitle;
-
-  const profile = parseRole(profileTitle);
-  const target = parseRole(input.postingTitle);
-  if (!target) return profileTitle;
-  const history = input.companies.flatMap(
-    ({ title }) => parseRole(title) ?? [],
+function roleLabel(
+  specialty: Specialty | undefined,
+  technology: Technology | undefined,
+  target: Role,
+  secondary?: Specialty,
+): string {
+  if (target.occupation === 'architect') {
+    return specialty && specialty.id !== 'architecture'
+      ? specialty.label.replace(
+          / (?:Infrastructure|Engineering|Software)$/,
+          '',
+        ) + ' Architect'
+      : 'Software Architect';
+  }
+  if (technology && specialty) {
+    if (
+      specialty.id === 'mobile' &&
+      [
+        'iOS',
+        'Android',
+        'React Native',
+        'Flutter',
+        'Swift',
+        'Kotlin',
+        'Xamarin',
+        '.NET MAUI',
+      ].includes(technology.label)
+    )
+      return technology.label + ' Engineer';
+    if (
+      target.occupation !== 'software' &&
+      technology.specialty === specialty.id
+    )
+      return technology.label + ' Engineer';
+    return technology.label + ' ' + specialty.label + ' Engineer';
+  }
+  if (technology)
+    return (
+      technology.label +
+      (target.occupation === 'software' &&
+      target.primary?.family !== 'mobile' &&
+      target.primary?.family !== 'game' &&
+      target.primary?.family !== 'enterprise'
+        ? ' Software Engineer'
+        : ' Engineer')
+    );
+  if (specialty && secondary)
+    return `${specialty.label} ${secondary.label} Engineer`;
+  return (
+    specialty?.headline ??
+    (specialty ? specialty.label + ' Engineer' : target.core)
   );
-  const statements = experienceStatements(input.companies);
+}
+
+function selectKnownHeadline(
+  profileTitle: string,
+  profile: Role | undefined,
+  target: Role,
+  evidence: ResumeEvidence,
+  mode: HeadlineMode,
+): {
+  headline: string;
+  partial: boolean;
+  occupationChanged: boolean;
+  supported?: boolean;
+} {
+  const keep = {
+    headline: profileTitle,
+    partial: false,
+    occupationChanged: false,
+  };
+  const sameOccupation = profile?.occupation === target.occupation;
+  const history = evidence.history.filter(
+    (role) => role.occupation === target.occupation,
+  );
+  const seniority = destinationSeniority(profile, target, history);
+
+  if (target.occupation === 'executive') {
+    const exact = history.some((role) => role.authority === target.authority);
+    return mode === 'adaptive' && exact && target.authority
+      ? {
+          headline: target.authority,
+          partial: false,
+          occupationChanged: !sameOccupation,
+        }
+      : keep;
+  }
+  if (
+    target.occupation === 'engineering-manager' ||
+    target.occupation === 'technical-lead'
+  ) {
+    // Actual people-management work supports the manager occupation. The
+    // explicit executive levels above always require a historical title.
+    const management =
+      target.occupation === 'engineering-manager' &&
+      supportsTransferableOccupation(target.occupation, evidence);
+    const lead =
+      target.occupation === 'technical-lead' &&
+      specialtySupport(getSpecialty('leadership')!, evidence).workCount >= 2;
+    return mode === 'adaptive' &&
+      (history.length || (relatedTechnical(profile) && (management || lead)))
+      ? {
+          headline: [seniority, target.authority ?? target.core]
+            .filter(Boolean)
+            .join(' '),
+          partial: false,
+          occupationChanged: !sameOccupation,
+        }
+      : keep;
+  }
   if (target.occupation === 'software-testing') {
-    return selectTestingHeadline(
+    const headline = selectTestingHeadline(
       profileTitle,
       profile,
       target,
-      history,
-      statements,
+      evidence,
       mode,
     );
+    return {
+      headline,
+      partial: false,
+      occupationChanged: !sameOccupation && !headline.startsWith(profileTitle),
+    };
   }
 
-  const sameOccupation = profile?.occupation === target.occupation;
-  if (!sameOccupation && mode !== 'adaptive') return profileTitle;
-  const targetHistory = history.filter(
-    ({ occupation }) => occupation === target.occupation,
-  );
-  const relevantRoles =
-    sameOccupation && profile ? [profile, ...targetHistory] : targetHistory;
-  if (!sameOccupation && !targetHistory.length) {
-    const transferable =
-      (target.occupation === 'engineering-manager' &&
-        statements.some((text) => PEOPLE_MANAGEMENT.test(text))) ||
-      (target.occupation === 'researcher' &&
-        statements.some((text) => USER_RESEARCH.test(text)));
-    if (!transferable) return profileTitle;
-  }
-
-  if (target.focus && !supportsFocus(target.focus, relevantRoles, statements))
-    return profileTitle;
-  if (
-    target.technology &&
-    !supportsTechnology(
-      target.technology,
-      target.focus,
-      relevantRoles,
-      statements,
+  let selected: Specialty | undefined;
+  let support: ReturnType<typeof specialtySupport> | undefined;
+  const requested = target.primary
+    ? [
+        target.primary,
+        ...target.specialties.filter((item) => item.id !== target.primary?.id),
+      ]
+    : target.specialties;
+  const compositeParts =
+    target.primary?.id && target.primary.id !== 'full-stack'
+      ? (COMPOSITE_SPECIALTIES[target.primary.id] ?? [])
+      : [];
+  for (const id of compositeParts) requested.push(getSpecialty(id)!);
+  for (const candidate of requested) {
+    if (
+      candidate.occupation !== target.occupation &&
+      candidate.occupation !== 'software' &&
+      target.occupation !== 'architect' &&
+      !compositeParts.includes(candidate.id)
     )
-  )
-    return profileTitle;
+      continue;
+    const result = specialtySupport(candidate, evidence);
+    if (result.supported) {
+      selected = candidate;
+      support = result;
+      break;
+    }
+  }
+
+  // Test technology against its own work context. If a requested technology is
+  // missing, the independently supported specialty is still a valid headline.
+  let technology: Technology | undefined;
+  let techEvidence: ReturnType<typeof technologySupport> | undefined;
+  for (const candidate of target.technologies) {
+    const context = target.specialties.length
+      ? (selected ?? target.primary)
+      : candidate.specialty
+        ? getSpecialty(candidate.specialty)
+        : undefined;
+    const result = technologySupport(
+      candidate,
+      context,
+      evidence,
+      target.specialties.length > 0 || target.occupation !== 'software',
+    );
+    if (result.supported) {
+      technology = candidate;
+      techEvidence = result;
+      break;
+    }
+  }
+  const secondary =
+    selected &&
+    ['ai', 'web3', 'blockchain', 'mobile', 'cloud', 'backend', 'game'].includes(
+      selected.id,
+    )
+      ? target.specialties.find(
+          (item) =>
+            item.id !== selected.id &&
+            [
+              'frontend',
+              'backend',
+              'platform',
+              'infrastructure',
+              'integration',
+            ].includes(item.id) &&
+            specialtySupport(item, evidence).supported,
+        )
+      : undefined;
+  const partial =
+    (target.primary !== undefined && selected?.id !== target.primary.id) ||
+    target.technologies.some((item) => item.label !== technology?.label);
+  // A technology-only posting uses its natural technology headline. Its
+  // inferred family helps evidence matching without adding an extra label.
+  const displayedSpecialty =
+    technology && !target.specialties.length ? undefined : selected;
+
   const domain =
     mode === 'adaptive' &&
     target.domain &&
-    (relevantRoles.some(
-      (role) => role.domain?.label === target.domain?.label,
-    ) ||
-      statements.some(
-        (statement) =>
-          isAppliedWork(statement) && target.domain?.work.test(statement),
-      ))
+    supportsDomain(target.domain, evidence)
       ? target.domain.label
       : undefined;
-  if (sameOccupation && !target.focus && !target.technology) {
-    return domain && !profileTitle.toLowerCase().includes(domain.toLowerCase())
-      ? `${profileTitle} | ${domain}`
-      : profileTitle;
+
+  if (target.occupation === 'architect') {
+    const architecture = specialtySupport(
+      getSpecialty('architecture')!,
+      evidence,
+    );
+    if (!architecture.supported && !history.length) return keep;
+    if (
+      (mode === 'balanced' && !sameOccupation) ||
+      (!sameOccupation &&
+        !history.length &&
+        (!relatedTechnical(profile) || architecture.workCount < 2))
+    ) {
+      return relatedTechnical(profile)
+        ? {
+            headline: appendSpecialty(profileTitle, 'Software Architecture'),
+            partial,
+            occupationChanged: false,
+          }
+        : keep;
+    }
+    return {
+      headline: [seniority, roleLabel(selected, technology, target)]
+        .filter(Boolean)
+        .join(' '),
+      partial,
+      occupationChanged: !sameOccupation,
+    };
   }
 
-  const level = sameOccupation
-    ? profile.seniority
-    : supportedSeniority(target, targetHistory);
-  const role =
-    target.focus || target.technology
-      ? [
-          target.technology,
-          target.focus ? FOCUS_LABELS[target.focus] : 'Software',
-          'Engineer',
-        ]
-          .filter(Boolean)
-          .join(' ')
-      : target.core;
-  const title = [level, role].filter(Boolean).join(' ');
-  return domain ? `${title} | ${domain}` : title;
+  if (!selected && !technology) {
+    // Nontechnical/unspecialized occupations may be supported by an official
+    // historical title. A generic equivalent software title stays intact.
+    if (sameOccupation)
+      return domain
+        ? {
+            headline: appendSpecialty(profileTitle, domain),
+            partial,
+            occupationChanged: false,
+          }
+        : keep;
+    if (
+      mode === 'adaptive' &&
+      !target.primary &&
+      !target.technologies.length &&
+      (history.length ||
+        supportsTransferableOccupation(target.occupation, evidence))
+    ) {
+      return {
+        headline: [seniority, target.core].filter(Boolean).join(' '),
+        partial,
+        occupationChanged: true,
+      };
+    }
+    return keep;
+  }
+  const destination = selected?.occupation ?? target.occupation;
+  const effectiveTarget = { ...target, occupation: destination };
+  const equivalent = profile?.occupation === destination;
+  if (equivalent) {
+    const base = [
+      profile.seniority,
+      roleLabel(displayedSpecialty, technology, effectiveTarget, secondary),
+    ]
+      .filter(Boolean)
+      .join(' ');
+    return {
+      headline: domain ? appendSpecialty(base, domain) : base,
+      partial,
+      occupationChanged: false,
+      supported: true,
+    };
+  }
+  const qualifier = technology
+    ? [technology.label, displayedSpecialty?.label].filter(Boolean).join(' ')
+    : [selected?.label, secondary?.label].filter(Boolean).join(' ');
+  const focused = relatedTechnical(profile)
+    ? appendSpecialty(profileTitle, qualifier)
+    : profileTitle;
+  const matchingHistory = [
+    ...(support?.historical ?? []),
+    ...(techEvidence?.historical ?? []),
+  ].filter((role) => role.occupation === destination);
+  const tasks = Math.max(support?.workCount ?? 0, techEvidence?.workCount ?? 0);
+  if (
+    mode === 'balanced' ||
+    (!matchingHistory.length && (!relatedTechnical(profile) || tasks < 2))
+  ) {
+    return { headline: focused, partial, occupationChanged: false };
+  }
+  const level = destinationSeniority(profile, effectiveTarget, matchingHistory);
+  const title = [
+    level,
+    roleLabel(displayedSpecialty, technology, effectiveTarget, secondary),
+  ]
+    .filter(Boolean)
+    .join(' ');
+  return {
+    headline: domain ? appendSpecialty(title, domain) : title,
+    partial,
+    occupationChanged: true,
+  };
+}
+
+/** The completed experience section supplies the evidence. The saved title
+ * establishes professional identity and the fallback. */
+function selectHeadlineDecision(
+  input: HeadlineInput,
+  prepared?: { profile: Role; target: Role; evidence: ResumeEvidence },
+): HeadlineDecision {
+  const profileTitle = normalizeTitle(input.profileTitle);
+  const mode = resolveHeadlineMode(input.mode);
+  if (!profileTitle)
+    return { headline: undefined, mode, reason: 'missing-profile-title' };
+  if (mode === 'strict')
+    return { headline: profileTitle, mode, reason: 'strict' };
+
+  const profile = prepared?.profile ?? parseRole(profileTitle);
+  const target = prepared?.target ?? parseRole(input.postingTitle);
+  if (!target) {
+    const profession = readUnclassifiedProfession(input.postingTitle);
+    if (!profession)
+      return {
+        headline: profileTitle,
+        mode,
+        reason: 'ambiguous-or-unknown-title',
+      };
+    const headline = selectUnclassifiedHeadline(
+      profileTitle,
+      profession,
+      prepared?.evidence ?? collectResumeEvidence(input.experience ?? []),
+      mode,
+    );
+    return {
+      headline,
+      mode,
+      reason:
+        headline === profileTitle
+          ? 'insufficient-generated-evidence'
+          : 'supported-specialty',
+    };
+  }
+  if (
+    profile?.occupation === target.occupation &&
+    !target.primary &&
+    !target.technologies.length &&
+    !target.authority &&
+    (mode === 'balanced' || !target.domain)
+  ) {
+    return { headline: profileTitle, mode, reason: 'original-identity' };
+  }
+  const result = selectKnownHeadline(
+    profileTitle,
+    profile,
+    target,
+    prepared?.evidence ?? collectResumeEvidence(input.experience ?? []),
+    mode,
+  );
+  return {
+    headline: result.headline,
+    mode,
+    reason:
+      result.headline === profileTitle
+        ? result.supported
+          ? result.partial
+            ? 'supported-partial-specialty'
+            : 'original-identity'
+          : 'insufficient-generated-evidence'
+        : result.occupationChanged
+          ? 'supported-occupation'
+          : result.partial
+            ? 'supported-partial-specialty'
+            : 'supported-specialty',
+  };
+}
+
+export function selectResumeHeadlineDecision(
+  input: HeadlineInput,
+): HeadlineDecision {
+  return selectHeadlineDecision(input);
+}
+
+function unresolvedSpecialties(
+  profile: Role,
+  target: Role,
+  evidence: ResumeEvidence,
+  mode: HeadlineMode,
+): string[] {
+  const requested = new Set(target.specialties.map(({ id }) => id));
+  if (target.primary) requested.add(target.primary.id);
+  // Authority, domain and named technologies still use explicit evidence.
+  if (target.authority || target.occupation === 'architect') return [];
+
+  if (target.occupation === 'software-testing') {
+    const testing = testingEvidence(evidence);
+    const needsTasks =
+      mode === 'adaptive' &&
+      profile.occupation !== target.occupation &&
+      !testing.roles.length &&
+      testing.taskCount < 2;
+    if (!testing.hasTesting || needsTasks) requested.add('qa');
+    else requested.delete('qa');
+    if (target.testing?.automation && (!testing.automation || needsTasks))
+      requested.add('qa-automation');
+    else requested.delete('qa-automation');
+    if (target.testing?.manual && (!testing.manual || needsTasks))
+      requested.add('manual-qa');
+    else requested.delete('manual-qa');
+  }
+
+  const unresolved = new Set<string>();
+  for (const id of requested) {
+    const specialty = getSpecialty(id);
+    if (!specialty) continue;
+    const support = specialtySupport(specialty, evidence);
+    const occupationChange =
+      mode === 'adaptive' && profile.occupation !== specialty.occupation;
+    if (
+      support.supported &&
+      (!occupationChange || support.historical.length || support.workCount >= 2)
+    )
+      continue;
+    const parts = COMPOSITE_SPECIALTIES[id] ?? [id];
+    for (const part of parts) unresolved.add(part);
+  }
+  return [...unresolved];
+}
+
+/** Semantic evidence is an optional, bounded step before the existing mode
+ * policy. The synchronous selector remains available for deterministic callers. */
+export async function selectResumeHeadlineWithSemantics(
+  input: HeadlineInput,
+  match: MatchSemanticEvidence = matchSemanticEvidence,
+): Promise<HeadlineDecision> {
+  const mode = resolveHeadlineMode(input.mode);
+  if (mode === 'strict') {
+    return {
+      ...selectHeadlineDecision(input),
+      semanticStatus: 'skipped',
+      semanticDetail: 'strict mode',
+    };
+  }
+  const profile = parseRole(input.profileTitle);
+  const target = parseRole(input.postingTitle);
+  if (!profile || !target || !relatedTechnical(profile)) {
+    return {
+      ...selectHeadlineDecision(input),
+      semanticStatus: 'skipped',
+      semanticDetail: !target
+        ? 'posting title unclassified'
+        : !profile
+          ? 'profile title unclassified'
+          : 'profile occupation outside semantic scope',
+    };
+  }
+  const evidence = collectResumeEvidence(input.experience ?? []);
+  const prepared = { profile, target, evidence };
+  const specialties = unresolvedSpecialties(profile, target, evidence, mode);
+  const statements = specialties.length ? semanticWorkStatements(evidence) : [];
+  if (!statements.length)
+    return {
+      ...selectHeadlineDecision(input, prepared),
+      semanticStatus: 'skipped',
+      semanticDetail: specialties.length
+        ? 'no eligible experience statements'
+        : 'no unresolved specialty',
+    };
+
+  const result = await match(statements, specialties, input.summary).catch(
+    () => ({
+      status: 'error' as const,
+    }),
+  );
+  if ('evidence' in result && result.evidence)
+    applySemanticEvidence(evidence, result.evidence);
+  const accepted = new Set(
+    [...(evidence.semantic?.matches.values() ?? [])].flatMap((matches) => [
+      ...matches,
+    ]),
+  ).size;
+  const summaryStatements =
+    'summaryStatements' in result ? result.summaryStatements : undefined;
+  return {
+    ...selectHeadlineDecision(input, prepared),
+    semanticStatus: result.status,
+    semanticDetail:
+      result.status === 'used'
+        ? `${statements.length} eligible work statements, ${accepted} accepted${summaryStatements ? `, ${summaryStatements} summary statements checked` : ''}`
+        : `${statements.length} eligible work statements`,
+  };
+}
+
+export function selectResumeHeadline(input: HeadlineInput): string | undefined {
+  return selectResumeHeadlineDecision(input).headline;
 }

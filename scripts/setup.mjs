@@ -184,6 +184,20 @@ if (!QUICK) console.log(bold(CHECK ? '\nRolefit — doctor\n' : '\nRolefit — s
 checkNode();
 checkDeps();
 checkNativeModules();
+if (CHECK) {
+  if (run('npm', ['run', 'headline:check', '-w', 'resume-builder-backend'])) {
+    ok('local headline model and references ready');
+  } else {
+    warn('Local semantic matching is unavailable. Run npm run headline:setup -w resume-builder-backend when online.');
+  }
+} else if (!QUICK) {
+  // Quick development startup prepares the model in the backend's own
+  // prestart hook, allowing the frontend and collector to start independently.
+  say('preparing the local headline model…');
+  if (!run('npm', ['run', 'headline:setup', '-w', 'resume-builder-backend'])) {
+    warn('Local semantic matching is unavailable. Run npm run headline:setup -w resume-builder-backend when online.');
+  }
+}
 checkEnv();
 checkPython();
 checkShared();

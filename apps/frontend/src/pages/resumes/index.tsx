@@ -43,17 +43,16 @@ import { markForAutoSave, saveResumeFile } from "../../utils/saveResumeFile";
 import { useGenerationEvents } from "./useGenerationEvents";
 import {
   ROW_GRID,
-  isRejected,
+  countResumeTabs,
   matchesChipFilter,
   matchesTextLocally,
-  normalizeResumeProvider,
   sortResumes,
   toListItems,
   type ChipFilter,
   type SortKey,
 } from "./resumeListHelpers";
 import { ResumeRow, type RowActions } from "./ResumeRow";
-import { ResumeToolbar, type TabCounts } from "./ResumeToolbar";
+import { ResumeToolbar } from "./ResumeToolbar";
 import { Button } from "../../components/ui/button";
 import { PageHeader } from "../../components/layout/PageHeader";
 import { Input } from "../../components/ui/input";
@@ -194,21 +193,7 @@ const Resumes: React.FC = () => {
   }, [jobBoardKey]);
 
   // ---- derived -----------------------------------------------------------------
-  const counts = React.useMemo<TabCounts>(() => {
-    const c: TabCounts = { all: resumes.length, completed: 0, in_progress: 0, failed: 0, rejected: 0, manual: 0, providers: new Map() };
-    for (const r of resumes) {
-      if (r.status === "completed") c.completed++;
-      else if (r.status === "in_progress") c.in_progress++;
-      else if (r.status === "failed") c.failed++;
-      if (isRejected(r)) c.rejected++;
-      if (r.generationSource === "manual") c.manual++;
-      else {
-        const p = normalizeResumeProvider(r.aiModel, r.aiVersion);
-        c.providers.set(p, (c.providers.get(p) ?? 0) + 1);
-      }
-    }
-    return c;
-  }, [resumes]);
+  const counts = React.useMemo(() => countResumeTabs(resumes), [resumes]);
 
   const providers = React.useMemo(() => {
     const ordered = (catalog?.providers ?? []).map((p) => p.id).filter((id) => counts.providers.has(id));

@@ -15,7 +15,7 @@ const KEYS = {
   capture: 'applyCapture',
 } as const;
 
-export function sanitizeApiBaseUrl(url: string): string {
+function sanitizeApiBaseUrl(url: string): string {
   const trimmed = url.trim().replace(/\/$/, '');
   if (!trimmed || isViteDevProxyUrl(trimmed)) {
     return DEFAULT_API_BASE_URL;

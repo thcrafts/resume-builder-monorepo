@@ -1,7 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
-
-export type AiUsageDocument = HydratedDocument<AiUsage>;
+import { Types } from 'mongoose';
 
 /** One billed OpenRouter completion: who, what for, which model, what it cost. */
 @Schema({

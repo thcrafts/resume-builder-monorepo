@@ -3,12 +3,10 @@ import {
   createPdfDocument,
   resumePdfInfo,
   drawContactLine,
-  currentFontName,
-  currentFontSize,
+  estimateTextHeight,
+  formatResumeDateRange,
+  formatResumeGraduationDate,
 } from './pdf-doc-internals';
-import * as PDFKit from 'pdfkit';
-import { existsSync } from 'fs';
-import { join } from 'path';
 import {
   ResumeData,
   DEFAULT_RESUME_PDF_SETTINGS,
@@ -17,6 +15,7 @@ import {
   type ResumePdfSettings,
 } from '.';
 import { normalizeResumeData } from './base-pdf-template';
+import { findPdfFonts, registerPdfFonts } from './pdf-fonts';
 
 const logger = new Logger('ResumePDFTemplate7');
 
@@ -47,48 +46,6 @@ const EXPERIENCE_BULLET_ITEM_GAP = 0.08;
 const EXPERIENCE_SUBTITLE_GAP = 0.12;
 const EXPERIENCE_AFTER_HEADER_GAP = 0.18;
 
-const MONTH_ABBREVIATIONS = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-] as const;
-
-const MONTH_NAME_TO_ABBREV: Record<string, string> = {
-  jan: 'Jan',
-  january: 'Jan',
-  feb: 'Feb',
-  february: 'Feb',
-  mar: 'Mar',
-  march: 'Mar',
-  apr: 'Apr',
-  april: 'Apr',
-  may: 'May',
-  jun: 'Jun',
-  june: 'Jun',
-  jul: 'Jul',
-  july: 'Jul',
-  aug: 'Aug',
-  august: 'Aug',
-  sep: 'Sep',
-  sept: 'Sep',
-  september: 'Sep',
-  oct: 'Oct',
-  october: 'Oct',
-  nov: 'Nov',
-  november: 'Nov',
-  dec: 'Dec',
-  december: 'Dec',
-};
-
 export class ResumePDFTemplate7 {
   private data: ResumeData;
   private pageWidth = 612; // Letter width in points (8.5 * 72)
@@ -97,14 +54,7 @@ export class ResumePDFTemplate7 {
   private marginT = 0.75 * 72; // 0.8 inch in points (vertical top)
   private marginB = 0.75 * 72; // 0.4 inch in points (vertical bottom)
   private contentWidth: number;
-  private fontName = 'Arial';
-  private fontBold = 'Arial-Bold';
-  private fontItalic = 'Arial-Italic';
-  private fontBoldItalic = 'Arial-BoldItalic';
-  private fontPath: string | null = null;
-  private fontBoldPath: string | null = null;
-  private fontItalicPath: string | null = null;
-  private fontBoldItalicPath: string | null = null;
+  private readonly fonts: ReturnType<typeof findPdfFonts>;
   private pdfSettings: ResumePdfSettings;
 
   constructor(
@@ -114,192 +64,14 @@ export class ResumePDFTemplate7 {
     this.data = normalizeResumeData(data);
     this.pdfSettings = pdfSettings;
     this.contentWidth = this.pageWidth - 2 * this.marginX;
-    this._findFonts();
-  }
-
-  private _normalizeData(data: ResumeData): ResumeData {
-    return {
-      name: data.name || '',
-      title: data.title || '',
-      contact: data.contact || {},
-      summary: data.summary || '',
-      skills: data.skills,
-      experience: data.experience || [],
-      education: data.education || [],
-      certifications: Array.isArray(data.certifications)
-        ? data.certifications
-        : [],
-    };
-  }
-
-  private _formatDatePart(part: string): string {
-    const text = part.trim();
-    if (!text) {
-      return '';
-    }
-
-    if (/^(present|current|now)$/i.test(text)) {
-      return 'Present';
-    }
-
-    const slashMonthYearMatch = text.match(/^(\d{1,2})\/(\d{4})$/);
-    if (slashMonthYearMatch) {
-      const month = Number.parseInt(slashMonthYearMatch[1], 10);
-      const year = slashMonthYearMatch[2];
-      const monthName = MONTH_ABBREVIATIONS[month - 1];
-      if (monthName) {
-        return `${monthName} ${year}`;
-      }
-    }
-
-    const slashFullDateMatch = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-    if (slashFullDateMatch) {
-      const month = Number.parseInt(slashFullDateMatch[1], 10);
-      const year = slashFullDateMatch[3];
-      const monthName = MONTH_ABBREVIATIONS[month - 1];
-      if (monthName) {
-        return `${monthName} ${year}`;
-      }
-    }
-
-    const monthYearMatch = text.match(/^([A-Za-z.]+)\s+(\d{4})$/);
-    if (monthYearMatch) {
-      const monthName =
-        MONTH_NAME_TO_ABBREV[
-          monthYearMatch[1].replace(/\./g, '').toLowerCase()
-        ];
-      if (monthName) {
-        return `${monthName} ${monthYearMatch[2]}`;
-      }
-    }
-
-    return text;
-  }
-
-  private _formatDateRange(dateRange: string): string {
-    const trimmed = dateRange.trim();
-    if (!trimmed) {
-      return '';
-    }
-
-    const rangeMatch = trimmed.match(/^(.+?)\s*(?:-|–|—|\sto\s)\s*(.+)$/i);
-    if (!rangeMatch) {
-      return this._formatDatePart(trimmed);
-    }
-
-    const start = this._formatDatePart(rangeMatch[1]);
-    const end = this._formatDatePart(rangeMatch[2]);
-
-    if (start && end) {
-      return `${start} – ${end}`;
-    }
-
-    return start || end || trimmed;
-  }
-
-  private _formatGraduationDate(dateRange: string): string {
-    const trimmed = dateRange.trim();
-    if (!trimmed) {
-      return '';
-    }
-
-    const rangeMatch = trimmed.match(/^(.+?)\s*(?:-|–|—|\sto\s)\s*(.+)$/i);
-    if (rangeMatch) {
-      return this._formatDatePart(rangeMatch[2]);
-    }
-
-    return this._formatDatePart(trimmed);
-  }
-
-  private _findFonts() {
-    const fontsDir = join(process.cwd(), 'assets', 'fonts', 'arial');
-
-    const regularVariants = ['ARIAL.TTF'];
-    const boldVariants = ['ARIALBD.TTF'];
-    const italicVariants = ['ARIALI.TTF'];
-    const boldItalicVariants = ['ARIALBI.TTF'];
-
-    if (existsSync(fontsDir)) {
-      for (const variant of regularVariants) {
-        const fontPath = join(fontsDir, variant);
-        if (existsSync(fontPath) && !fontPath.toLowerCase().endsWith('.ttc')) {
-          this.fontPath = fontPath;
-          this.fontName = 'Arial';
-          break;
-        }
-      }
-
-      for (const variant of boldVariants) {
-        const fontPath = join(fontsDir, variant);
-        if (existsSync(fontPath) && !fontPath.toLowerCase().endsWith('.ttc')) {
-          this.fontBoldPath = fontPath;
-          this.fontBold = 'Arial-Bold';
-          break;
-        }
-      }
-
-      for (const variant of italicVariants) {
-        const fontPath = join(fontsDir, variant);
-        if (existsSync(fontPath) && !fontPath.toLowerCase().endsWith('.ttc')) {
-          this.fontItalicPath = fontPath;
-          this.fontItalic = 'Arial-Italic';
-          break;
-        }
-      }
-
-      for (const variant of boldItalicVariants) {
-        const fontPath = join(fontsDir, variant);
-        if (existsSync(fontPath) && !fontPath.toLowerCase().endsWith('.ttc')) {
-          this.fontBoldItalicPath = fontPath;
-          this.fontBoldItalic = 'Arial-BoldItalic';
-          break;
-        }
-      }
-
-      if (this.fontBoldPath === null && this.fontPath) {
-        this.fontBoldPath = this.fontPath;
-      }
-      if (this.fontItalicPath === null && this.fontPath) {
-        this.fontItalicPath = this.fontPath;
-      }
-      if (this.fontBoldItalicPath === null && this.fontBoldPath) {
-        this.fontBoldItalicPath = this.fontBoldPath;
-      }
-    }
-  }
-
-  private _registerFonts(doc: PDFKit.PDFDocument) {
-    if (this.fontPath && existsSync(this.fontPath)) {
-      try {
-        doc.registerFont(this.fontName, this.fontPath);
-        if (this.fontBoldPath) {
-          doc.registerFont(this.fontBold, this.fontBoldPath);
-        }
-        if (this.fontItalicPath) {
-          doc.registerFont(this.fontItalic, this.fontItalicPath);
-        }
-        if (this.fontBoldItalicPath) {
-          doc.registerFont(this.fontBoldItalic, this.fontBoldItalicPath);
-        }
-        return;
-      } catch (e) {
-        const errorMessage = e instanceof Error ? e.message : String(e);
-        logger.warn(`Could not register fonts: ${errorMessage}`);
-      }
-    }
-    // Font files missing or unreadable: use PDF built-in fonts so the
-    // resume still renders with real, extractable text.
-    this.fontName = 'Helvetica';
-    this.fontBold = 'Helvetica-Bold';
-    this.fontItalic = 'Helvetica-Oblique';
-    this.fontBoldItalic = 'Helvetica-BoldOblique';
+    this.fonts = findPdfFonts('Arial');
   }
 
   private _addName(doc: PDFKit.PDFDocument) {
     const name = this.data.name || '';
 
     doc
-      .font(this.fontBold)
+      .font(this.fonts.bold)
       .fontSize(FONT_SIZES.name)
       .fillColor(COLORS.primary)
       .text(name, this.marginX, this.marginT, {
@@ -315,7 +87,7 @@ export class ResumePDFTemplate7 {
 
     if (title) {
       doc
-        .font(this.fontName)
+        .font(this.fonts.regular)
         .fontSize(FONT_SIZES.title)
         .fillColor(COLORS.secondary)
         .text(title, {
@@ -329,7 +101,7 @@ export class ResumePDFTemplate7 {
 
   private _addContact(doc: PDFKit.PDFDocument) {
     // Only the fields that exist (no stray "|"), LinkedIn included.
-    doc.font(this.fontName).fontSize(FONT_SIZES.contact);
+    doc.font(this.fonts.regular).fontSize(FONT_SIZES.contact);
     drawContactLine(doc, this.data.contact, {
       x: this.marginX,
       y: doc.y,
@@ -376,7 +148,7 @@ export class ResumePDFTemplate7 {
 
     // Draw section header text
     doc
-      .font(this.fontBold)
+      .font(this.fonts.bold)
       .fontSize(fontSize)
       .fillColor(COLORS.accent)
       .text(titleText, this.marginX, startY + paddingVertical, {
@@ -394,95 +166,12 @@ export class ResumePDFTemplate7 {
     doc.moveDown(0.5);
   }
 
-  private _estimateTextHeight(
-    doc: PDFKit.PDFDocument,
-    text: string,
-    width: number,
-    fontSize: number,
-    lineHeight?: number,
-  ): number {
-    const effectiveLineHeight = lineHeight || fontSize * 1.2;
-
-    // Save current font and font size
-    const savedFont = currentFontName(doc);
-    const savedFontSize = currentFontSize(doc);
-
-    // Temporarily set font size for measurement
-    doc.fontSize(fontSize);
-
-    try {
-      // Try to use PDFKit's widthOfString to calculate wrapping
-      const words = text.split(' ');
-      let currentLine = '';
-      let lines = 1;
-
-      for (const word of words) {
-        const testLine = currentLine ? `${currentLine} ${word}` : word;
-        let lineWidth: number;
-
-        try {
-          lineWidth = doc.widthOfString(testLine);
-        } catch {
-          // Fallback: estimate based on average character width
-          // Average character width is approximately 0.6 * fontSize for most fonts
-          const avgCharWidth = fontSize * 0.6;
-          lineWidth = testLine.length * avgCharWidth;
-        }
-
-        if (lineWidth > width) {
-          if (currentLine) {
-            lines++;
-            currentLine = word;
-          } else {
-            // Single word is too long, estimate how many lines it needs
-            let wordWidth: number;
-            try {
-              wordWidth = doc.widthOfString(word);
-            } catch {
-              const avgCharWidth = fontSize * 0.6;
-              wordWidth = word.length * avgCharWidth;
-            }
-            lines += Math.max(1, Math.ceil(wordWidth / width));
-            currentLine = '';
-          }
-        } else {
-          currentLine = testLine;
-        }
-      }
-
-      // Restore font state
-      if (savedFont) {
-        doc.font(savedFont).fontSize(savedFontSize);
-      } else {
-        doc.fontSize(savedFontSize);
-      }
-
-      return lines * effectiveLineHeight;
-    } catch {
-      // If all else fails, use a simple character-based estimation
-      // Restore font state
-      if (savedFont) {
-        doc.font(savedFont).fontSize(savedFontSize);
-      } else {
-        doc.fontSize(savedFontSize);
-      }
-
-      // Estimate: average 80 characters per line for 11pt font at standard width
-      const avgCharsPerLine = Math.floor(width / (fontSize * 0.6));
-      const estimatedLines = Math.max(
-        1,
-        Math.ceil(text.length / avgCharsPerLine),
-      );
-      return estimatedLines * effectiveLineHeight;
-    }
-  }
-
   private _addSummary(doc: PDFKit.PDFDocument) {
     this._addSectionHeader(doc, 'PROFESSIONAL SUMMARY');
     const summary = (this.data.summary || '').replace(/\n/g, ' ');
 
     doc
-      .font(this.fontName)
+      .font(this.fonts.regular)
       .fontSize(FONT_SIZES.body)
       .fillColor(COLORS.body)
       .text(summary, {
@@ -507,7 +196,10 @@ export class ResumePDFTemplate7 {
 
     this._addSectionHeader(doc, 'TECHNICAL SKILLS');
 
-    doc.font(this.fontName).fontSize(FONT_SIZES.body).fillColor(COLORS.body);
+    doc
+      .font(this.fonts.regular)
+      .fontSize(FONT_SIZES.body)
+      .fillColor(COLORS.body);
 
     for (const skill of skills) {
       const itemsText = skill.items.join(', ');
@@ -515,7 +207,7 @@ export class ResumePDFTemplate7 {
       const fullText = categoryText + itemsText;
 
       const fontSize = FONT_SIZES.body;
-      const estimatedHeight = this._estimateTextHeight(
+      const estimatedHeight = estimateTextHeight(
         doc,
         fullText,
         this.contentWidth,
@@ -531,13 +223,13 @@ export class ResumePDFTemplate7 {
         doc.addPage();
       }
 
-      doc.font(this.fontBold).text(categoryText, this.marginX, doc.y, {
+      doc.font(this.fonts.bold).text(categoryText, this.marginX, doc.y, {
         width: this.contentWidth,
         align: 'left',
         continued: true,
         lineGap: 2,
       });
-      doc.font(this.fontName).text(itemsText, {
+      doc.font(this.fonts.regular).text(itemsText, {
         align: 'left',
         lineGap: 1,
       });
@@ -568,7 +260,7 @@ export class ResumePDFTemplate7 {
       options.heightEstimateWidth ?? this.contentWidth - CONTENT_INDENT;
 
     let totalContentHeight = 0;
-    doc.font(this.fontName).fontSize(contentFontSize);
+    doc.font(this.fonts.regular).fontSize(contentFontSize);
     const prefixWidth = doc.widthOfString('• ');
     const bodyWidth = Math.max(1, heightEstimateWidth - prefixWidth);
     for (const item of items) {
@@ -577,7 +269,7 @@ export class ResumePDFTemplate7 {
         continue;
       }
       totalContentHeight +=
-        this._estimateTextHeight(doc, itemText, bodyWidth, contentFontSize) +
+        estimateTextHeight(doc, itemText, bodyWidth, contentFontSize) +
         paragraphGap;
     }
 
@@ -604,7 +296,7 @@ export class ResumePDFTemplate7 {
 
   private _addSubTitle(doc: PDFKit.PDFDocument, subtitle: string) {
     doc
-      .font(this.fontBold)
+      .font(this.fonts.bold)
       .fontSize(FONT_SIZES.subHeader)
       .fillColor(COLORS.accent)
       .text(subtitle, this.marginX + CONTENT_INDENT, doc.y, {
@@ -626,16 +318,16 @@ export class ResumePDFTemplate7 {
     const minFontSize = 9;
     const dateText = dateRange.trim();
 
-    doc.font(this.fontBoldItalic).fillColor(COLORS.primary);
+    doc.font(this.fonts.boldItalic).fillColor(COLORS.primary);
 
     let dateWidth = 0;
     if (dateText) {
-      doc.font(this.fontName).fontSize(FONT_SIZES.jobMeta);
+      doc.font(this.fonts.regular).fontSize(FONT_SIZES.jobMeta);
       dateWidth = doc.widthOfString(dateText) + dateGap;
     }
 
     const availableHeaderWidth = this.contentWidth - dateWidth;
-    doc.font(this.fontBoldItalic).fontSize(fontSize);
+    doc.font(this.fonts.boldItalic).fontSize(fontSize);
 
     while (
       fontSize > minFontSize &&
@@ -656,7 +348,7 @@ export class ResumePDFTemplate7 {
 
     if (dateText) {
       doc
-        .font(this.fontName)
+        .font(this.fonts.regular)
         .fontSize(FONT_SIZES.jobMeta)
         .fillColor(COLORS.secondary)
         .text(dateText, this.marginX + availableHeaderWidth, lineY, {
@@ -695,7 +387,10 @@ export class ResumePDFTemplate7 {
     const contentColor = options.contentColor ?? COLORS.body;
     const lineGap = options.lineGap ?? EXPERIENCE_BULLET_LINE_GAP;
 
-    doc.font(this.fontName).fontSize(contentFontSize).fillColor(contentColor);
+    doc
+      .font(this.fonts.regular)
+      .fontSize(contentFontSize)
+      .fillColor(contentColor);
     // Hanging indent: bullet in the left gutter; wrapped lines share the same
     // left edge as the first letter of the sentence (not under the bullet).
     // Do NOT use continued:true — that orphans "•" on the last line of a page.
@@ -745,7 +440,7 @@ export class ResumePDFTemplate7 {
     const textWidth = this.contentWidth - CONTENT_INDENT;
 
     doc
-      .font(this.fontBoldItalic)
+      .font(this.fonts.boldItalic)
       .fontSize(FONT_SIZES.body)
       .fillColor(COLORS.body);
     doc.text('Skills: ', bulletX, doc.y, {
@@ -753,7 +448,7 @@ export class ResumePDFTemplate7 {
       align: 'left',
       continued: true,
     });
-    doc.font(this.fontItalic).fillColor(COLORS.body).text(skillsText, {
+    doc.font(this.fonts.italic).fillColor(COLORS.body).text(skillsText, {
       align: 'left',
     });
     doc.moveDown(EXPERIENCE_SUBTITLE_GAP);
@@ -782,7 +477,7 @@ export class ResumePDFTemplate7 {
       }
 
       const company = exp.company || '';
-      const dateRange = this._formatDateRange(exp.date_range || '').trim();
+      const dateRange = formatResumeDateRange(exp.date_range || '').trim();
       const companyText = company.trim();
 
       let lineY = doc.y;
@@ -855,7 +550,7 @@ export class ResumePDFTemplate7 {
     for (const edu of educationList) {
       const institution = (edu.institution || '').trim();
       const degree = (edu.degree || '').trim();
-      const graduationDate = this._formatGraduationDate(edu.date_range || '');
+      const graduationDate = formatResumeGraduationDate(edu.date_range || '');
       const degreeLine = graduationDate
         ? `${degree} – ${graduationDate}`
         : degree;
@@ -870,7 +565,7 @@ export class ResumePDFTemplate7 {
 
       if (institution) {
         doc
-          .font(this.fontBoldItalic)
+          .font(this.fonts.boldItalic)
           .fontSize(FONT_SIZES.educationInstitution)
           .fillColor(COLORS.primary)
           .text(institution, this.marginX, doc.y, {
@@ -882,7 +577,7 @@ export class ResumePDFTemplate7 {
 
       if (degreeLine) {
         doc
-          .font(this.fontName)
+          .font(this.fonts.regular)
           .fontSize(FONT_SIZES.body)
           .fillColor(COLORS.body)
           .text(degreeLine, this.marginX, doc.y, {
@@ -935,7 +630,7 @@ export class ResumePDFTemplate7 {
           },
         });
 
-        this._registerFonts(doc);
+        registerPdfFonts(doc, this.fonts, logger);
 
         const buffers: Buffer[] = [];
 

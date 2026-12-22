@@ -57,7 +57,7 @@ type OpenRouterErrorBody = {
  * Sampling temperature for a request. Reasoning models (OpenAI o-series and
  * GPT-5) reject anything but the default, so they get none.
  */
-export function temperatureFor(
+function temperatureFor(
   model: string,
   temperature: number | undefined,
 ): { temperature?: number } {

@@ -1,8 +1,6 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types, Schema as MongooseSchema } from 'mongoose';
+import { Types, Schema as MongooseSchema } from 'mongoose';
 import { HEADLINE_MODES, type HeadlineMode } from '@resume-builder/shared';
-
-export type ResumeDocument = HydratedDocument<Resume>;
 
 // Define question schema without _id
 const QuestionSchema = new MongooseSchema(

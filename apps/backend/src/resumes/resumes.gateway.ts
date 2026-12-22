@@ -24,7 +24,7 @@ type ProgressStep =
   | 'ats';
 const OWNER_CACHE_LIMIT = 500;
 
-export const userRoom = (userId: string) => `user:${userId}`;
+const userRoom = (userId: string) => `user:${userId}`;
 
 /**
  * Generation progress events. Sockets must present the same JWT as the REST

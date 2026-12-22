@@ -1,7 +1,4 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument } from 'mongoose';
-
-export type JobDocument = HydratedDocument<Job>;
 
 /**
  * Job postings written by the Python collector (`apps/service`).

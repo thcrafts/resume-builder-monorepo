@@ -25,7 +25,7 @@ interface Props {
  * profile's mode) and, optionally, one model for every step. Nothing here
  * changes the profile.
  */
-export const RegenerateDialog: React.FC<Props> = ({ resume, onClose, onConfirm }) => {
+const RegenerateDialog: React.FC<Props> = ({ resume, onClose, onConfirm }) => {
   const { catalog } = useAiModels();
   const [mode, setMode] = React.useState<GenerationMode>("normal");
   const [useModel, setUseModel] = React.useState(false);

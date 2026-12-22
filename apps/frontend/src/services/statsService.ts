@@ -3,7 +3,7 @@ import ApiClient from "./apiClient";
 
 const api = ApiClient.getInstance();
 
-export interface DayCounts {
+interface DayCounts {
   date: string;
   total: number;
   completed: number;
@@ -15,7 +15,7 @@ export interface DayCounts {
   rejected: number;
 }
 
-export interface StatsSummary {
+interface StatsSummary {
   total: number;
   completed: number;
   failed: number;
@@ -29,7 +29,7 @@ export interface StatsSummary {
   failureRate: number;
 }
 
-export interface StatsKpis {
+interface StatsKpis {
   today: number;
   last7Days: number;
   last30Days: number;
@@ -38,7 +38,7 @@ export interface StatsKpis {
   appliedToday: number;
 }
 
-export interface CostDay {
+interface CostDay {
   date: string;
   normal: number;
   optimized: number;
@@ -85,9 +85,9 @@ export interface AdminUserRow {
   daily: number[];
 }
 
-export type CollectorRunStatus = "running" | "completed" | "stopped" | "interrupted" | "crashed";
+type CollectorRunStatus = "running" | "completed" | "stopped" | "interrupted" | "crashed";
 
-export interface CollectorHealth {
+interface CollectorHealth {
   monthlyReview?: MonthlyCollectorReview | null;
   lastRun: {
     startedAt?: string;
@@ -126,7 +126,7 @@ export interface AdminOverview {
   collector: CollectorHealth;
 }
 
-export const browserTimeZone = () =>
+const browserTimeZone = () =>
   Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 
 export async function getMyStats(from: string, to: string) {

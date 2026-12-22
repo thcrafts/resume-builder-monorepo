@@ -54,8 +54,13 @@ export class ResumeAtsService implements OnApplicationBootstrap {
     evidence: string,
   ): StoredAtsScore | null {
     const json = resume.resumeJson as AtsResumeLike | undefined;
-    if (!json || typeof json !== 'object' || Array.isArray(json) ||
-        typeof resume.jobDescription !== 'string' || !resume.jobDescription.trim()) {
+    if (
+      !json ||
+      typeof json !== 'object' ||
+      Array.isArray(json) ||
+      typeof resume.jobDescription !== 'string' ||
+      !resume.jobDescription.trim()
+    ) {
       return null;
     }
     const keywords = extractJdKeywords(resume.jobDescription);
@@ -74,7 +79,9 @@ export class ResumeAtsService implements OnApplicationBootstrap {
     ats: StoredAtsScore,
   ): Promise<boolean> {
     const update =
-      generationMeta && typeof generationMeta === 'object' && !Array.isArray(generationMeta)
+      generationMeta &&
+      typeof generationMeta === 'object' &&
+      !Array.isArray(generationMeta)
         ? { $set: { 'generationMeta.ats': ats } }
         : { $set: { generationMeta: { ats } } };
     const result = await this.resumeModel
@@ -124,10 +131,7 @@ export class ResumeAtsService implements OnApplicationBootstrap {
             .findById(userId, { candidateProfile: 1, companies: 1 })
             .lean()
             .exec();
-          evidenceByUser.set(
-            userId,
-            user ? profileEvidence(user) : '',
-          );
+          evidenceByUser.set(userId, user ? profileEvidence(user) : '');
         }
         let ats: StoredAtsScore | null;
         try {
@@ -137,9 +141,12 @@ export class ResumeAtsService implements OnApplicationBootstrap {
           ats = null;
         }
         if (ats) {
-          if (await this.save(String(resume._id), resume.generationMeta, ats)) scored += 1;
+          if (await this.save(String(resume._id), resume.generationMeta, ats))
+            scored += 1;
         } else {
-          this.logger.debug(`Skipped unscorable ATS resume ${String(resume._id)}`);
+          this.logger.debug(
+            `Skipped unscorable ATS resume ${String(resume._id)}`,
+          );
           await this.resumeModel
             .updateOne(
               { _id: resume._id, 'generationMeta.ats': { $exists: false } },
@@ -154,7 +161,9 @@ export class ResumeAtsService implements OnApplicationBootstrap {
       await new Promise((resolve) => setImmediate(resolve));
     }
     if (scored || skipped) {
-      this.logger.log(`ATS backfill complete: ${scored} scored, ${skipped} unscorable.`);
+      this.logger.log(
+        `ATS backfill complete: ${scored} scored, ${skipped} unscorable.`,
+      );
     }
     return scored;
   }

@@ -28,5 +28,4 @@ export function detectAdapter(href?: string): AtsAdapter {
   }
 }
 
-export { genericAdapter };
 export type { AtsAdapter } from './types';

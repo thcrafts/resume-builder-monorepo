@@ -3,12 +3,6 @@ import type {
   ApplyCapture,
   ApplyDefaults,
   FillProgress,
-  PageCapture,
-  QuestionCapture,
-  JobMatch,
-  PageContext,
-  ResumeListItem,
-  SessionUser,
   StepName,
 } from './types';
 
@@ -43,45 +37,3 @@ export type ExtensionMessage =
   | { type: 'GET_COVER_LETTER'; resumeId: string }
   | { type: 'FILL_PROGRESS'; progress: FillProgress }
   | { type: 'CAPTURE_PROGRESS'; tabId?: number; message: string; capture?: ApplyCapture };
-
-export type SessionResponse = {
-  apiBaseUrl: string;
-  token: string | null;
-  user: SessionUser | null;
-  defaults: ApplyDefaults;
-};
-
-export type TabStateResponse = {
-  page: PageContext | null;
-  match: JobMatch | null;
-};
-
-export type CaptureResponse = {
-  capture: ApplyCapture | null;
-};
-
-export type PageCaptureResponse = PageCapture;
-export type QuestionCaptureResponse = QuestionCapture;
-
-export type ProbeApiResponse = {
-  apiBaseUrl: string;
-};
-
-export type LoginResponse = {
-  ok: true;
-  user: SessionUser;
-  apiBaseUrl: string;
-};
-
-export type ListResumesResponse = {
-  resumes: ResumeListItem[];
-};
-
-export type AnswerQuestionsResponse = {
-  pairs: Array<{ question: string; answer: string }>;
-};
-
-export type FillStartResponse = {
-  ok: true;
-  ats?: string;
-};

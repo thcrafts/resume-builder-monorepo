@@ -8,7 +8,7 @@ import { addDays, dateInZone, dateRange, utcCoverage } from './stats-math';
 /** Buckets on the daily cost chart. */
 type CostBucket = 'normal' | 'optimized' | 'other';
 
-export interface CostDay {
+interface CostDay {
   date: string;
   normal: number;
   optimized: number;
@@ -16,7 +16,7 @@ export interface CostDay {
   total: number;
 }
 
-export interface ModeCost {
+interface ModeCost {
   mode: 'normal' | 'optimized';
   resumes: number;
   cost: number;
@@ -64,7 +64,7 @@ interface FacetResult {
 }
 
 /** Dollars to 6 decimals: per-call costs are fractions of a cent. */
-export const roundUsd = (n: number) => Math.round(n * 1e6) / 1e6;
+const roundUsd = (n: number) => Math.round(n * 1e6) / 1e6;
 
 /** Money report from the ai_usages ledger (OpenRouter's cost per call). */
 @Injectable()

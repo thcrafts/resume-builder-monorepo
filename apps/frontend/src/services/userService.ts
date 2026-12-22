@@ -7,7 +7,7 @@ import type {
   HeadlineMode,
 } from "@resume-builder/shared";
 
-export type User = {
+type User = {
   id: number;
   email: string;
   name: string;

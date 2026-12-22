@@ -68,4 +68,3 @@ export const useThemeMode = () => {
 };
 
 export default ThemeModeProvider;
-export type { ThemeMode };

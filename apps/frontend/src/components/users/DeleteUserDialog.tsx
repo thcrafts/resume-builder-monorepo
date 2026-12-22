@@ -5,7 +5,7 @@ import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 import { Spinner } from "../ui/misc";
 
-export interface DeleteUserDialogProps {
+interface DeleteUserDialogProps {
   callback: (id: string) => void;
 }
 

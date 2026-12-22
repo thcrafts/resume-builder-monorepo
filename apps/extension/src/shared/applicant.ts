@@ -17,7 +17,7 @@ import type {
   WorkHistoryRow,
 } from './types';
 
-export function splitName(name: string): { firstName: string; lastName: string } {
+function splitName(name: string): { firstName: string; lastName: string } {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return { firstName: '', lastName: '' };
   if (parts.length === 1) return { firstName: parts[0], lastName: '' };
@@ -55,7 +55,7 @@ const MONTHS: Record<string, string> = {
   december: '12',
 };
 
-export function normalizeDate(raw: string): string {
+function normalizeDate(raw: string): string {
   const text = raw.trim();
   if (!text) return '';
   const iso = text.match(/^(\d{4})-(\d{1,2})(?:-(\d{1,2}))?$/);
@@ -74,7 +74,7 @@ export function normalizeDate(raw: string): string {
   return text;
 }
 
-export function parseDateRange(range: string): {
+function parseDateRange(range: string): {
   startDate: string;
   endDate: string;
   current: boolean;

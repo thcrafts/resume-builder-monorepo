@@ -29,6 +29,7 @@ import {
 } from './headline/semantic-matcher';
 import {
   normalizeTitle,
+  normalizePostingTitle,
   parseRole,
   readProfession,
   readUnclassifiedProfession,
@@ -57,6 +58,7 @@ interface HeadlineDecision {
 interface HeadlineInput {
   profileTitle?: string;
   postingTitle?: string;
+  companyName?: string;
   experience?: readonly ResumeExperience[];
   summary?: string;
   mode?: HeadlineMode;
@@ -569,9 +571,13 @@ function selectHeadlineDecision(
     return { headline: profileTitle, mode, reason: 'strict' };
 
   const profile = prepared?.profile ?? parseRole(profileTitle);
-  const target = prepared?.target ?? parseRole(input.postingTitle);
+  const postingTitle = normalizePostingTitle(
+    input.postingTitle,
+    input.companyName,
+  );
+  const target = prepared?.target ?? parseRole(postingTitle);
   if (!target) {
-    const profession = readUnclassifiedProfession(input.postingTitle);
+    const profession = readUnclassifiedProfession(postingTitle);
     if (!profession)
       return {
         headline: profileTitle,
@@ -694,7 +700,9 @@ export async function selectResumeHeadlineWithSemantics(
     };
   }
   const profile = parseRole(input.profileTitle);
-  const target = parseRole(input.postingTitle);
+  const target = parseRole(
+    normalizePostingTitle(input.postingTitle, input.companyName),
+  );
   if (!profile || !target || !relatedTechnical(profile)) {
     return {
       ...selectHeadlineDecision(input),

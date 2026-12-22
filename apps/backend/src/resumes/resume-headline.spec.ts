@@ -608,3 +608,49 @@ describe('specialties supported by the completed résumé', () => {
     ).toBe(profileTitle);
   });
 });
+
+describe('employer metadata in posting titles', () => {
+  const aiExperience = [
+    {
+      title: 'Senior Software Engineer',
+      achievements: [
+        'Implemented artificial intelligence systems for customer workflows.',
+        'Developed AI applications to automate document analysis.',
+      ],
+    },
+  ];
+  it.each([
+    [
+      'DreamWorks Technology - Senior AI Software Engineer',
+      'DreamWorks Technology',
+    ],
+    [
+      'Senior AI Software Engineer - DreamWorks Technology',
+      'DreamWorks Technology',
+    ],
+    ['Acme, Inc. - Senior AI Software Engineer', 'Acme, Inc.'],
+    ['Senior AI Software Engineer (Acme, Inc.)', 'Acme, Inc.'],
+  ])(
+    'classifies %s independently of the company label',
+    (postingTitle, companyName) => {
+      expect(
+        selectResumeHeadline({
+          profileTitle,
+          postingTitle,
+          companyName,
+          mode: 'balanced',
+          experience: aiExperience,
+        }),
+      ).toBe('Senior Software Engineer | AI');
+      expect(
+        selectResumeHeadline({
+          profileTitle,
+          postingTitle,
+          companyName,
+          mode: 'adaptive',
+          experience: aiExperience,
+        }),
+      ).toBe('AI Engineer');
+    },
+  );
+});

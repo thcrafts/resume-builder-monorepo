@@ -57,6 +57,48 @@ export function normalizeTitle(title?: string): string {
     .replace(/\bBack[\s-]?end\b/gi, 'Backend');
 }
 
+/** Split descriptive posting labels without splitting hyphenated words or AI/ML. */
+export function postingTitleFragments(title?: string): string[] {
+  return normalizeTitle(title)
+    .split(/\s*[,|()]\s*|\s+[-–—/]\s+/)
+    .map((part) => part.trim())
+    .filter((part) => part && !WORK_ANNOTATION.test(part));
+}
+
+/** A trusted employer label is metadata, even if it contains occupation words. */
+export function normalizePostingTitle(
+  title?: string,
+  companyName?: string,
+): string {
+  const normalized = normalizeTitle(title);
+  const employerKey = (value: string) =>
+    value.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  const company = employerKey(companyName ?? '');
+  if (!company) return normalized;
+  const literal = escapePattern(normalizeTitle(companyName));
+  const separator = String.raw`(?:\s*[,|()]\s*|\s+[-–—]\s+)`;
+  const stripped = normalized
+    .replace(new RegExp(`^${literal}${separator}`, 'i'), '')
+    .replace(new RegExp(`${separator}${literal}\\)?$`, 'i'), '');
+  if (stripped !== normalized && stripped.trim()) return stripped.trim();
+  // Accept equivalent punctuation in the stored employer name.
+  const parts = normalized.split(/(\s*[,|()]\s*|\s+[-–—]\s+)/);
+  if (
+    !parts.some(
+      (part, index) => index % 2 === 0 && employerKey(part) === company,
+    )
+  )
+    return normalized;
+  return (
+    parts
+      .filter(
+        (part, index) =>
+          index % 2 === 0 && employerKey(part) !== company && part.trim(),
+      )
+      .join(' - ') || normalized
+  );
+}
+
 function titleKey(value: string): string {
   return normalizeTitle(value)
     .toLowerCase()
@@ -137,7 +179,7 @@ export interface Role {
   testing?: { automation: boolean; manual: boolean; aiAssisted: boolean };
 }
 
-function readTitleParts(title?: string) {
+export function readTitleParts(title?: string) {
   const [first, ...annotations] = normalizeTitle(title)
     .split(/\s*[,|()]\s*|\s+[-–—]\s+/)
     .filter((part) => part && !WORK_ANNOTATION.test(part));

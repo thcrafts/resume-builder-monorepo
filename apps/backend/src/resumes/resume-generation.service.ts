@@ -121,6 +121,7 @@ export class ResumeGenerationService {
         await selectResumeHeadlineWithSemantics({
           profileTitle: user.candidateProfile?.professionalTitle,
           postingTitle: resume.roleType,
+          companyName: resume.companyName,
           experience: resumeJson.experience,
           summary: resumeJson.summary,
           mode: headlineMode,

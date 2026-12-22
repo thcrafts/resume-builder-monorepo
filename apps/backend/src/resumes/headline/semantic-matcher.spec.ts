@@ -118,7 +118,77 @@ describe('semantic headline evidence', () => {
     expect(match).toHaveBeenLastCalledWith(
       securityWork.map((source) => ({ source, text: source })),
       ['appsec'],
+      undefined,
     );
+  });
+
+  it('reports an already supported, identical headline as original identity', async () => {
+    const decision = await selectResumeHeadlineWithSemantics({
+      profileTitle: 'Senior Backend Engineer',
+      postingTitle: 'Backend Engineer II',
+      experience: [
+        {
+          title: 'Backend Engineer',
+          achievements: ['Built REST APIs for customer workflows.'],
+        },
+      ],
+      mode: 'balanced',
+    });
+    expect(decision).toMatchObject({
+      headline: 'Senior Backend Engineer',
+      reason: 'original-identity',
+      semanticStatus: 'skipped',
+    });
+  });
+
+  it('accepts semantic paraphrases without a predefined work verb and passes the generated summary as context', async () => {
+    const achievement =
+      'Protected customer services against injection by validating untrusted parameters.';
+    const summary =
+      'Built secure software and prevented application vulnerabilities.';
+    const match = jest.fn<
+      ReturnType<MatchSemanticEvidence>,
+      Parameters<MatchSemanticEvidence>
+    >((statements) => Promise.resolve(matched('appsec', statements)));
+    const decision = await selectResumeHeadlineWithSemantics(
+      { ...input([achievement], 'balanced'), summary },
+      match,
+    );
+    expect(decision.headline).toBe(`${profileTitle} | Application Security`);
+    expect(decision.semanticDetail).toContain('1 accepted');
+    expect(match).toHaveBeenCalledWith(
+      [{ source: achievement, text: achievement }],
+      ['appsec'],
+      summary,
+    );
+    expect(
+      (
+        await selectResumeHeadlineWithSemantics(
+          { ...input([], 'adaptive'), summary },
+          match,
+        )
+      ).headline,
+    ).toBe(profileTitle);
+    expect(match).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the meaning of learned models and rejects credential-only achievements', () => {
+    const genuine =
+      'Developed an intelligent service that uses learned models to interpret customer queries.';
+    const achievements = [
+      genuine,
+      'Completed an advanced machine learning certification course.',
+      'Studied security engineering.',
+      'Developed API features and learned Java.',
+    ];
+    expect(
+      semanticWorkStatements(
+        collectResumeEvidence([{ title: profileTitle, achievements }]),
+      ),
+    ).toEqual([
+      { source: genuine, text: genuine },
+      { source: 'Developed API features ', text: 'Developed API features' },
+    ]);
   });
 
   it('counts paraphrased work and single statements only once for an occupation change', async () => {
@@ -276,6 +346,48 @@ describe('local semantic matcher', () => {
     );
     expect(load).toHaveBeenCalledTimes(1);
     expect(encode).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses a supporting summary to clarify a borderline work statement without counting the summary or overriding negative work', async () => {
+    const summary =
+      'Built interactive web interfaces and responsive customer screens.';
+    const borderline = {
+      source: 'Implemented a multistep wizard.',
+      text: 'Implemented a multistep wizard.',
+    };
+    const conflicting = {
+      source: 'Reviewed a course about interfaces.',
+      text: 'Reviewed a course about interfaces.',
+    };
+    const encode = jest.fn(() =>
+      Promise.resolve([
+        [0.4, Math.sqrt(0.84), 0],
+        [0.4, 0, Math.sqrt(0.84)],
+        [0.8, 0.6, 0],
+      ]),
+    );
+    const matcher = new SemanticMatcher(() =>
+      Promise.resolve({
+        encode,
+        references: [
+          { specialty: 'frontend', negative: false, vector: [1, 0, 0] },
+          { specialty: '*', negative: true, vector: [0, 0, 1] },
+        ],
+      }),
+    );
+    const result = await matcher.match(
+      [borderline, conflicting],
+      ['frontend'],
+      summary,
+    );
+    expect(result.evidence?.matches.get('frontend')).toEqual(
+      new Set([borderline.source]),
+    );
+    expect(result.summaryStatements).toBe(1);
+    expect(encode).toHaveBeenCalledTimes(1);
+    expect((await matcher.match([], ['frontend'], summary)).status).toBe(
+      'skipped',
+    );
   });
 
   it('returns a timeout without starting overlapping CPU work', async () => {

@@ -5,6 +5,8 @@ import {
 } from './headline-semantic-evaluation.fixture';
 import corpus from '../src/resumes/headline/role-corpus.fixture.json';
 import { SPECIALTIES } from '../src/resumes/headline/catalog';
+import { SEMANTIC_SAMPLES } from '../src/resumes/headline/semantic-samples';
+import { parseRole } from '../src/resumes/headline/title';
 import {
   selectResumeHeadlineDecision,
   selectResumeHeadlineWithSemantics,
@@ -62,7 +64,8 @@ async function evaluateSamples(
     const baseline = selectResumeHeadlineDecision(input);
     const result = await selectResumeHeadlineWithSemantics(
       input,
-      (statements, specialties) => matcher.match(statements, specialties),
+      (statements, specialties, summary) =>
+        matcher.match(statements, specialties, summary),
     );
     results.push({
       ...row,
@@ -152,10 +155,14 @@ async function evaluate() {
   );
   const unrelatedChanges: string[] = [];
   for (const postingTitle of corpus.flatMap(({ titles }) => titles)) {
+    const specialty = parseRole(postingTitle)?.primary;
     const input = {
       profileTitle,
       postingTitle,
       mode: 'adaptive' as const,
+      // A summary that resembles the target is insufficient when actual work
+      // has no supporting experience. Keep this adversarial regression case.
+      summary: specialty ? SEMANTIC_SAMPLES[specialty.id]?.[0] : undefined,
       experience: [
         {
           title: profileTitle,
@@ -169,7 +176,8 @@ async function evaluate() {
     };
     const result = await selectResumeHeadlineWithSemantics(
       input,
-      (statements, specialties) => matcher.match(statements, specialties),
+      (statements, specialties, summary) =>
+        matcher.match(statements, specialties, summary),
     );
     if (result.headline !== profileTitle) unrelatedChanges.push(postingTitle);
   }

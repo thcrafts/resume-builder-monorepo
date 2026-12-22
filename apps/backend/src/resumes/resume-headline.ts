@@ -10,6 +10,7 @@ import {
   type Technology,
 } from './headline/catalog';
 import {
+  applySemanticEvidence,
   collectResumeEvidence,
   countSpecialtyWork,
   semanticWorkStatements,
@@ -50,12 +51,14 @@ interface HeadlineDecision {
   mode: HeadlineMode;
   reason: SelectionReason;
   semanticStatus?: SemanticStatus;
+  semanticDetail?: string;
 }
 
 interface HeadlineInput {
   profileTitle?: string;
   postingTitle?: string;
   experience?: readonly ResumeExperience[];
+  summary?: string;
   mode?: HeadlineMode;
 }
 
@@ -300,7 +303,12 @@ function selectKnownHeadline(
   target: Role,
   evidence: ResumeEvidence,
   mode: HeadlineMode,
-): { headline: string; partial: boolean; occupationChanged: boolean } {
+): {
+  headline: string;
+  partial: boolean;
+  occupationChanged: boolean;
+  supported?: boolean;
+} {
   const keep = {
     headline: profileTitle,
     partial: false,
@@ -513,6 +521,7 @@ function selectKnownHeadline(
       headline: domain ? appendSpecialty(base, domain) : base,
       partial,
       occupationChanged: false,
+      supported: true,
     };
   }
   const qualifier = technology
@@ -605,7 +614,11 @@ function selectHeadlineDecision(
     mode,
     reason:
       result.headline === profileTitle
-        ? 'insufficient-generated-evidence'
+        ? result.supported
+          ? result.partial
+            ? 'supported-partial-specialty'
+            : 'original-identity'
+          : 'insufficient-generated-evidence'
         : result.occupationChanged
           ? 'supported-occupation'
           : result.partial
@@ -674,12 +687,24 @@ export async function selectResumeHeadlineWithSemantics(
 ): Promise<HeadlineDecision> {
   const mode = resolveHeadlineMode(input.mode);
   if (mode === 'strict') {
-    return { ...selectHeadlineDecision(input), semanticStatus: 'skipped' };
+    return {
+      ...selectHeadlineDecision(input),
+      semanticStatus: 'skipped',
+      semanticDetail: 'strict mode',
+    };
   }
   const profile = parseRole(input.profileTitle);
   const target = parseRole(input.postingTitle);
   if (!profile || !target || !relatedTechnical(profile)) {
-    return { ...selectHeadlineDecision(input), semanticStatus: 'skipped' };
+    return {
+      ...selectHeadlineDecision(input),
+      semanticStatus: 'skipped',
+      semanticDetail: !target
+        ? 'posting title unclassified'
+        : !profile
+          ? 'profile title unclassified'
+          : 'profile occupation outside semantic scope',
+    };
   }
   const evidence = collectResumeEvidence(input.experience ?? []);
   const prepared = { profile, target, evidence };
@@ -689,16 +714,32 @@ export async function selectResumeHeadlineWithSemantics(
     return {
       ...selectHeadlineDecision(input, prepared),
       semanticStatus: 'skipped',
+      semanticDetail: specialties.length
+        ? 'no eligible experience statements'
+        : 'no unresolved specialty',
     };
 
-  const result = await match(statements, specialties).catch(() => ({
-    status: 'error' as const,
-  }));
+  const result = await match(statements, specialties, input.summary).catch(
+    () => ({
+      status: 'error' as const,
+    }),
+  );
   if ('evidence' in result && result.evidence)
-    evidence.semantic = result.evidence;
+    applySemanticEvidence(evidence, result.evidence);
+  const accepted = new Set(
+    [...(evidence.semantic?.matches.values() ?? [])].flatMap((matches) => [
+      ...matches,
+    ]),
+  ).size;
+  const summaryStatements =
+    'summaryStatements' in result ? result.summaryStatements : undefined;
   return {
     ...selectHeadlineDecision(input, prepared),
     semanticStatus: result.status,
+    semanticDetail:
+      result.status === 'used'
+        ? `${statements.length} eligible work statements, ${accepted} accepted${summaryStatements ? `, ${summaryStatements} summary statements checked` : ''}`
+        : `${statements.length} eligible work statements`,
   };
 }
 

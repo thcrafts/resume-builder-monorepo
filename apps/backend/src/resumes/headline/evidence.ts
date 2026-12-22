@@ -62,30 +62,40 @@ function experienceStatements({
             .trim()
             .replace(/^(?:[-*•]|\d+[.)])\s+/, '')
             .split(
-              /\b(?:without|rather than|instead of|but not|never|did not|didn't|no (?:\w+ ){0,3}experience|not responsible for|not involved in|not using|plan(?:ning)? to|want(?:ed)? to|would like to|learned|learning (?:to|about)|(?:and|only|currently|still) learning|studied|train(?:ed|ing) in|familiar with|exposure to)\b/i,
+              /\b(?:without|rather than|instead of|but not|never|did not|didn't|no (?:\w+ ){0,3}experience|not responsible for|not involved in|not using|plan(?:ning)? to|want(?:ed)? to|would like to|^learned|(?:and|also|then) learned|learned (?:about|to|how|the basics)|learning (?:to|about)|(?:and|only|currently|still) learning|studied|train(?:ed|ing) in|familiar with|exposure to)\b/i,
               1,
             )[0],
       ),
   );
 }
 
-function isAppliedWork(statement: string): boolean {
-  const work = statement
+function workDescription(statement: string): string {
+  return statement
     .trim()
     .replace(
       /^(?:as an? [^,]{1,80},|as part of (?:this|my) role[:,]?|in (?:this|my) role(?: as [^,]{1,80},|[:,]?))\s*/i,
       '',
     )
     .replace(/^(?:(?:I|we)\s+)?(?:(?:am|was|were)\s+)?/i, '');
+}
+
+function describesWork(statement: string, work: string): boolean {
   return (
     work.split(/\s+/).length >= 3 &&
     !/^(?:test automation|manual testing|automated testing|frontend development|backend development)\s*[,;/]/i.test(
       work,
     ) &&
-    WORK_PREFIXES.some((prefix) => prefix.test(work)) &&
     !/\b(?:will|would|should|must|could|may|might)\s+(?:be |have )?(?:responsible|develop|implement|build|test|use)\b/i.test(
       statement,
     )
+  );
+}
+
+function isAppliedWork(statement: string): boolean {
+  const work = workDescription(statement);
+  return (
+    describesWork(statement, work) &&
+    WORK_PREFIXES.some((prefix) => prefix.test(work))
   );
 }
 
@@ -163,23 +173,62 @@ function directWork(
 export function semanticWorkStatements(
   evidence: ResumeEvidence,
 ): SemanticWorkStatement[] {
-  return evidence.work.flatMap((source) => {
+  return evidence.statements.flatMap((source) => {
     const collaboration = recipientContext(source);
     const text = (
       collaboration ? source.slice(0, collaboration.index) : source
     ).trim();
+    const work = workDescription(text);
+    // The model can recognize applied work expressed with verbs outside the
+    // literal matching vocabulary. Experience bullets still need an action.
+    const paraphrasedAction = /^[a-z]{3,}(?:ed|ing)\b/i.test(work);
+    const indirect =
+      /^(?:supported|collaborated|worked with|participated in|contributed to|focused on|used)\b/i.test(
+        work,
+      );
+    const directTask =
+      /^(?:contributed to (?:developing|implementing|building|designing|testing|training|maintaining)|used\b.+\bto (?:develop|implement|build|design|test|train|evaluate|automate|identify|detect|validate|classify|predict))\b/i.test(
+        work,
+      );
     if (
-      !isAppliedWork(text) ||
-      /^(?:(?:I|we)\s+)?(?:supported|collaborated|worked with|participated in|contributed to|focused on|used)\b/i.test(
-        text,
+      !describesWork(text, work) ||
+      (!WORK_PREFIXES.some((prefix) => prefix.test(work)) &&
+        !paraphrasedAction) ||
+      (indirect && !directTask) ||
+      /^(?:experienced|skilled|interested|observed|attended|learned|studied|trained in|familiar|assisted)\b/i.test(
+        work,
       ) ||
-      /\b(?:planned to|proposed to|intended to|potential future|training course|awareness training)\b/i.test(
+      /^(?:completed|earned|obtained|pursued)\b.*\b(?:course|tutorial|training|certification|certificate|bootcamp|workshop)\b/i.test(
+        work,
+      ) ||
+      /\b(?:planned to|proposed to|intended to|potential future|training course|awareness training|coding assistant|coding assistance)\b/i.test(
         text,
       )
     )
       return [];
     return [{ source, text }];
   });
+}
+
+/** Only original experience statements accepted by the model become work
+ * evidence. Keep them tied to their employment entry for skill validation. */
+export function applySemanticEvidence(
+  evidence: ResumeEvidence,
+  semantic: SemanticEvidence,
+): void {
+  evidence.semantic = semantic;
+  const accepted = new Set(
+    [...semantic.matches.values()].flatMap((matches) => [...matches]),
+  );
+  for (const entry of evidence.entries) {
+    entry.work = [
+      ...new Set([
+        ...entry.work,
+        ...entry.statements.filter((statement) => accepted.has(statement)),
+      ]),
+    ];
+  }
+  evidence.work = evidence.entries.flatMap(({ work }) => work);
 }
 
 function roleHasSpecialty(role: Role, id: string): boolean {

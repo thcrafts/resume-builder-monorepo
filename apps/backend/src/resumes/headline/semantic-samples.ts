@@ -7,6 +7,7 @@ export const SEMANTIC_SAMPLES: Readonly<Record<string, readonly string[]>> = {
     'Implemented responsive screens, client-side state and user interaction flows.',
     'Created dynamic web pages that update product information in response to customer interactions.',
     'Implemented interactive shopping screens with live cart updates and responsive page behavior.',
+    'Developed multistep client-side forms with interactive validation, keyboard navigation and accessible controls.',
   ],
   backend: [
     'Implemented server request handlers, business logic and persistent data services.',
@@ -130,6 +131,7 @@ export const SEMANTIC_SAMPLES: Readonly<Record<string, readonly string[]>> = {
   ml: [
     'Trained predictive models on historical labeled data and evaluated their accuracy.',
     'Developed algorithms that learn patterns from examples to classify or predict new observations.',
+    'Designed supervised learning classifiers and evaluated predictive accuracy on held-out examples.',
   ],
   genai: [
     'Built applications that use generative models to synthesize new text, images or code.',
@@ -225,6 +227,7 @@ export const SEMANTIC_SAMPLES: Readonly<Record<string, readonly string[]>> = {
   'qa-automation': [
     'Created automated test scripts that exercise application workflows and assert expected outcomes.',
     'Integrated repeatable automated checks into releases to detect regressions.',
+    'Wrote browser-driven scripts to replay user actions and assert application behavior before each release.',
   ],
   'manual-qa': [
     'Manually exercised user workflows, compared outcomes with requirements and recorded defects.',
@@ -237,6 +240,7 @@ export const SEMANTIC_SAMPLES: Readonly<Record<string, readonly string[]>> = {
   ],
   'security-qa': [
     'Executed tests to verify security controls and detect exploitable application behavior.',
+    'Tested access control by sending unauthorized requests and verifying that protected operations were denied.',
   ],
   'mobile-qa': [
     'Tested smartphone application behavior on different devices, operating systems and screen sizes.',
@@ -329,6 +333,9 @@ export const SPECIALTY_NEGATIVES: Readonly<Record<string, readonly string[]>> =
     'qa-automation': [
       'Automated data processing and deployment tasks.',
       'Manually checked application behavior without writing test scripts.',
+    ],
+    'security-qa': [
+      'Tested ordinary successful API responses and application functionality without testing security restrictions.',
     ],
     'manual-qa': [
       'Implemented automated checks without manually executing test scenarios.',

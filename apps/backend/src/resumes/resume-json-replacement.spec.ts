@@ -1,0 +1,186 @@
+import { Types } from 'mongoose';
+import type { Response } from 'express';
+import type { AuthedRequest } from '../auth/authed-request';
+import { ResumesController } from './resumes.controller';
+import { ResumesService } from './resumes.service';
+import { fromJsonSchema } from './dto/from-json.dto';
+
+const userId = String(new Types.ObjectId());
+const jobId = 'a'.repeat(32);
+const json = { title: 'Edited professional title', skills: [] };
+const payload = {
+  companyName: 'Renamed Company',
+  roleType: 'Updated Role',
+  jobDescription: 'Software development and testing.',
+  aiModel: 'openai',
+  aiVersion: 'example-model',
+  jsonContent: JSON.stringify(json),
+};
+
+function fixture() {
+  const existing = {
+    _id: new Types.ObjectId(),
+    userId,
+    jobId,
+    status: 'completed',
+    companyName: 'Previous Company',
+    roleType: 'Previous Role',
+    resumeJson: { title: 'Previous title', skills: [] },
+    coverLetter: 'Existing cover letter',
+    answers: [{ question: 'Q', answer: 'A' }],
+    createdAt: new Date(2026, 0, 1),
+    updatedAt: new Date(2026, 0, 2),
+  };
+  const findOne = jest.fn(({ _id, userId: owner }) => ({
+    exec: () =>
+      Promise.resolve(
+        _id === String(existing._id) && owner === userId ? existing : null,
+      ),
+  }));
+  const find = jest.fn(() => ({
+    limit: () => ({ exec: () => Promise.resolve([existing]) }),
+  }));
+  const update = jest.fn(
+    (
+      _filter: Record<string, unknown>,
+      { $set }: { $set: Record<string, unknown> },
+    ) => ({
+      exec: () => Promise.resolve(Object.assign(existing, $set)),
+    }),
+  );
+  const resumes = new ResumesService(
+    { findOne, find, findOneAndUpdate: update } as never,
+    {
+      findById: () => ({ lean: () => ({ exec: () => Promise.resolve({}) }) }),
+    } as never,
+    {} as never,
+    {} as never,
+    {} as never,
+    {} as never,
+    {} as never,
+    {} as never,
+  );
+  const render = jest
+    .spyOn(resumes, 'generatePdfFromJson')
+    .mockResolvedValue(Buffer.from('%PDF-'));
+  const create = jest
+    .spyOn(resumes, 'create')
+    .mockRejectedValue(new Error('unexpected insert'));
+  const markFromResume = jest.fn();
+  const forJob = jest.fn(() =>
+    Promise.resolve({ resumeId: String(existing._id) }),
+  );
+  const linksForResumes = jest.fn(() =>
+    Promise.resolve(new Map([[String(existing._id), { id: jobId }]])),
+  );
+  const controller = new ResumesController(
+    resumes,
+    {} as never,
+    { forJob, markFromResume, linksForResumes } as never,
+    {} as never,
+  );
+  const req = {
+    user: { _id: userId, name: 'Candidate', template: 'template1' },
+  } as AuthedRequest;
+  const setHeader = jest.fn();
+  const res = { setHeader, send: jest.fn() } as unknown as Response;
+  return {
+    existing,
+    controller,
+    req,
+    res,
+    setHeader,
+    render,
+    update,
+    create,
+    markFromResume,
+    find,
+    forJob,
+  };
+}
+
+describe('JSON resume replacement', () => {
+  it('replaces the selected record and returns the same ID without changing its application', async () => {
+    const f = fixture();
+    const originalId = String(f.existing._id);
+    await f.controller.generateFromJson(
+      f.req,
+      fromJsonSchema.parse({
+        ...payload,
+        resumeId: originalId,
+        resumeUpdatedAt: f.existing.updatedAt.toISOString(),
+      }),
+      f.res,
+    );
+    expect(f.existing).toMatchObject({
+      _id: f.existing._id,
+      jobId,
+      resumeJson: json,
+      companyName: payload.companyName,
+      roleType: payload.roleType,
+      coverLetter: 'Existing cover letter',
+      answers: [{ question: 'Q', answer: 'A' }],
+      generationSource: 'manual',
+    });
+    expect(f.update.mock.calls[0][0]).toMatchObject({
+      _id: f.existing._id,
+      userId,
+      updatedAt: f.existing.updatedAt,
+    });
+    expect(f.setHeader).toHaveBeenCalledWith('X-Resume-Id', originalId);
+    expect(f.create).not.toHaveBeenCalled();
+    expect(f.markFromResume).not.toHaveBeenCalled();
+  });
+
+  it('prioritizes the application-linked resume for generation from a job', async () => {
+    const f = fixture();
+    await f.controller.generateFromJson(
+      f.req,
+      fromJsonSchema.parse({ ...payload, jobId }),
+      f.res,
+    );
+    expect(f.forJob).toHaveBeenCalledWith(userId, jobId);
+    expect(f.find).not.toHaveBeenCalled();
+    expect(f.create).not.toHaveBeenCalled();
+    expect(f.setHeader).toHaveBeenCalledWith(
+      'X-Resume-Id',
+      String(f.existing._id),
+    );
+    expect(f.markFromResume).not.toHaveBeenCalled();
+  });
+
+  it('restores missing job identity from the existing application', async () => {
+    const f = fixture();
+    f.existing.jobId = '';
+    await f.controller.generateFromJson(
+      f.req,
+      fromJsonSchema.parse({ ...payload, resumeId: String(f.existing._id) }),
+      f.res,
+    );
+    expect(f.existing.jobId).toBe(jobId);
+  });
+
+  it.each(['wrong-job', 'stale', 'render-failure', 'unknown-resume'])(
+    'leaves the original record intact on %s',
+    async (reason) => {
+      const f = fixture();
+      const data = { ...payload, resumeId: String(f.existing._id) };
+      if (reason === 'wrong-job')
+        Object.assign(data, { jobId: 'b'.repeat(32) });
+      if (reason === 'stale')
+        Object.assign(data, {
+          resumeUpdatedAt: new Date(2025, 0, 1).toISOString(),
+        });
+      if (reason === 'render-failure')
+        f.render.mockRejectedValueOnce(new Error('PDF failed'));
+      if (reason === 'unknown-resume')
+        data.resumeId = String(new Types.ObjectId());
+      await expect(
+        f.controller.generateFromJson(f.req, fromJsonSchema.parse(data), f.res),
+      ).rejects.toThrow();
+      expect(f.update).not.toHaveBeenCalled();
+      expect(f.create).not.toHaveBeenCalled();
+      expect(f.markFromResume).not.toHaveBeenCalled();
+    },
+  );
+});

@@ -21,6 +21,28 @@ import {
 
 const BACKFILL_BATCH = 100;
 
+export function computeStoredResumeAts(
+  resume: Pick<Resume, 'resumeJson' | 'jobDescription' | 'roleType'>,
+  evidence: string,
+): StoredAtsScore | null {
+  const json = resume.resumeJson as AtsResumeLike | undefined;
+  if (
+    !json ||
+    typeof json !== 'object' ||
+    Array.isArray(json) ||
+    typeof resume.jobDescription !== 'string' ||
+    !resume.jobDescription.trim()
+  ) {
+    return null;
+  }
+  const keywords = extractJdKeywords(resume.jobDescription);
+  const score = scoreResume(json, resume.roleType ?? '', keywords);
+  const unsupported = evidence
+    ? score.required.missing.filter((k) => !profileSupportsKeyword(k, evidence))
+    : [];
+  return toStoredAts(score, score.score, [], unsupported);
+}
+
 /**
  * ATS scores for resumes. New resumes get theirs during generation; this
  * scores older ones (and JSON-built ones) from their job description and the
@@ -47,30 +69,6 @@ export class ResumeAtsService implements OnApplicationBootstrap {
         ),
       );
     }, 5_000).unref?.();
-  }
-
-  private compute(
-    resume: Pick<Resume, 'resumeJson' | 'jobDescription' | 'roleType'>,
-    evidence: string,
-  ): StoredAtsScore | null {
-    const json = resume.resumeJson as AtsResumeLike | undefined;
-    if (
-      !json ||
-      typeof json !== 'object' ||
-      Array.isArray(json) ||
-      typeof resume.jobDescription !== 'string' ||
-      !resume.jobDescription.trim()
-    ) {
-      return null;
-    }
-    const keywords = extractJdKeywords(resume.jobDescription);
-    const score = scoreResume(json, resume.roleType ?? '', keywords);
-    const unsupported = evidence
-      ? score.required.missing.filter(
-          (k) => !profileSupportsKeyword(k, evidence),
-        )
-      : [];
-    return toStoredAts(score, score.score, [], unsupported);
   }
 
   private async save(
@@ -135,7 +133,10 @@ export class ResumeAtsService implements OnApplicationBootstrap {
         }
         let ats: StoredAtsScore | null;
         try {
-          ats = this.compute(resume, evidenceByUser.get(userId) ?? '');
+          ats = computeStoredResumeAts(
+            resume,
+            evidenceByUser.get(userId) ?? '',
+          );
         } catch (error) {
           if (!(error instanceof TypeError)) throw error;
           ats = null;

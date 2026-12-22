@@ -307,26 +307,56 @@ export class ResumesController {
         json.contact.email;
     }
 
-    const { pdfBuffer, userName, resumeId } = await this.resumesService.create(
+    const application =
+      !fromJsonDto.resumeId && fromJsonDto.jobId
+        ? await this.jobApplications.forJob(req.user._id, fromJsonDto.jobId)
+        : null;
+    const existing = await this.resumesService.findJsonReplacement(
       req.user._id,
-      req.user.name,
-      fromJsonDto.companyName,
-      fromJsonDto.roleType,
-      fromJsonDto.jobDescription,
-      json,
-      req.user.template,
-      undefined,
-      'completed',
-      fromJsonDto.aiModel,
-      fromJsonDto.aiVersion,
-      'manual',
+      fromJsonDto.resumeId ?? application?.resumeId ?? undefined,
       fromJsonDto.jobId,
     );
-    await this.jobApplications.markFromResume(
-      req.user._id,
-      fromJsonDto.jobId,
-      resumeId,
-    );
+    let jobId = existing?.jobId;
+    if (existing && !jobId) {
+      const links = await this.jobApplications.linksForResumes(req.user._id, [
+        existing,
+      ]);
+      jobId = links.get(String(existing._id))?.id;
+    }
+    const { pdfBuffer, userName, resumeId } = existing
+      ? await this.resumesService.replaceFromJson(
+          req.user._id,
+          req.user.name,
+          existing,
+          fromJsonDto,
+          json,
+          req.user.template,
+          jobId,
+        )
+      : await this.resumesService.create(
+          req.user._id,
+          req.user.name,
+          fromJsonDto.companyName,
+          fromJsonDto.roleType,
+          fromJsonDto.jobDescription,
+          json,
+          req.user.template,
+          undefined,
+          'completed',
+          fromJsonDto.aiModel,
+          fromJsonDto.aiVersion,
+          'manual',
+          fromJsonDto.jobId,
+        );
+    // Editing an existing record preserves its application state. A fresh job
+    // generation still marks the selected job applied as before.
+    if (!fromJsonDto.resumeId && application?.resumeId !== resumeId) {
+      await this.jobApplications.markFromResume(
+        req.user._id,
+        fromJsonDto.jobId,
+        resumeId,
+      );
+    }
     // The web app names files after the account only: "Eric Wang.pdf".
     const filename = uploadFileName(userName);
     // Lets the web app save this resume into the resume folder.

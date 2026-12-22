@@ -15,7 +15,9 @@ import { ResumesGateway } from './resumes.gateway';
 import { Types, Model } from 'mongoose';
 
 import { Resume } from './schemas/resume.schema';
-import type { StoredAtsScore } from './chunked-resume.builder';
+import { profileEvidence, type StoredAtsScore } from './chunked-resume.builder';
+import { computeStoredResumeAts } from './resume-ats.service';
+import type { FromJsonDto } from './dto/from-json.dto';
 import { ResumeSearchService } from '../jobs/resume-search.service';
 import { normalizeCompany, normalizeTitle } from '../jobs/match';
 import { withAiUsage } from '../openrouter/usage-context';
@@ -283,6 +285,111 @@ export class ResumesService implements OnApplicationBootstrap {
       pdfBuffer,
       userName,
     };
+  }
+
+  /** An explicit edit or an existing application always identifies the same record.
+   * A job with several unlinked resumes needs an explicit selection. */
+  async findJsonReplacement(userId: string, resumeId?: string, jobId?: string) {
+    if (resumeId) {
+      const resume = await this.resumeModel
+        .findOne({ _id: resumeId, userId })
+        .exec();
+      if (!resume) throw new NotFoundException('Resume not found');
+      return resume;
+    }
+    if (!jobId) return null;
+    const matches = await this.resumeModel
+      .find({ userId, jobId })
+      .limit(2)
+      .exec();
+    if (matches.length > 1) {
+      throw new ConflictException(
+        'Multiple resumes exist for this job. Open the resume you want to replace using Edit as JSON.',
+      );
+    }
+    return matches[0] ?? null;
+  }
+
+  async replaceFromJson(
+    userId: string,
+    userName: string,
+    existing: Resume & { _id: Types.ObjectId },
+    input: FromJsonDto,
+    json: ResumeData,
+    userTemplate?: string,
+    jobId?: string,
+  ) {
+    if (existing.status === 'in_progress') {
+      throw new ConflictException(
+        'Wait for resume generation to finish before replacing it.',
+      );
+    }
+    if (
+      input.resumeUpdatedAt &&
+      new Date(input.resumeUpdatedAt).getTime() !==
+        existing.updatedAt?.getTime()
+    ) {
+      throw new ConflictException(
+        'This resume has changed. Reopen it before saving.',
+      );
+    }
+    if (input.jobId && input.jobId !== jobId) {
+      throw new ConflictException('This resume belongs to a different job.');
+    }
+    const pdfBuffer = await this.generatePdfFromJson(
+      json,
+      userTemplate,
+      userId,
+    );
+    const user = await this.userModel
+      .findById(userId, { candidateProfile: 1, companies: 1 })
+      .lean()
+      .exec();
+    let ats: StoredAtsScore | null;
+    try {
+      ats = computeStoredResumeAts(
+        {
+          resumeJson: json as unknown as Record<string, unknown>,
+          jobDescription: input.jobDescription,
+          roleType: input.roleType,
+        },
+        user ? profileEvidence(user) : '',
+      );
+    } catch (error) {
+      if (!(error instanceof TypeError)) throw error;
+      ats = null;
+    }
+    const resume = await this.resumeModel
+      .findOneAndUpdate(
+        {
+          _id: existing._id,
+          userId,
+          updatedAt: existing.updatedAt ?? { $exists: false },
+          status: { $ne: 'in_progress' },
+        },
+        {
+          $set: {
+            companyName: input.companyName,
+            roleType: input.roleType,
+            jobDescription: input.jobDescription,
+            resumeJson: json,
+            aiModel: input.aiModel,
+            aiVersion: input.aiVersion,
+            generationSource: 'manual',
+            status: 'completed',
+            ...(jobId ? { jobId } : {}),
+            generationMeta: ats ? { ats } : {},
+          },
+          $unset: { failureMessage: '', atsUnscorable: '' },
+        },
+        { new: true, strict: false },
+      )
+      .exec();
+    if (!resume)
+      throw new ConflictException(
+        'This resume has changed. Reopen it before saving.',
+      );
+    return { resume, resumeId: String(resume._id), pdfBuffer, userName };
   }
 
   /**

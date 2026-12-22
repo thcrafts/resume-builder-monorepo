@@ -16,6 +16,7 @@ import type {
 export type ResumeExperience = NonNullable<ResumeData['experience']>[number];
 
 const WORK_PREFIXES = [
+  /^(?:sold|sell(?:s|ing)?|bought|buy(?:s|ing)?|taught|teach(?:es|ing)?|drove|driv(?:e|es|ing)|served?|serving|cared?|caring|treated?|treating|diagnos(?:e|ed|ing)|prescrib(?:e|ed|ing)|counsel(?:led|ed|ing)?|provided?|providing|advised?|advising|negotiat(?:e|ed|ing)|represent(?:ed|ing)?|audited?|auditing|inspect(?:ed|ing)?|repair(?:ed|ing)?|weld(?:ed|ing)?|cook(?:ed|ing)?|prepared?|preparing|delivered?|delivering|operat(?:e|ed|ing)|transport(?:ed|ing)?|handled?|handling|coordinat(?:e|ed|ing)|delivered?|delivering|enrolled?|enrolling|interview(?:ed|ing)?|recruit(?:ed|ing)?|assess(?:ed|ing)?|record(?:ed|ing)?|dispens(?:e|ed|ing)|triaged?|triaging|guided?|guiding|instruct(?:ed|ing)?)\b/i,
   /^(?:expos(?:e|ed|ing)|collect(?:ed|ing)?|schedul(?:e|ed|ing)|exercis(?:e|ed|ing)|prevent(?:ed|ing)?|process(?:ed|ing)?|index(?:ed|ing)?|consolidat(?:e|ed|ing)|extract(?:ed|ing)?|transform(?:ed|ing)?|publish(?:ed|ing)?|sanitiz(?:e|ed|ing)|escap(?:e|ed|ing)|provision(?:ed|ing)?|synchroniz(?:e|ed|ing)|harden(?:ed|ing)?|program(?:med|ming)?|retriev(?:e|ed|ing))\b/i,
   /^(?:defin(?:e|ed|ing)|analy[sz](?:e|ed|ing)|optimi[sz](?:e|ed|ing)|evaluat(?:e|ed|ing)|improv(?:e|ed|ing)|configur(?:e|ed|ing)|administer(?:ed|ing)?|train(?:ed|ing)?|monitor(?:ed|ing)?|document(?:ed|ing)?|review(?:ed|ing)?|remediat(?:e|ed|ing)|reconcil(?:e|ed|ing)|r(?:an|un|unning)|supervis(?:e|ed|ing))\b/i,
   /^(?:(?:worked|working|work) (?:on|with)|(?:participated|participating) in|(?:contributed|contributing) to|(?:focused|focusing) on)\b/i,
@@ -250,7 +251,7 @@ function workHasSpecialty(
   );
 }
 
-function countDistinctWork(
+export function countDistinctWork(
   statements: Iterable<string>,
   evidence: ResumeEvidence,
 ): number {

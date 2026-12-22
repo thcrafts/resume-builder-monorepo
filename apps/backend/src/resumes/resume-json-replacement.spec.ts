@@ -149,6 +149,73 @@ describe('JSON resume replacement', () => {
     expect(f.markFromResume).not.toHaveBeenCalled();
   });
 
+  it('recovers an application pointer to a deleted resume using the existing job ID', async () => {
+    const f = fixture();
+    f.forJob.mockResolvedValueOnce({ resumeId: String(new Types.ObjectId()) });
+    await f.controller.generateFromJson(
+      f.req,
+      fromJsonSchema.parse({ ...payload, jobId }),
+      f.res,
+    );
+    expect(f.find).toHaveBeenCalledWith({ userId, jobId });
+    expect(f.create).not.toHaveBeenCalled();
+    expect(f.markFromResume).toHaveBeenCalledWith(
+      userId,
+      jobId,
+      String(f.existing._id),
+    );
+    expect(f.setHeader).toHaveBeenCalledWith(
+      'X-Resume-Id',
+      String(f.existing._id),
+    );
+  });
+
+  it('creates a new resume for an unlinked job only when no existing record matches', async () => {
+    const f = fixture();
+    f.forJob.mockResolvedValueOnce({ resumeId: String(new Types.ObjectId()) });
+    f.find.mockReturnValueOnce({
+      limit: () => ({ exec: () => Promise.resolve([]) }),
+    });
+    const createdId = String(new Types.ObjectId());
+    f.create.mockResolvedValueOnce({
+      resume: {} as never,
+      resumeId: createdId,
+      pdfBuffer: Buffer.from('%PDF-'),
+      userName: 'Candidate',
+    });
+    await f.controller.generateFromJson(
+      f.req,
+      fromJsonSchema.parse({ ...payload, jobId }),
+      f.res,
+    );
+    expect(f.create).toHaveBeenCalledTimes(1);
+    expect(f.markFromResume).toHaveBeenCalledWith(userId, jobId, createdId);
+    expect(f.setHeader).toHaveBeenCalledWith('X-Resume-Id', createdId);
+  });
+
+  it('requires the original row when several unlinked records match a job', async () => {
+    const f = fixture();
+    f.forJob.mockResolvedValueOnce({ resumeId: String(new Types.ObjectId()) });
+    f.find.mockReturnValueOnce({
+      limit: () => ({
+        exec: () =>
+          Promise.resolve([
+            f.existing,
+            { ...f.existing, _id: new Types.ObjectId() },
+          ]),
+      }),
+    });
+    await expect(
+      f.controller.generateFromJson(
+        f.req,
+        fromJsonSchema.parse({ ...payload, jobId }),
+        f.res,
+      ),
+    ).rejects.toThrow('Multiple resumes');
+    expect(f.update).not.toHaveBeenCalled();
+    expect(f.create).not.toHaveBeenCalled();
+  });
+
   it('restores missing job identity from the existing application', async () => {
     const f = fixture();
     f.existing.jobId = '';

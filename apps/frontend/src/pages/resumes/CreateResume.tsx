@@ -205,6 +205,7 @@ const CreateResume: React.FC = () => {
     let cancelled = false;
     setGenerateFromJson(true);
     setLoadedResumeId(null);
+    setSubmitError(null);
     getResume(editingResumeId).then((resume) => {
       if (cancelled) return;
       if (resume?.status !== "completed" || !resume.resumeJson) {

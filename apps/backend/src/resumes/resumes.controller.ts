@@ -313,15 +313,20 @@ export class ResumesController {
         : null;
     const existing = await this.resumesService.findJsonReplacement(
       req.user._id,
-      fromJsonDto.resumeId ?? application?.resumeId ?? undefined,
+      fromJsonDto.resumeId,
       fromJsonDto.jobId,
+      application?.resumeId ?? undefined,
     );
     let jobId = existing?.jobId;
     if (existing && !jobId) {
-      const links = await this.jobApplications.linksForResumes(req.user._id, [
-        existing,
-      ]);
-      jobId = links.get(String(existing._id))?.id;
+      if (application?.resumeId === String(existing._id)) {
+        jobId = fromJsonDto.jobId;
+      } else {
+        const links = await this.jobApplications.linksForResumes(req.user._id, [
+          existing,
+        ]);
+        jobId = links.get(String(existing._id))?.id;
+      }
     }
     const { pdfBuffer, userName, resumeId } = existing
       ? await this.resumesService.replaceFromJson(

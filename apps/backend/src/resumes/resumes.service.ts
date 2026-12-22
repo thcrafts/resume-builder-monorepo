@@ -289,7 +289,12 @@ export class ResumesService implements OnApplicationBootstrap {
 
   /** An explicit edit or an existing application always identifies the same record.
    * A job with several unlinked resumes needs an explicit selection. */
-  async findJsonReplacement(userId: string, resumeId?: string, jobId?: string) {
+  async findJsonReplacement(
+    userId: string,
+    resumeId?: string,
+    jobId?: string,
+    applicationResumeId?: string,
+  ) {
     if (resumeId) {
       const resume = await this.resumeModel
         .findOne({ _id: resumeId, userId })
@@ -298,6 +303,12 @@ export class ResumesService implements OnApplicationBootstrap {
       return resume;
     }
     if (!jobId) return null;
+    if (applicationResumeId) {
+      const linked = await this.resumeModel
+        .findOne({ _id: applicationResumeId, userId })
+        .exec();
+      if (linked && (!linked.jobId || linked.jobId === jobId)) return linked;
+    }
     const matches = await this.resumeModel
       .find({ userId, jobId })
       .limit(2)

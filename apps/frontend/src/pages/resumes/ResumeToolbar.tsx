@@ -5,17 +5,7 @@ import { useAiModels } from "../../components/common/AiModelsContext";
 import { getProviderLabel, getRepresentativeModelIdForProvider } from "../../constants/aiModels";
 import { GeneratingSpinner, Spinner } from "../../components/ui/misc";
 import { cn } from "@/lib/utils";
-import { SORT_OPTIONS, type ChipFilter, type SortKey, type StatusTab } from "./resumeListHelpers";
-
-export interface TabCounts {
-  all: number;
-  completed: number;
-  in_progress: number;
-  failed: number;
-  rejected: number;
-  manual: number;
-  providers: Map<string, number>;
-}
+import { SORT_OPTIONS, type ChipFilter, type SortKey, type StatusTab, type TabCounts } from "./resumeListHelpers";
 
 const TABS: Array<{ key: StatusTab; label: string; dot?: string }> = [
   { key: "all", label: "All" },

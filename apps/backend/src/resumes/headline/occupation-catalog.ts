@@ -41,7 +41,7 @@ function alternateKeys(title: string): string[] {
   return [...new Set([normalized, withoutAbbreviation])];
 }
 
-function singularTitle(title: string): string {
+export function singularTitle(title: string): string {
   // O*NET canonical occupational groups often use a plural title.
   return title
     .replace(/\b([a-z]{3,})(?:ies)\b$/i, '$1y')
@@ -77,7 +77,7 @@ function loadCatalog() {
   for (const record of records) {
     add(canonical, record.title, record);
     if (record.id.startsWith('onet:'))
-      add(aliases, singularTitle(record.title), record);
+      add(canonical, singularTitle(record.title), record);
     for (const title of record.aliases)
       for (const alias of alternateKeys(title)) add(aliases, alias, record);
   }
@@ -228,13 +228,31 @@ export function sameOccupationalFamily(
   return left.code.slice(0, 4) === right.code.slice(0, 4);
 }
 
+/** Adjacent unit groups may share real applied work. They are useful
+ * comparison candidates for classification, not automatic counter-evidence. */
+export function sameOccupationalGroup(
+  left?: OccupationalReference,
+  right?: OccupationalReference,
+): boolean {
+  if (!left || !right) return false;
+  if (sameOccupationalFamily(left, right)) return true;
+  if (left.id.startsWith('onet:') !== right.id.startsWith('onet:'))
+    return false;
+  return left.code.slice(0, 2) === right.code.slice(0, 2);
+}
+
 export function matchesOccupationTitle(
   title: string | undefined,
   record: OccupationalReference,
 ): boolean {
   if (!title) return false;
   const titleKey = key(occupationCore(title));
-  if (key(record.title) === titleKey) return true;
+  if (
+    key(record.title) === titleKey ||
+    (record.id.startsWith('onet:') &&
+      key(singularTitle(record.title)) === titleKey)
+  )
+    return true;
   const matches = exactOccupationCandidates(title);
   return (
     matches.length === 1 &&
@@ -258,8 +276,23 @@ export function requiresOccupationalHistory(
   );
 }
 
+export function hasDocumentedTitleClaims(
+  title: string,
+  history: readonly (string | undefined)[],
+): boolean {
+  const claims =
+    occupationCore(title).match(
+      /\b(?:licensed|registered|certified|chief|director|manager|supervisor|principal|head of)\b/gi,
+    ) ?? [];
+  return claims.every((claim) =>
+    history.some(
+      (entry) => !!entry && ` ${key(entry)} `.includes(` ${key(claim)} `),
+    ),
+  );
+}
+
 export function occupationalHeadline(title: string, seniority = ''): string {
-  const words = normalizeTitle(title).split(' ');
+  const words = occupationCore(title).split(' ');
   const formatted = words
     .map((word, index) =>
       index && /^(?:and|of|in|for|with|the|to)$/i.test(word)

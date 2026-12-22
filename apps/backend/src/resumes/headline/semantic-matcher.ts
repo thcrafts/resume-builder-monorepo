@@ -1,4 +1,5 @@
 import {
+  cosineSimilarity,
   loadSemanticEncoder,
   readReferenceVectors,
   type EncodeSentences,
@@ -6,6 +7,14 @@ import {
   type Vector,
 } from './semantic-model';
 import { SEMANTIC_SAMPLES } from './semantic-samples';
+import { COMPOSITE_SPECIALTIES } from './catalog';
+import type { TitleCandidate } from './occupation-catalog';
+import {
+  occupationEvidenceScorer,
+  rankSemanticTitles,
+  readTitleReferences,
+  type OccupationIndex,
+} from './semantic-title';
 
 export interface SemanticEvidence {
   /** The original work statement is retained as the evidence identity. */
@@ -37,14 +46,6 @@ export type MatchSemanticEvidence = (
   specialties: readonly string[],
   summary?: string,
 ) => Promise<SemanticResult>;
-
-function cosineSimilarity(left: Vector, right: Vector): number {
-  // The encoder normalizes each vector, so the dot product is cosine similarity.
-  let score = 0;
-  for (let index = 0; index < left.length; index++)
-    score += left[index] * right[index];
-  return score;
-}
 
 export function semanticScores(
   specialty: string,
@@ -79,9 +80,115 @@ type SemanticResources = {
   references: ReferenceVector[];
 };
 
-/** One CPU session and at most one active inference per server process. */
+export interface TitleSemanticResult extends SemanticResult {
+  candidates?: TitleCandidate[];
+}
+
+function uniqueStatements(
+  statements: readonly SemanticWorkStatement[],
+): SemanticWorkStatement[] {
+  return [
+    ...new Map(
+      statements.map((statement) => [
+        statement.source.trim().toLowerCase(),
+        statement,
+      ]),
+    ).values(),
+  ];
+}
+
+function summaryWork(summary?: string): string[] {
+  return (summary ?? '')
+    .split(/\r?\n|(?<=[.!?])\s+/)
+    .map((text) => text.trim())
+    .filter(
+      (text) =>
+        text.split(/\s+/).length >= 3 &&
+        !/\b(?:never|did not|didn't|no (?:\w+ ){0,3}experience|not involved|not responsible|aspiring|learning (?:about|to)|studying|seeking to|planning to|would like to)\b/i.test(
+          text,
+        ),
+    );
+}
+
+function matchEncoded(
+  statements: SemanticWorkStatement[],
+  vectors: Vector[],
+  summaries: Vector[],
+  specialties: readonly string[],
+  references: ReferenceVector[],
+) {
+  const supportingSummaries = new Map(
+    specialties.map((specialty) => [
+      specialty,
+      summaries.filter((vector) =>
+        acceptsSemanticMatch(semanticScores(specialty, vector, references)),
+      ),
+    ]),
+  );
+  const matches = new Map<string, Set<string>>();
+  const representatives = new Map<string, string>();
+  for (const [index, { source: statement }] of statements.entries()) {
+    const vector = vectors[index];
+    const duplicate = vectors
+      .slice(0, index)
+      .findIndex(
+        (previous) =>
+          cosineSimilarity(previous, vector) >= DUPLICATE_SIMILARITY,
+      );
+    if (duplicate >= 0) {
+      const earlier = statements[duplicate].source;
+      representatives.set(statement, representatives.get(earlier) ?? earlier);
+    }
+    for (const specialty of specialties) {
+      const scores = semanticScores(specialty, vector, references);
+      // Summary context corroborates actual achievements and cannot override
+      // a conflicting negative match or supply a new work statement.
+      if (!acceptsSemanticMatch(scores)) {
+        const corroborated =
+          scores.margin >= MIN_MARGIN &&
+          (supportingSummaries.get(specialty) ?? []).some((context) => {
+            const positive = cosineSimilarity(vector, context);
+            return acceptsSemanticMatch({
+              positive,
+              negative: scores.negative,
+              margin: positive - scores.negative,
+            });
+          });
+        if (!corroborated) continue;
+      }
+      let supported = matches.get(specialty);
+      if (!supported) matches.set(specialty, (supported = new Set()));
+      supported.add(statement);
+    }
+  }
+  return { matches, representatives };
+}
+
+function candidateSpecialties(candidates: readonly TitleCandidate[]): string[] {
+  const ids = new Set<string>();
+  for (const { role } of candidates) {
+    if (!role) continue;
+    const specialties = [
+      ...role.specialties,
+      ...(role.primary ? [role.primary] : []),
+    ];
+    for (const specialty of specialties)
+      for (const id of COMPOSITE_SPECIALTIES[specialty.id] ?? [specialty.id])
+        ids.add(id);
+    if (role.occupation === 'software-testing') {
+      ids.add('qa');
+      if (role.testing?.automation) ids.add('qa-automation');
+      if (role.testing?.manual) ids.add('manual-qa');
+    }
+  }
+  return [...ids].filter((id) => SEMANTIC_SAMPLES[id]);
+}
+
+/** One model session, one active inference, and a shared deadline for title
+ * classification and the accompanying evidence evaluation. */
 export class SemanticMatcher {
   private resources?: Promise<SemanticResources>;
+  private occupationIndex?: Promise<OccupationIndex | undefined>;
   private busy = false;
 
   constructor(
@@ -90,35 +197,37 @@ export class SemanticMatcher {
       return { references, encode: await loadSemanticEncoder() };
     },
     private readonly deadlineMs = 500,
+    private readonly loadOccupationIndex = readTitleReferences,
   ) {}
 
-  async match(
-    statements: readonly SemanticWorkStatement[],
-    specialties: readonly string[],
-    summary?: string,
-  ): Promise<SemanticResult> {
-    const unique = [
-      ...new Map(
-        statements.map((statement) => [
-          statement.source.trim().toLowerCase(),
-          statement,
-        ]),
-      ).values(),
-    ];
-    const relevant = [...new Set(specialties)].filter(
-      (id) => SEMANTIC_SAMPLES[id],
-    );
-    if (!unique.length || !relevant.length) return { status: 'skipped' };
+  private async run<T extends SemanticResult>(
+    operation: (
+      resources: SemanticResources,
+      signal: AbortSignal,
+    ) => Promise<T>,
+  ): Promise<T | SemanticResult> {
     if (this.busy) return { status: 'busy' };
     this.busy = true;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const work = this.doMatch(
-      unique,
-      relevant,
-      summary,
-      controller.signal,
-    ).finally(() => {
+    const work = (async (): Promise<T | SemanticResult> => {
+      let resources: SemanticResources;
+      try {
+        this.resources ??= this.load().catch((error: unknown) => {
+          this.resources = undefined;
+          throw error;
+        });
+        resources = await this.resources;
+      } catch {
+        return { status: 'unavailable' };
+      }
+      try {
+        if (controller.signal.aborted) return { status: 'timeout' };
+        return await operation(resources, controller.signal);
+      } catch {
+        return { status: controller.signal.aborted ? 'timeout' : 'error' };
+      }
+    })().finally(() => {
       this.busy = false;
       clearTimeout(timer);
     });
@@ -131,102 +240,143 @@ export class SemanticMatcher {
     return Promise.race([work, deadline]);
   }
 
-  private async doMatch(
-    statements: SemanticWorkStatement[],
-    specialties: string[],
-    summary: string | undefined,
-    signal: AbortSignal,
+  async match(
+    statements: readonly SemanticWorkStatement[],
+    specialties: readonly string[],
+    summary?: string,
   ): Promise<SemanticResult> {
-    let resources: SemanticResources;
-    try {
-      this.resources ??= this.load().catch((error: unknown) => {
-        this.resources = undefined;
-        throw error;
-      });
-      resources = await this.resources;
-    } catch {
-      return { status: 'unavailable' };
-    }
-    try {
-      if (signal.aborted) return { status: 'timeout' };
-      const summaryStatements = (summary ?? '')
-        .split(/\r?\n|(?<=[.!?])\s+/)
-        .map((text) => text.trim())
-        .filter(
-          (text) =>
-            text.split(/\s+/).length >= 3 &&
-            !/\b(?:never|did not|didn't|no (?:\w+ ){0,3}experience|not involved|not responsible|aspiring|learning (?:about|to)|studying|seeking to|planning to|would like to)\b/i.test(
-              text,
-            ),
-        );
+    const unique = uniqueStatements(statements);
+    const relevant = [...new Set(specialties)].filter(
+      (id) => SEMANTIC_SAMPLES[id],
+    );
+    if (!unique.length || !relevant.length) return { status: 'skipped' };
+    return this.run(async (resources, signal) => {
+      const summaries = summaryWork(summary);
       const vectors = await resources.encode(
-        [...statements.map(({ text }) => text), ...summaryStatements],
+        [...unique.map(({ text }) => text), ...summaries],
         signal,
       );
-      if (signal.aborted) return { status: 'timeout' };
-      const summaryVectors = vectors.slice(statements.length);
-      const supportingSummaries = new Map(
-        specialties.map((specialty) => [
-          specialty,
-          summaryVectors.filter((vector) =>
-            acceptsSemanticMatch(
-              semanticScores(specialty, vector, resources.references),
-            ),
-          ),
-        ]),
+      signal.throwIfAborted();
+      return {
+        status: 'used',
+        evidence: matchEncoded(
+          unique,
+          vectors.slice(0, unique.length),
+          vectors.slice(unique.length),
+          relevant,
+          resources.references,
+        ),
+        summaryStatements: summaries.length,
+      };
+    });
+  }
+
+  async classify(
+    queries: readonly string[],
+    candidates: readonly TitleCandidate[],
+    statements: readonly SemanticWorkStatement[],
+    summary?: string,
+  ): Promise<TitleSemanticResult> {
+    const unique = uniqueStatements(statements);
+    if (!queries.length && !candidates.length) return { status: 'skipped' };
+    if (this.busy) return { status: 'busy' };
+    const needsIndex =
+      queries.length > 0 || candidates.some(({ occupation }) => occupation);
+    // Read the occupational index while the shared encoder initializes.
+    const indexPromise = needsIndex
+      ? (this.occupationIndex ??= this.loadOccupationIndex().catch(() => {
+          this.occupationIndex = undefined;
+          return undefined;
+        }))
+      : undefined;
+    return this.run(async (resources, signal): Promise<TitleSemanticResult> => {
+      const index = await indexPromise;
+      if (needsIndex && !index)
+        return { status: 'unavailable', candidates: [...candidates] };
+      signal.throwIfAborted();
+      const summaries = summaryWork(summary);
+      // When classification is uncertain, embed the title, completed work,
+      // and summary together and reuse the vectors for both decisions.
+      const texts = [
+        ...queries,
+        ...unique.map(({ text }) => text),
+        ...summaries,
+      ];
+      const vectors = texts.length ? await resources.encode(texts, signal) : [];
+      signal.throwIfAborted();
+      const titleVectors = vectors.slice(0, queries.length);
+      const classified = candidates.length
+        ? candidates.length <= 6 || !index || !titleVectors.length
+          ? [...candidates]
+          : candidates
+              .map((candidate) => {
+                const reference = index.byId.get(candidate.id);
+                return {
+                  ...candidate,
+                  similarity: reference
+                    ? Math.max(
+                        ...titleVectors.map((vector) =>
+                          cosineSimilarity(vector, reference.title),
+                        ),
+                      )
+                    : candidate.similarity,
+                };
+              })
+              .sort((a, b) => b.similarity - a.similarity)
+              .slice(0, 6)
+        : rankSemanticTitles(index!, titleVectors);
+      const work = vectors.slice(
+        queries.length,
+        queries.length + unique.length,
       );
-      const matches = new Map<string, Set<string>>();
-      const representatives = new Map<string, string>();
-      for (const [index, { source: statement }] of statements.entries()) {
-        const vector = vectors[index];
-        const duplicate = vectors
-          .slice(0, index)
-          .findIndex(
-            (previous) =>
-              cosineSimilarity(previous, vector) >= DUPLICATE_SIMILARITY,
+      const summaryVectors = vectors.slice(queries.length + unique.length);
+      const evidence = matchEncoded(
+        unique,
+        work,
+        summaryVectors,
+        candidateSpecialties(classified),
+        resources.references,
+      );
+      if (index && work.length) {
+        const negatives = resources.references
+          .filter(({ specialty, negative }) => specialty === '*' && negative)
+          .map(({ vector }) => vector);
+        for (const candidate of classified.filter(
+          ({ occupation, role }) =>
+            occupation &&
+            !role?.primary &&
+            !role?.authority &&
+            role?.occupation !== 'software',
+        )) {
+          signal.throwIfAborted();
+          const accepts = occupationEvidenceScorer(
+            index,
+            candidate,
+            classified,
+            negatives,
           );
-        if (duplicate >= 0) {
-          const earlier = statements[duplicate].source;
-          representatives.set(
-            statement,
-            representatives.get(earlier) ?? earlier,
+          const assessments = work.map((vector) =>
+            accepts(vector, summaryVectors),
           );
-        }
-        for (const specialty of specialties) {
-          const scores = semanticScores(
-            specialty,
-            vector,
-            resources.references,
-          );
-          // A summary can clarify an applied achievement that already favors
-          // the specialty's positive examples. It never supplies a work item
-          // or overrides a conflicting negative match.
-          if (!acceptsSemanticMatch(scores)) {
-            const corroborated =
-              scores.margin >= MIN_MARGIN &&
-              (supportingSummaries.get(specialty) ?? []).some((context) => {
-                const positive = cosineSimilarity(vector, context);
-                return acceptsSemanticMatch({
-                  positive,
-                  negative: scores.negative,
-                  margin: positive - scores.negative,
-                });
-              });
-            if (!corroborated) continue;
-          }
-          let supported = matches.get(specialty);
-          if (!supported) matches.set(specialty, (supported = new Set()));
-          supported.add(statement);
+          const hasStrongWork = assessments.some(({ strong }) => strong);
+          const accepted = unique
+            .filter(
+              (_, i) =>
+                assessments[i].strong ||
+                (hasStrongWork && assessments[i].compatible),
+            )
+            .map(({ source }) => source);
+          if (accepted.length)
+            evidence.matches.set(candidate.id, new Set(accepted));
         }
       }
       return {
         status: 'used',
-        evidence: { matches, representatives },
-        summaryStatements: summaryStatements.length,
+        candidates: classified,
+        evidence,
+        summaryStatements: summaries.length,
       };
-    } catch {
-      return { status: signal.aborted ? 'timeout' : 'error' };
-    }
+    });
   }
 }
 
@@ -236,3 +386,9 @@ export const matchSemanticEvidence: MatchSemanticEvidence = (
   specialties,
   summary,
 ) => matcher.match(statements, specialties, summary);
+export const classifySemanticTitles = (
+  queries: readonly string[],
+  candidates: readonly TitleCandidate[],
+  statements: readonly SemanticWorkStatement[],
+  summary?: string,
+) => matcher.classify(queries, candidates, statements, summary);

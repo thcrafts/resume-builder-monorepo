@@ -341,6 +341,8 @@ export const regenerateResume = async (id: string, options: RegenerateOptions = 
 };
 
 export interface FromJsonDto {
+  resumeId?: string;
+  resumeUpdatedAt?: string;
   companyName: string;
   roleType: string;
   jobDescription: string;

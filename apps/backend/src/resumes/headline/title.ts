@@ -57,6 +57,13 @@ export function normalizeTitle(title?: string): string {
     .replace(/\bBack[\s-]?end\b/gi, 'Backend');
 }
 
+export function occupationCore(title?: string): string {
+  return normalizeTitle(title)
+    .replace(SENIORITY, '')
+    .replace(EMPLOYER_LEVEL, '')
+    .trim();
+}
+
 /** Split descriptive posting labels without splitting hyphenated words or AI/ML. */
 export function postingTitleFragments(title?: string): string[] {
   return normalizeTitle(title)

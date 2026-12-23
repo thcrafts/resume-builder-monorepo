@@ -901,6 +901,28 @@ export class ResumesService implements OnApplicationBootstrap {
       : null;
   }
 
+  /**
+   * Tie a reused resume to the board job it is used for, unless it already
+   * belongs to one: its completion then marks that job applied.
+   */
+  async attachJobIfMissing(
+    userId: string,
+    resumeId: string,
+    jobId: string,
+  ): Promise<void> {
+    await this.resumeModel
+      .updateOne(
+        {
+          _id: resumeId,
+          userId,
+          $or: [{ jobId: { $exists: false } }, { jobId: null }, { jobId: '' }],
+        },
+        { $set: { jobId } },
+        { timestamps: false },
+      )
+      .exec();
+  }
+
   /** Role and company used in file names; 404 when the resume isn't the user's. */
   async fileLabels(
     id: string,

@@ -183,6 +183,22 @@ export class ResumesController {
           generateResumeDto.companyName,
           generateResumeDto.roleType,
         );
+        // Found by company and role, the resume may not know this board job
+        // yet: link it, so the job shows Applied (now, or when it finishes).
+        const jobId = generateResumeDto.jobId;
+        if (existing && jobId) {
+          await this.resumesService.attachJobIfMissing(
+            req.user._id,
+            existing.resumeId,
+            jobId,
+          );
+          if (existing.status === 'completed')
+            await this.jobApplications.markFromResume(
+              req.user._id,
+              jobId,
+              existing.resumeId,
+            );
+        }
         if (existing?.status === 'failed') {
           await this.resumesService.retryResume(
             existing.resumeId,

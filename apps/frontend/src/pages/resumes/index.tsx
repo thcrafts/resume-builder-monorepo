@@ -38,6 +38,7 @@ import { getAxiosErrorStatus } from "../../utils/authSession";
 import { fallbackAnchorDownload, getFilenameFromContentDisposition } from "../../utils/downloadPdfWithOverwrite";
 import { markForAutoSave, saveResumeFile } from "../../utils/saveResumeFile";
 import { useGenerationEvents } from "./useGenerationEvents";
+import { socket } from "./socket";
 import {
   ROW_GRID,
   countResumeTabs,
@@ -168,7 +169,15 @@ const Resumes: React.FC = () => {
         pending = false;
       }
     };
-    const id = window.setInterval(check, 5000);
+    // Socket events normally report the end; while connected the poll is only
+    // a safety net (every 30 s), while disconnected it runs every 5 s.
+    let lastCheck = 0;
+    const tick = () => {
+      if (socket.connected && Date.now() - lastCheck < 30_000) return;
+      lastCheck = Date.now();
+      void check();
+    };
+    const id = window.setInterval(tick, 5000);
     const onVisibility = () => { if (!document.hidden) void check(); };
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
@@ -178,16 +187,21 @@ const Resumes: React.FC = () => {
     };
   }, [activeResumeIds]);
 
-  const { generateProgressById, clearProgress } = useGenerationEvents(
-    resumes,
-    setResumes,
-    React.useCallback(() => void loadRef.current({ silent: true }), []),
-  );
+  // One reload for a burst of triggers: a finished generation fires both the
+  // socket event here and a job-board refresh from the sidebar.
+  const reloadTimerRef = React.useRef<number | undefined>(undefined);
+  const reloadSoon = React.useCallback(() => {
+    window.clearTimeout(reloadTimerRef.current);
+    reloadTimerRef.current = window.setTimeout(() => void loadRef.current({ silent: true }), 200);
+  }, []);
+  React.useEffect(() => () => window.clearTimeout(reloadTimerRef.current), []);
+
+  const { generateProgressById, clearProgress } = useGenerationEvents(resumes, setResumes, reloadSoon);
 
   const { refreshKey: jobBoardKey, refresh: refreshJobBoard } = useJobBoard();
   React.useEffect(() => {
-    if (jobBoardKey > 0) void loadRef.current({ silent: true });
-  }, [jobBoardKey]);
+    if (jobBoardKey > 0) reloadSoon();
+  }, [jobBoardKey, reloadSoon]);
 
   // ---- derived -----------------------------------------------------------------
   const counts = React.useMemo(() => countResumeTabs(resumes), [resumes]);

@@ -62,18 +62,34 @@ export function supportsSaveFilePicker(): boolean {
   return typeof window !== "undefined" && "showSaveFilePicker" in window;
 }
 
+/** One connection for the page (each call used to open another and keep it). */
+let dbPromise: Promise<IDBDatabase> | null = null;
+
 function openDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
+  dbPromise ??= new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, DB_VERSION);
     request.onerror = () => reject(request.error);
-    request.onsuccess = () => resolve(request.result);
+    request.onblocked = () => reject(new Error("Close other Rolefit tabs and try again"));
+    request.onsuccess = () => {
+      const db = request.result;
+      // Another tab upgrading the database: let it, and reopen next time.
+      db.onversionchange = () => {
+        db.close();
+        dbPromise = null;
+      };
+      resolve(db);
+    };
     request.onupgradeneeded = () => {
       const db = request.result;
       if (!db.objectStoreNames.contains(STORE_NAME)) {
         db.createObjectStore(STORE_NAME);
       }
     };
+  }).catch((error: unknown) => {
+    dbPromise = null;
+    throw error;
   });
+  return dbPromise;
 }
 
 /** Read a value (file or folder handle) stored for this browser. */
@@ -97,34 +113,8 @@ export async function idbPut(key: string, value: unknown): Promise<void> {
   });
 }
 
-async function getStoredFileHandle(
-  filename: string,
-): Promise<FileSystemFileHandle | null> {
-  const db = await openDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, "readonly");
-    const store = tx.objectStore(STORE_NAME);
-    const request = store.get(filename);
-    request.onerror = () => reject(request.error);
-    request.onsuccess = () => {
-      resolve((request.result as FileSystemFileHandle | undefined) ?? null);
-    };
-  });
-}
-
-async function storeFileHandle(
-  filename: string,
-  handle: FileSystemFileHandle,
-): Promise<void> {
-  const db = await openDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, "readwrite");
-    const store = tx.objectStore(STORE_NAME);
-    const request = store.put(handle, filename);
-    request.onerror = () => reject(request.error);
-    request.onsuccess = () => resolve();
-  });
-}
+const getStoredFileHandle = (filename: string) => idbGet<FileSystemFileHandle>(filename);
+const storeFileHandle = (filename: string, handle: FileSystemFileHandle) => idbPut(filename, handle);
 
 async function writeToFileHandle(
   handle: FileSystemFileHandle,

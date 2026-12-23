@@ -179,6 +179,28 @@ export async function getJob(id: string, signal?: AbortSignal) {
   return data;
 }
 
+/** A board job that may be the one a resume is for (GET /api/jobs/lookup). */
+export interface BoardJobCandidate {
+  id: string;
+  title: string;
+  company: string;
+  url: string;
+  postedAt: string;
+  closed: boolean;
+  /** Same company and title: linked automatically when it's the only one. */
+  exact: boolean;
+  application: JobApplicationState | null;
+}
+
+/** Board jobs for a company + title typed in the resume form (empty while search is offline). */
+export async function lookupBoardJobs(company: string, title: string, signal?: AbortSignal) {
+  const { data } = await api.get<{ jobs: BoardJobCandidate[] }>("/api/jobs/lookup", {
+    params: { company, title },
+    signal,
+  });
+  return data.jobs;
+}
+
 export async function setJobApplied(id: string, applied: boolean) {
   const { data } = await api.put<{ application: JobApplicationState | null }>(
     `/api/jobs/${id}/application`,

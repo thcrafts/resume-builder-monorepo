@@ -41,7 +41,19 @@ function normalizeResumeProvider(aiModel?: string, aiVersion?: string): string {
   return resolveApiModelId(aiModel ?? "", aiVersion ?? "").split("/")[0] || "other";
 }
 
-const isRejected = (resume: ResumeResponse) => !!resume.job?.failedAt;
+/**
+ * Applied / Rejected of a resume: its board job's application, or its own
+ * when the job isn't on the board. Null = nothing to show.
+ */
+export function resumeOutcome(
+  resume: ResumeResponse,
+): { appliedAt: string | null; failedAt: string | null; offBoard: boolean } | null {
+  if (resume.job) return { appliedAt: resume.job.appliedAt, failedAt: resume.job.failedAt, offBoard: false };
+  if (resume.offBoard) return { ...resume.offBoard, offBoard: true };
+  return null;
+}
+
+const isRejected = (resume: ResumeResponse) => !!resumeOutcome(resume)?.failedAt;
 
 /** Generation and retry states take precedence. Finished resumes have exactly
  * one outcome tab, including older rows without a recorded generation status. */

@@ -36,6 +36,8 @@ export interface ResumeResponse {
   updatedAt?: string;
   /** Collected job this resume was built from (job board), with this user's applied/failed state. */
   job?: ResumeJobLink | null;
+  /** Applied / Rejected kept on the resume because its job isn't on the board (null when `job` is set). */
+  offBoard?: OffBoardState | null;
   /** List rows omit the heavy fields (cover letter, JD, resume JSON); these flags say whether they exist. */
   hasCoverLetter?: boolean;
   hasJobDescription?: boolean;
@@ -63,6 +65,11 @@ export interface ResumeAts {
   preferred: { hit: string[]; missing: string[] };
   added: string[];
   unsupported: string[];
+}
+
+export interface OffBoardState {
+  appliedAt: string | null;
+  failedAt: string | null;
 }
 
 interface ResumeJobLink {
@@ -328,6 +335,12 @@ export const saveResumeToFolder = async (id: string, kind: FolderFileKind = "res
   );
   return res.data;
 };
+
+/** Applied / Rejected / Not applied for one resume (its board job's, or its own when not on the board). */
+export async function setResumeApplication(id: string, change: { applied?: boolean; failed?: boolean }) {
+  const { data } = await api.put<OffBoardState>(`/api/resumes/${id}/application`, change);
+  return data;
+}
 
 export const retryResume = async (id: string) => {
   const res = await api.post<{ message: string }>(`/api/resumes/${id}/retry`);

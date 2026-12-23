@@ -6,6 +6,7 @@ import {
   headlineTooltip,
   matchesChipFilter,
   progressFraction,
+  resumeOutcome,
 } from "./resumeListHelpers";
 
 const resume = (over: Partial<ResumeResponse>): ResumeResponse =>
@@ -81,5 +82,23 @@ describe("headline tooltip", () => {
         "The experience doesn't show the job's specialty, so your title was kept (local model unavailable: rules only)",
     );
     expect(headlineTooltip({ roleType: "Engineer", headline: null })).toBe("Engineer");
+  });
+});
+
+describe("application outcome", () => {
+  it("uses the board job's application, else the resume's own (not on board)", () => {
+    const onBoard = resume({ job: { appliedAt: "2026-12-01", failedAt: null } as ResumeResponse["job"] });
+    expect(resumeOutcome(onBoard)).toEqual({ appliedAt: "2026-12-01", failedAt: null, offBoard: false });
+    const offBoard = resume({ job: null, offBoard: { appliedAt: "2026-12-02", failedAt: "2026-12-03" } });
+    expect(resumeOutcome(offBoard)).toEqual({ appliedAt: "2026-12-02", failedAt: "2026-12-03", offBoard: true });
+    expect(resumeOutcome(resume({}))).toBeNull();
+  });
+
+  it("counts a rejected resume that isn't on the board in the Rejected tab", () => {
+    const counts = countResumeTabs([
+      resume({ status: "completed", job: null, offBoard: { appliedAt: "2026-12-02", failedAt: "2026-12-03" } }),
+      resume({ status: "completed", job: null, offBoard: { appliedAt: "2026-12-02", failedAt: null } }),
+    ]);
+    expect(counts).toMatchObject({ completed: 1, rejected: 1 });
   });
 });

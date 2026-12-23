@@ -8,11 +8,14 @@ export function JobPrefillCard({
   loading,
   error,
   onClear,
+  companyChanged = false,
 }: {
   job: JobDetail | null;
   loading: boolean;
   error: string | null;
   onClear: () => void;
+  /** The form's company is now a different one: this job won't be marked. */
+  companyChanged?: boolean;
 }) {
   if (loading && !job) {
     return (
@@ -86,6 +89,12 @@ export function JobPrefillCard({
         </div>
       </div>
 
+      {companyChanged ? (
+        <Alert variant="warning">
+          Not linked: the company changed. This resume won&apos;t mark {job.company} — {job.title} as applied.
+          Change the company back to link it, or clear the job.
+        </Alert>
+      ) : null}
       {job.appliedBefore?.length ? (
         <Alert variant="destructive" className="space-y-1.5">
           <div className="flex items-center gap-2 font-semibold">

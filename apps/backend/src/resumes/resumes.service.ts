@@ -194,8 +194,6 @@ export class ResumesService implements OnApplicationBootstrap {
   async retryResume(
     resumeId: string,
     userId: string,
-    userName: string,
-    userTemplate?: string,
     overrides?: GenerationOverrides,
   ): Promise<void> {
     const resume = await this.resumeModel
@@ -238,7 +236,7 @@ export class ResumesService implements OnApplicationBootstrap {
     }
 
     this.resumeGenerationService
-      .generateResume(resumeId, userId, userName, userTemplate, overrides)
+      .generateResume(resumeId, userId, overrides)
       .catch((error) => {
         // generateResume already marked the resume failed.
         this.logger.error(
@@ -457,41 +455,18 @@ export class ResumesService implements OnApplicationBootstrap {
   }
 
   /**
-   * Update resume with generated data and mark as completed
+   * Save generated data and mark the resume completed. PDFs are rendered on
+   * download, from the stored JSON and the user's current template.
    */
   async updateResumeWithGeneratedData(
     resumeId: string,
     userId: string,
-    userName: string,
     json: ResumeData,
-    userTemplate?: string,
     conversationId?: string,
     aiModel?: string,
     aiVersion?: string,
     generationMeta?: Record<string, unknown>,
-    coverLetter?: string,
   ) {
-    const pdfSettings = await this.getResumePdfSettingsForUser(userId);
-    const pdfBuffer = await this.generatePDF(
-      json,
-      userTemplate || 'template1',
-      pdfSettings,
-    );
-
-    // Prepare cover letter if provided
-    let coverLetterText: string | undefined;
-
-    if (coverLetter) {
-      // Ensure it's a string and format newlines
-      coverLetterText = coverLetter;
-      if (typeof coverLetterText !== 'string') {
-        coverLetterText = String(coverLetterText);
-      }
-      // Replace escaped newlines with actual newlines if they exist
-      coverLetterText = coverLetterText.replace(/\\n/g, '\n');
-    }
-
-    // Update the resume record
     const updateData: Record<string, unknown> = {
       resumeJson: json,
       conversationId: conversationId,
@@ -508,11 +483,6 @@ export class ResumesService implements OnApplicationBootstrap {
       updateData.generationMeta = generationMeta;
     }
 
-    // Only update coverLetter if provided
-    if (coverLetterText) {
-      updateData.coverLetter = coverLetterText;
-    }
-
     const resume = await this.resumeModel
       .findOneAndUpdate(
         { _id: resumeId, userId },
@@ -525,7 +495,7 @@ export class ResumesService implements OnApplicationBootstrap {
       throw new NotFoundException('Resume not found');
     }
 
-    return { resume, pdfBuffer, userName };
+    return resume;
   }
 
   /**

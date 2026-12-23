@@ -78,8 +78,6 @@ export class ResumeGenerationService {
   async generateResume(
     resumeId: string,
     userId: string,
-    userName: string,
-    userTemplate?: string,
     overrides: GenerationOverrides = {},
   ) {
     try {
@@ -142,21 +140,16 @@ export class ResumeGenerationService {
         delete resumeJson.cover_letter;
       }
 
-      const {
-        resume: updatedResume,
-        pdfBuffer,
-        userName: savedUserName,
-      } = await this.resumesService.updateResumeWithGeneratedData(
-        resumeId,
-        userId,
-        userName,
-        resumeJson,
-        userTemplate,
-        threadId,
-        primaryModel.split('/')[0],
-        primaryModel,
-        generationMeta,
-      );
+      const updatedResume =
+        await this.resumesService.updateResumeWithGeneratedData(
+          resumeId,
+          userId,
+          resumeJson,
+          threadId,
+          primaryModel.split('/')[0],
+          primaryModel,
+          generationMeta,
+        );
 
       this.logger.log(
         `Resume ${resumeId} generated (headline: ${resumeJson.title ?? ''})`,
@@ -169,11 +162,7 @@ export class ResumeGenerationService {
 
       this.gateway.emitDone(resumeId);
 
-      return {
-        resume: updatedResume,
-        pdfBuffer,
-        userName: savedUserName,
-      };
+      return updatedResume;
     } catch (error) {
       const message = formatAiProviderError(error);
       await this.resumesService.markResumeFailed(resumeId, userId, message);

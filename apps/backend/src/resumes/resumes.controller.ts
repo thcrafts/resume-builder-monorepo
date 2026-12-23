@@ -203,8 +203,6 @@ export class ResumesController {
           await this.resumesService.retryResume(
             existing.resumeId,
             req.user._id,
-            req.user.name,
-            req.user.template,
           );
           res.write(
             `data: ${JSON.stringify({ type: 'started', resumeId: existing.resumeId, retried: true })}\n\n`,
@@ -250,12 +248,7 @@ export class ResumesController {
       // Generate in the background; the record is updated when done and the
       // client hears about it over the socket (PDFs are rendered on download).
       this.resumeGenerationService
-        .generateResume(
-          resumeRecord._id.toString(),
-          req.user._id,
-          req.user.name,
-          req.user.template,
-        )
+        .generateResume(resumeRecord._id.toString(), req.user._id)
         .catch((error) => {
           // generateResume already marked the resume failed.
           this.logger.error(
@@ -507,12 +500,7 @@ export class ResumesController {
   @UseGuards(JwtAuthGuard)
   @Post(':id/retry')
   async retry(@Request() req: AuthedRequest, @Param('id') id: string) {
-    await this.resumesService.retryResume(
-      id,
-      req.user._id,
-      req.user.name,
-      req.user.template,
-    );
+    await this.resumesService.retryResume(id, req.user._id);
 
     return { message: 'Resume generation restarted' };
   }
@@ -526,17 +514,11 @@ export class ResumesController {
     @Body() regenerateDto: RegenerateResumeDto,
   ) {
     // Model options apply to this run. Headline tailoring is saved on the resume.
-    await this.resumesService.retryResume(
-      id,
-      req.user._id,
-      req.user.name,
-      req.user.template,
-      {
-        mode: regenerateDto.mode,
-        model: regenerateDto.model,
-        headlineMode: regenerateDto.headlineMode,
-      },
-    );
+    await this.resumesService.retryResume(id, req.user._id, {
+      mode: regenerateDto.mode,
+      model: regenerateDto.model,
+      headlineMode: regenerateDto.headlineMode,
+    });
 
     return { message: 'Resume regeneration started' };
   }

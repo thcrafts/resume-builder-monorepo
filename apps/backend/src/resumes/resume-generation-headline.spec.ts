@@ -159,14 +159,10 @@ describe('headline-only generation', () => {
     const apiKeys = { openrouter: 'mock-key' };
     const save = jest
       .fn<
-        Promise<{ resume: object; pdfBuffer: Buffer; userName: string }>,
+        Promise<object>,
         Parameters<ResumesService['updateResumeWithGeneratedData']>
       >()
-      .mockResolvedValue({
-        resume: {},
-        pdfBuffer: Buffer.from('%PDF-'),
-        userName: user.name,
-      });
+      .mockResolvedValue({});
     const service = new ResumeGenerationService(
       {
         findOne: () => ({
@@ -187,10 +183,10 @@ describe('headline-only generation', () => {
       { updateResumeWithGeneratedData: save } as never,
       { markFromResume: jest.fn() } as never,
     );
-    await service.generateResume('r1', 'owner', user.name);
+    await service.generateResume('r1', 'owner');
     expect(save).toHaveBeenCalledTimes(1);
-    const json = save.mock.calls[0][3];
-    const meta = save.mock.calls[0][8] as {
+    const json = save.mock.calls[0][2];
+    const meta = save.mock.calls[0][6] as {
       ats: { titleMatch: number };
       headline: { headline: string; mode: HeadlineMode };
     };
@@ -484,7 +480,7 @@ describe('headline-only generation', () => {
       const first = await (generate.mock.results[0].value as ReturnType<
         ResumeGenerationService['generateResume']
       >);
-      expect(first.pdfBuffer.length).toBeGreaterThan(0);
+      expect(first).toBeTruthy();
       expect(record.status).toBe('completed');
       expect(record.headlineMode).toBe('balanced');
       expect(record.resumeJson?.title).toBe(balanced);
@@ -508,7 +504,7 @@ describe('headline-only generation', () => {
         );
         const regenerated = await (generate.mock.results.at(-1)
           ?.value as ReturnType<ResumeGenerationService['generateResume']>);
-        expect(regenerated?.pdfBuffer.length).toBeGreaterThan(0);
+        expect(regenerated).toBeTruthy();
         expect(record.status).toBe('completed');
         expect(record.headlineMode).toBe(headlineMode);
         expect(record.roleType).toBe(payload.roleType);
@@ -562,9 +558,9 @@ describe('generation deadline', () => {
       {} as never,
     );
     service.deadlineMs = 20;
-    await expect(
-      service.generateResume('r1', 'owner', 'Jamie'),
-    ).rejects.toThrow('Generation took longer than');
+    await expect(service.generateResume('r1', 'owner')).rejects.toThrow(
+      'Generation took longer than',
+    );
     expect(markResumeFailed).toHaveBeenCalledWith(
       'r1',
       'owner',
@@ -757,7 +753,7 @@ describe('headline setting contract', () => {
         } as never,
         {} as never,
       );
-      await restart.retryResume('r1', 'owner', 'Jamie', undefined, {
+      await restart.retryResume('r1', 'owner', {
         headlineMode: override,
       });
       expect(updateOne).toHaveBeenCalledWith(

@@ -1,4 +1,5 @@
 import { toast } from "react-toastify";
+import { readStored, writeStored } from "../lib/storage";
 import { ActionToast } from "../components/common/ActionToast";
 import {
   checkResumeFolder,
@@ -253,19 +254,15 @@ export async function saveResumeFile(
 const AUTO_SAVE_KEY = "autoSaveResumeIds";
 
 function readAutoSave(): string[] {
-  try {
-    const list = JSON.parse(localStorage.getItem(AUTO_SAVE_KEY) ?? "[]") as unknown;
-    return Array.isArray(list) ? list.filter((x): x is string => typeof x === "string") : [];
-  } catch {
-    return [];
-  }
+  const list = readStored<unknown>(AUTO_SAVE_KEY, []);
+  return Array.isArray(list) ? list.filter((x): x is string => typeof x === "string") : [];
 }
 
 /** Save this resume's PDF automatically when its generation finishes. */
 export function markForAutoSave(id: string): void {
   const list = readAutoSave().filter((x) => x !== id);
   list.push(id);
-  localStorage.setItem(AUTO_SAVE_KEY, JSON.stringify(list.slice(-50)));
+  writeStored(AUTO_SAVE_KEY, list.slice(-50));
 }
 
 /**
@@ -276,7 +273,7 @@ export async function takeAutoSave(id: string): Promise<boolean> {
   const take = () => {
     const list = readAutoSave();
     if (!list.includes(id)) return false;
-    localStorage.setItem(AUTO_SAVE_KEY, JSON.stringify(list.filter((x) => x !== id)));
+    writeStored(AUTO_SAVE_KEY, list.filter((x) => x !== id));
     return true;
   };
   const locks = (navigator as Navigator & {

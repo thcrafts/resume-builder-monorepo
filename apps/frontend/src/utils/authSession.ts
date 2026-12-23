@@ -1,3 +1,5 @@
+import { readRaw, writeRaw } from '../lib/storage';
+
 const TOKEN_STORAGE_KEY = 'access_token';
 const EXPIRY_SKEW_SECONDS = 30;
 
@@ -9,7 +11,7 @@ type JwtPayload = {
 export function getAuthHeaders(
   extra: Record<string, string> = {},
 ): Record<string, string> {
-  const token = localStorage.getItem(TOKEN_STORAGE_KEY);
+  const token = getStoredToken();
   return {
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...extra,
@@ -17,7 +19,12 @@ export function getAuthHeaders(
 }
 
 export function getStoredToken(): string | null {
-  return localStorage.getItem(TOKEN_STORAGE_KEY);
+  return readRaw(TOKEN_STORAGE_KEY);
+}
+
+/** Save the login token; null signs out. */
+export function setStoredToken(token: string | null): void {
+  writeRaw(TOKEN_STORAGE_KEY, token);
 }
 
 function decodeJwtPayload(token: string): JwtPayload | null {

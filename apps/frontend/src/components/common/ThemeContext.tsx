@@ -1,4 +1,5 @@
 import * as React from "react";
+import { readRaw, writeRaw } from "../../lib/storage";
 
 type ThemeMode = "light" | "dark";
 
@@ -15,7 +16,7 @@ const ThemeModeContext = React.createContext<ThemeModeContextValue | undefined>(
 
 const getInitialMode = (): ThemeMode => {
   if (typeof window === "undefined") return "light";
-  const stored = localStorage.getItem(THEME_STORAGE_KEY);
+  const stored = readRaw(THEME_STORAGE_KEY);
   return stored === "dark" ? "dark" : "light";
 };
 
@@ -37,7 +38,7 @@ const ThemeModeProvider: React.FC<React.PropsWithChildren> = ({ children }) => {
 
   const setMode = React.useCallback((nextMode: ThemeMode) => {
     setModeState(nextMode);
-    localStorage.setItem(THEME_STORAGE_KEY, nextMode);
+    writeRaw(THEME_STORAGE_KEY, nextMode);
     applyDomTheme(nextMode);
   }, []);
 

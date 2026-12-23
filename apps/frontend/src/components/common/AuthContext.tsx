@@ -3,10 +3,11 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useState,
 } from "react";
 import { toast } from "react-toastify";
-import { isTokenExpired } from "../../utils/authSession";
+import { getStoredToken, isTokenExpired, setStoredToken } from "../../utils/authSession";
 import {
   registerSessionExpiredHandler,
   resetSessionExpiredHandling,
@@ -24,13 +25,11 @@ const AuthContext = createContext<AuthContextType | null>(null);
 const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
-  const [token, setToken] = useState<string | null>(
-    localStorage.getItem("access_token") ?? null
-  );
+  const [token, setToken] = useState<string | null>(getStoredToken);
 
   const logout = useCallback(() => {
     setToken(null);
-    localStorage.removeItem("access_token");
+    setStoredToken(null);
     resetSessionExpiredHandling();
   }, []);
 
@@ -44,27 +43,30 @@ const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   }, [logout]);
 
-  const login = (newToken: string) => {
+  const login = useCallback((newToken: string) => {
     resetSessionExpiredHandling();
     setToken(newToken);
-    localStorage.setItem("access_token", newToken);
-  };
+    setStoredToken(newToken);
+  }, []);
 
   useEffect(() => {
     registerSessionExpiredHandler(handleSessionExpired);
   }, [handleSessionExpired]);
 
   useEffect(() => {
-    const storedToken = localStorage.getItem("access_token");
+    const storedToken = getStoredToken();
     if (storedToken && isTokenExpired(storedToken)) {
       handleSessionExpired();
     }
   }, [handleSessionExpired]);
 
+  const value = useMemo(
+    () => ({ token, login, logout, handleSessionExpired }),
+    [token, login, logout, handleSessionExpired],
+  );
+
   return (
-    <AuthContext.Provider
-      value={{ token, login, logout, handleSessionExpired }}
-    >
+    <AuthContext.Provider value={value}>
       {children}
     </AuthContext.Provider>
   );

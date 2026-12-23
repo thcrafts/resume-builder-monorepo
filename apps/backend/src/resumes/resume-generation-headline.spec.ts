@@ -232,7 +232,10 @@ describe('headline-only generation', () => {
       } as never,
       {} as never,
       {} as never,
-      { findById: () => Promise.resolve({ template: 'template1' }) } as never,
+      {
+        findById: () => Promise.resolve({ template: 'template1' }),
+        getResumeSettings: () => Promise.resolve(DEFAULT_RESUME_SETTINGS),
+      } as never,
       {} as never,
       {} as never,
       { generateResume } as never,
@@ -242,7 +245,12 @@ describe('headline-only generation', () => {
       .spyOn(resumes, 'generatePdfFromJson')
       .mockResolvedValue(Buffer.from('%PDF-'));
     await resumes.downloadResumePDF('legacy', 'owner');
-    expect(render).toHaveBeenCalledWith(stored, 'template1', 'owner');
+    expect(render).toHaveBeenCalledWith(
+      stored,
+      'template1',
+      'owner',
+      expect.anything(),
+    );
     expect(generateResume).not.toHaveBeenCalled();
   });
 

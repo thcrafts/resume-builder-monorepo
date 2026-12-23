@@ -582,6 +582,23 @@ export class ResumesService implements OnApplicationBootstrap {
     }
   }
 
+  /** The bundled sample resume, read once (each preview used to re-read it). */
+  private sample?: ResumeData;
+  private sampleResume(): ResumeData {
+    if (this.sample) return this.sample;
+    if (!existsSync(SAMPLE_RESUME_JSON_PATH)) {
+      throw new NotFoundException('Sample resume JSON not found');
+    }
+    try {
+      this.sample = JSON.parse(
+        readFileSync(SAMPLE_RESUME_JSON_PATH, 'utf-8'),
+      ) as ResumeData;
+    } catch {
+      throw new BadRequestException('Failed to parse sample resume JSON');
+    }
+    return this.sample;
+  }
+
   async generateTemplatePreviewPdf(
     template: string,
     userId: string,
@@ -590,21 +607,9 @@ export class ResumesService implements OnApplicationBootstrap {
       throw new BadRequestException('Invalid template');
     }
 
-    if (!existsSync(SAMPLE_RESUME_JSON_PATH)) {
-      throw new NotFoundException('Sample resume JSON not found');
-    }
-
-    let sampleJson: ResumeData;
-    try {
-      sampleJson = JSON.parse(
-        readFileSync(SAMPLE_RESUME_JSON_PATH, 'utf-8'),
-      ) as ResumeData;
-    } catch {
-      throw new BadRequestException('Failed to parse sample resume JSON');
-    }
-
     const pdfBuffer = await this.generatePdfFromJson(
-      sampleJson,
+      // A copy: rendering must never change the cached sample.
+      structuredClone(this.sampleResume()),
       template,
       userId,
     );
@@ -618,14 +623,18 @@ export class ResumesService implements OnApplicationBootstrap {
     json: ResumeData,
     userTemplate?: string,
     userId?: string,
+    /** Already loaded by the caller; else read for `userId`. */
+    loadedPdfSettings?: ResumePdfSettings,
   ): Promise<Buffer> {
     const resumeData: ResumeData = sanitizeResumeJson({
       ...json,
       skills: Array.isArray(json.skills) ? json.skills : [],
     });
-    const pdfSettings = userId
-      ? await this.getResumePdfSettingsForUser(userId)
-      : DEFAULT_RESUME_PDF_SETTINGS;
+    const pdfSettings =
+      loadedPdfSettings ??
+      (userId
+        ? await this.getResumePdfSettingsForUser(userId)
+        : DEFAULT_RESUME_PDF_SETTINGS);
     return this.generatePDF(
       resumeData,
       userTemplate || 'template1',
@@ -998,17 +1007,20 @@ export class ResumesService implements OnApplicationBootstrap {
   }
 
   async downloadResumePDF(id: string, userId: string): Promise<Buffer> {
-    const resume = await this.resumeModel.findOne({ _id: id, userId }).exec();
+    // The resume and the user's template + PDF settings, in parallel.
+    const [resume, template, pdfSettings] = await Promise.all([
+      this.resumeModel.findOne({ _id: id, userId }).exec(),
+      this.usersService.findById(String(userId)).then((user) => user.template),
+      this.getResumePdfSettingsForUser(String(userId)),
+    ]);
 
     if (!resume) throw new NotFoundException(`Resume with id ${id} not found`);
 
-    const user = await this.usersService.findById(String(userId));
-    const jsonData = this.getStoredResumeJson(resume);
-
     return this.generatePdfFromJson(
-      jsonData,
-      user.template || 'template1',
+      this.getStoredResumeJson(resume),
+      template || 'template1',
       String(userId),
+      pdfSettings,
     );
   }
 

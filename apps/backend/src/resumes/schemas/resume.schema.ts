@@ -87,3 +87,7 @@ export class Resume {
 export const ResumeSchema = SchemaFactory.createForClass(Resume);
 ResumeSchema.index({ userId: 1, createdAt: -1 });
 ResumeSchema.index({ userId: 1, updatedAt: 1 });
+// In-progress counts (concurrency cap, restart recovery), reuse by status,
+// and the resumes of a board job — all scoped to one user.
+ResumeSchema.index({ userId: 1, status: 1 });
+ResumeSchema.index({ userId: 1, jobId: 1, status: 1 });

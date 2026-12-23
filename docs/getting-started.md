@@ -337,6 +337,7 @@ The person must sign out and in again to see the change.
 | Scan job boards once and exit | `npm run service:once` |
 | Stop Docker containers | `npm run infra:down` |
 | Copy all data to another copy (e.g. Windows → WSL) | `npm run db:export`, then `npm run db:import -- <file>` there ([guide](./windows-and-wsl.md)) |
+| Move to a new PC | [Step-by-step guide](./new-pc.md) |
 
 You can turn the computer off any time: next time `npm run dev` continues where
 it stopped and the collector resumes each board from its last complete scan.

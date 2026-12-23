@@ -122,6 +122,9 @@ password. Search results catch up on their own.
 The whole file is checked before anything is replaced, and the number of
 documents in each collection is compared with the export.
 
+**Moving to a new PC?** Follow [Move Rolefit to a new PC](./new-pc.md): it
+covers the keys, the `.env` files and GitHub access step by step.
+
 ### Moving back (WSL → Windows) or between two computers
 
 Same commands in the other direction: `npm run db:export` in the copy that has

@@ -69,6 +69,7 @@ Vite proxies `/api` and `/socket.io` to Nest on port `VITE_BACKEND_PORT` (defaul
 |-----|--------|
 | [getting-started.md](./getting-started.md) | Install, first resume, extension, WSL, LAN, troubleshooting |
 | [windows-and-wsl.md](./windows-and-wsl.md) | Windows and WSL copies, moving data (`db:export` / `db:import`), WSL only |
+| [new-pc.md](./new-pc.md) | Move Rolefit to a new PC (WSL): data, keys, `.env` files, step by step |
 | [jobs/workflow.md](./jobs/workflow.md) | Job collector, job board, applied / rejected |
 | [extension/README.md](./extension/README.md) | Browser extension (Rolefit Apply) |
 | [auth/workflow.md](./auth/workflow.md) | Register, login, JWT, guards |

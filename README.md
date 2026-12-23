@@ -27,6 +27,7 @@ Open **<https://localhost:5173>** (accept the self-signed certificate once:
   the browser extension, troubleshooting: [Getting started](./docs/getting-started.md).
 - A copy on Windows and one in WSL, moving accounts and resumes between them:
   [Windows and WSL](./docs/windows-and-wsl.md).
+- Moving to a new PC (data, keys and `.env` files): [Move to a new PC](./docs/new-pc.md).
 - How it works (workflows, API, architecture): [docs/](./docs/README.md).
 - Browser extension: [docs/extension/README.md](./docs/extension/README.md).
 

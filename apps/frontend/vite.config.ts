@@ -198,20 +198,6 @@ export default defineConfig(async ({ mode }) => {
   return {
     customLogger: createQuietProxyLogger(),
     plugins: [react(), tailwindcss(), ...(https ? [basicSsl()] : [])],
-    optimizeDeps: {
-      include: [
-        '@lobehub/icons/es/Bedrock/components/Color',
-        '@lobehub/icons/es/Claude/components/Color',
-        '@lobehub/icons/es/DeepSeek/components/Color',
-        '@lobehub/icons/es/Gemini/components/Color',
-        '@lobehub/icons/es/Grok/components/Mono',
-        '@lobehub/icons/es/Meta/components/Color',
-        '@lobehub/icons/es/Mistral/components/Color',
-        '@lobehub/icons/es/OpenAI/components/Mono',
-        '@lobehub/icons/es/OpenRouter/components/Mono',
-        '@lobehub/icons/es/Qwen/components/Color',
-      ],
-    },
     resolve: {
       extensionAlias: {
         '.js': ['.ts', '.js'],

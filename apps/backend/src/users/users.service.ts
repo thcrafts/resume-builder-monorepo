@@ -223,7 +223,7 @@ export class UsersService {
     user.resumeSettings = resolveResumeSettings({
       ...(user.resumeSettings ? { ...user.resumeSettings } : {}),
       ...resumeSettings,
-    } as Partial<ResumeSettings>) as UserDocument['resumeSettings'];
+    } as Partial<ResumeSettings>);
   }
 
   async getApiKeysForUser(userId: string): Promise<{

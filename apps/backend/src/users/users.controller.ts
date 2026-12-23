@@ -14,7 +14,6 @@ import { JwtAuthGuard } from 'src/auth/jwt-auth.guard';
 import { AdminGuard } from 'src/auth/admin.guard';
 import { UsersService } from './users.service';
 import { CreateUserDto } from './dto/create-user.dto';
-import { UpdateUserDto } from './dto/update-user.dto';
 import {
   adminUpdateUserSchema,
   createUserSchema,
@@ -41,10 +40,7 @@ export class UsersController {
     @Request() req: AuthedRequest,
     @Body(new ZodValidationPipe(updateProfileSchema)) updateUserDto: object,
   ) {
-    return this.usersService.updateProfile(
-      req.user._id,
-      updateUserDto as UpdateUserDto,
-    );
+    return this.usersService.updateProfile(req.user._id, updateUserDto);
   }
 
   @UseGuards(JwtAuthGuard, RequestThrottlerGuard)
@@ -84,7 +80,7 @@ export class UsersController {
     @Param('id', ParseObjectIdPipe) id: string,
     @Body(new ZodValidationPipe(adminUpdateUserSchema)) updateUserDto: object,
   ) {
-    return this.usersService.update(id, updateUserDto as UpdateUserDto);
+    return this.usersService.update(id, updateUserDto);
   }
 
   @UseGuards(JwtAuthGuard, AdminGuard)

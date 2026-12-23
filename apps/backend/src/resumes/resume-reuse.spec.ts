@@ -47,7 +47,7 @@ function service(rows: Row[], searchIds: string[] | null = null) {
     {} as never,
     {} as never,
     {} as never,
-    search as never,
+    search,
   );
 }
 
@@ -215,7 +215,7 @@ describe('extension reuse of an existing resume', () => {
       resumeId: 'r1',
       status: 'completed',
     });
-    await ctrl.generate(req, dto as never, res as never);
+    await ctrl.generate(req, dto, res as never);
     expect(resumes.attachJobIfMissing).toHaveBeenCalledWith(
       'owner',
       'r1',
@@ -233,7 +233,7 @@ describe('extension reuse of an existing resume', () => {
       resumeId: 'r2',
       status: 'failed',
     });
-    await ctrl.generate(req, dto as never, res as never);
+    await ctrl.generate(req, dto, res as never);
     expect(resumes.attachJobIfMissing).toHaveBeenCalledWith(
       'owner',
       'r2',

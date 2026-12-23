@@ -76,9 +76,9 @@ describe('RequestThrottlerGuard', () => {
 
   class Controller {
     @AuthAttemptsLimit()
-    login() {}
+    login(this: void) {}
 
-    open() {}
+    open(this: void) {}
   }
   const guard = new RequestThrottlerGuard(new Reflector());
   const context = (

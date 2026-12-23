@@ -64,6 +64,9 @@ import {
 } from '@resume-builder/shared';
 import { isLocalRequest } from '../common/local-request';
 import { ResumeFolderService } from './resume-folder.service';
+import { ParseObjectIdPipe } from '../common/object-id.pipe';
+import { AiSpendLimit, RequestThrottlerGuard } from '../common/throttle';
+import { folderCheckSchema } from './dto/folder-check.dto';
 import { JobApplicationsService } from '../jobs/job-applications.service';
 
 @Controller('resumes')
@@ -100,13 +103,14 @@ export class ResumesController {
   @Post('folder/check')
   async checkFolder(
     @Request() req: AuthedRequest,
-    @Body() body: { path?: string; create?: boolean },
+    @Body(new ZodValidationPipe(folderCheckSchema))
+    body: { path?: string; create?: boolean },
   ) {
     this.assertLocal(req);
     return this.resumeFolder.check(
       req.user._id,
-      typeof body?.path === 'string' ? body.path : undefined,
-      body?.create === true,
+      body.path,
+      body.create === true,
     );
   }
 
@@ -159,7 +163,8 @@ export class ResumesController {
     sendAttachment(res, 'application/pdf', filename, pdfBuffer);
   }
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RequestThrottlerGuard)
+  @AiSpendLimit()
   @Post('generate')
   @UsePipes(new ZodValidationPipe(generateResumeSchema))
   async generate(
@@ -283,7 +288,8 @@ export class ResumesController {
     }
   }
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RequestThrottlerGuard)
+  @AiSpendLimit()
   @Post('extract-job-posting')
   @UsePipes(new ZodValidationPipe(extractJobPostingSchema))
   async extractJobPosting(
@@ -378,7 +384,8 @@ export class ResumesController {
     sendAttachment(res, 'application/pdf', filename, pdfBuffer);
   }
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RequestThrottlerGuard)
+  @AiSpendLimit()
   @Post('answer-questions')
   @UsePipes(new ZodValidationPipe(answerQuestionsSchema))
   async answerQuestions(
@@ -453,7 +460,7 @@ export class ResumesController {
   @Get(':id/download')
   async downloadResume(
     @Request() req: AuthedRequest,
-    @Param('id') id: string,
+    @Param('id', ParseObjectIdPipe) id: string,
     @Query('name') name: string | undefined,
     @Res() res: Response,
   ) {
@@ -483,7 +490,7 @@ export class ResumesController {
   @Post(':id/save-to-folder')
   async saveToFolder(
     @Request() req: AuthedRequest,
-    @Param('id') id: string,
+    @Param('id', ParseObjectIdPipe) id: string,
     @Query('kind') kind: string | undefined,
     @Query('name') name: string | undefined,
   ) {
@@ -499,7 +506,10 @@ export class ResumesController {
 
   @UseGuards(JwtAuthGuard)
   @Post(':id/retry')
-  async retry(@Request() req: AuthedRequest, @Param('id') id: string) {
+  async retry(
+    @Request() req: AuthedRequest,
+    @Param('id', ParseObjectIdPipe) id: string,
+  ) {
     await this.resumesService.retryResume(id, req.user._id);
 
     return { message: 'Resume generation restarted' };
@@ -510,7 +520,7 @@ export class ResumesController {
   @UsePipes(new ZodValidationPipe(regenerateResumeSchema))
   async regenerate(
     @Request() req: AuthedRequest,
-    @Param('id') id: string,
+    @Param('id', ParseObjectIdPipe) id: string,
     @Body() regenerateDto: RegenerateResumeDto,
   ) {
     // Model options apply to this run. Headline tailoring is saved on the resume.
@@ -527,7 +537,7 @@ export class ResumesController {
   @Get(':id/download-cover-letter')
   async downloadCoverLetter(
     @Request() req: AuthedRequest,
-    @Param('id') id: string,
+    @Param('id', ParseObjectIdPipe) id: string,
     @Query('format') format: string | undefined,
     @Query('name') name: string | undefined,
     @Res() res: Response,
@@ -596,14 +606,22 @@ export class ResumesController {
 
   @UseGuards(JwtAuthGuard)
   @Get(':id/job-description')
-  jobDescription(@Request() req: AuthedRequest, @Param('id') id: string) {
+  jobDescription(
+    @Request() req: AuthedRequest,
+    @Param('id', ParseObjectIdPipe) id: string,
+  ) {
     return this.resumesService.jobDescription(id, req.user._id);
   }
 
   @UseGuards(JwtAuthGuard)
   @Get(':id')
-  async findOne(@Request() req: AuthedRequest, @Param('id') id: string) {
-    return this.resumesService.findOne(id, req.user._id);
+  async findOne(
+    @Request() req: AuthedRequest,
+    @Param('id', ParseObjectIdPipe) id: string,
+  ) {
+    const resume = await this.resumesService.findOne(id, req.user._id);
+    if (!resume) throw new NotFoundException('Resume not found');
+    return resume;
   }
 
   @UseGuards(JwtAuthGuard)
@@ -611,7 +629,7 @@ export class ResumesController {
   @UsePipes(new ZodValidationPipe(updateResumeSchema))
   async update(
     @Request() req: AuthedRequest,
-    @Param('id') id: string,
+    @Param('id', ParseObjectIdPipe) id: string,
     @Body() updateResumeDto: UpdateResumeDto,
   ) {
     return this.resumesService.updateResumeMetadata(
@@ -637,7 +655,10 @@ export class ResumesController {
 
   @UseGuards(JwtAuthGuard)
   @Delete(':id')
-  async delete(@Request() req: AuthedRequest, @Param('id') id: string) {
+  async delete(
+    @Request() req: AuthedRequest,
+    @Param('id', ParseObjectIdPipe) id: string,
+  ) {
     await this.resumesService.delete(id, req.user._id);
     return { message: 'Resume deleted successfully' };
   }

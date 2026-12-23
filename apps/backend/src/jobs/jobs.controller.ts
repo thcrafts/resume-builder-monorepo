@@ -1,3 +1,4 @@
+import { OutboundFetchLimit, RequestThrottlerGuard } from '../common/throttle';
 import {
   Body,
   Controller,
@@ -67,7 +68,10 @@ export class JobsController {
     });
   }
 
+  // Opening a job may fetch the posting page from the employer's site.
   @Get(':id')
+  @UseGuards(RequestThrottlerGuard)
+  @OutboundFetchLimit()
   detail(@Request() req: AuthedRequest, @Param('id', JobIdPipe) id: string) {
     return this.jobsService.detail(req.user._id, id);
   }

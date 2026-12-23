@@ -38,7 +38,7 @@ describe('resume deletion', () => {
   });
 
   it('bulk-deletes only owned resumes in one query', async () => {
-    const find = jest.fn(() => ({
+    const find = jest.fn((_filter: unknown) => ({
       lean: () => exec([{ _id: 'r1' }, { _id: 'r2' }]),
     }));
     const deleteMany = jest.fn(() => exec({ deletedCount: 2 }));

@@ -15,7 +15,15 @@ import { AdminGuard } from 'src/auth/admin.guard';
 import { UsersService } from './users.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
-import { RevealApiKeysDto } from './dto/reveal-api-keys.dto';
+import {
+  adminUpdateUserSchema,
+  createUserSchema,
+  revealApiKeysSchema,
+  updateProfileSchema,
+} from './dto/user.schemas';
+import { ZodValidationPipe } from 'src/validation.pipe';
+import { ParseObjectIdPipe } from 'src/common/object-id.pipe';
+import { RequestThrottlerGuard, SecretRevealLimit } from 'src/common/throttle';
 
 @Controller('users')
 export class UsersController {
@@ -31,16 +39,21 @@ export class UsersController {
   @Put('profile')
   async updateProfile(
     @Request() req: AuthedRequest,
-    @Body() updateUserDto: UpdateUserDto,
+    @Body(new ZodValidationPipe(updateProfileSchema)) updateUserDto: object,
   ) {
-    return this.usersService.updateProfile(req.user._id, updateUserDto);
+    return this.usersService.updateProfile(
+      req.user._id,
+      updateUserDto as UpdateUserDto,
+    );
   }
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RequestThrottlerGuard)
+  @SecretRevealLimit()
   @Post('profile/reveal-api-keys')
   async revealApiKeys(
     @Request() req: AuthedRequest,
-    @Body() body: RevealApiKeysDto,
+    @Body(new ZodValidationPipe(revealApiKeysSchema))
+    body: { currentPassword: string },
   ) {
     return this.usersService.revealApiKeys(req.user._id, body.currentPassword);
   }
@@ -59,19 +72,24 @@ export class UsersController {
 
   @UseGuards(JwtAuthGuard, AdminGuard)
   @Post()
-  async create(@Body() createUserDto: CreateUserDto) {
-    return this.usersService.create(createUserDto);
+  async create(
+    @Body(new ZodValidationPipe(createUserSchema)) createUserDto: object,
+  ) {
+    return this.usersService.create(createUserDto as CreateUserDto);
   }
 
   @UseGuards(JwtAuthGuard, AdminGuard)
   @Put(':id')
-  async update(@Param('id') id: string, @Body() updateUserDto: UpdateUserDto) {
-    return this.usersService.update(id, updateUserDto);
+  async update(
+    @Param('id', ParseObjectIdPipe) id: string,
+    @Body(new ZodValidationPipe(adminUpdateUserSchema)) updateUserDto: object,
+  ) {
+    return this.usersService.update(id, updateUserDto as UpdateUserDto);
   }
 
   @UseGuards(JwtAuthGuard, AdminGuard)
   @Delete(':id')
-  async delete(@Param('id') id: string) {
+  async delete(@Param('id', ParseObjectIdPipe) id: string) {
     return this.usersService.delete(id);
   }
 }

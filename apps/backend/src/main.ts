@@ -3,6 +3,7 @@ import type { Server } from 'node:http';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { getCorsOptions } from './config/cors';
+import { MongoExceptionFilter } from './common/mongo-exception.filter';
 import { warmUpHeadlineModel } from './resumes/headline/warm-up';
 
 async function bootstrap() {
@@ -10,6 +11,7 @@ async function bootstrap() {
   app.setGlobalPrefix('api');
 
   app.enableCors(getCorsOptions());
+  app.useGlobalFilters(new MongoExceptionFilter());
 
   const port = process.env.PORT ?? '3001';
   // Bind all interfaces so Vite can reach Nest via LAN IP when Cursor steals 127.0.0.1:3001.

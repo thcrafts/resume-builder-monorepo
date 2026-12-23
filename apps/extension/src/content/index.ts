@@ -16,11 +16,6 @@ function install(): void {
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (!message || typeof message !== 'object' || !('type' in message)) return;
 
-    if (message.type === 'PING') {
-      sendResponse({ ok: true, hasForm: hasFillableForm() });
-      return;
-    }
-
     if (message.type === 'TAB_GET_PAGE_CONTEXT') {
       sendResponse(getPageContext());
       return;

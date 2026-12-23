@@ -16,19 +16,14 @@ import { forgetTab, resolveTab, runCommand, runStep, runningStep } from './comma
 // Static: see runtime.ts (no dynamic import() in the service worker).
 import { detectAdapter } from '../adapters';
 import {
-  fillActiveTab,
   injectContentScript,
   persistNestBase,
   sendToFrames,
 } from './runtime';
 import {
   clearCapture,
-  clearSession,
-  getApiBaseUrl,
   getCapture,
-  getDefaults,
   getToken,
-  getUser,
   pruneCaptures,
   saveCapture,
   saveSession,
@@ -136,17 +131,6 @@ async function handle(
   _sender: chrome.runtime.MessageSender,
 ): Promise<unknown> {
   switch (message.type) {
-    case 'PING': {
-      return { ok: true };
-    }
-    case 'GET_SESSION': {
-      return {
-        apiBaseUrl: await getApiBaseUrl(),
-        token: await getToken(),
-        user: await getUser(),
-        defaults: await getDefaults(),
-      };
-    }
     case 'GET_CAPTURE': {
       const tab = await resolveTab(message.tabId).catch(() => null);
       if (tab?.id === undefined) return { capture: null };
@@ -178,10 +162,6 @@ async function handle(
       });
       return { ok: true, user, apiBaseUrl };
     }
-    case 'LOGOUT': {
-      await clearSession();
-      return { ok: true };
-    }
     case 'SAVE_SETTINGS': {
       const apiBaseUrl = await probeNestApi(message.apiBaseUrl, message.lanBases);
       await ensureOriginPermission(apiBaseUrl);
@@ -194,12 +174,7 @@ async function handle(
     case 'LIST_RESUMES': {
       await persistNestBase(undefined, message.lanBases);
       const resumes = await listResumes();
-      return {
-        resumes: resumes.filter((r) => r.status !== 'in_progress' && r.status !== 'failed'),
-      };
-    }
-    case 'GET_PAGE_CONTEXT': {
-      return pageContext();
+      return { resumes }; // listResumes already keeps completed ones only
     }
     case 'GET_TAB_STATE': {
       const page = await pageContext(message.tabId).catch(() => null);
@@ -263,11 +238,7 @@ async function handle(
     case 'CAPTURE_PROGRESS': {
       return { ok: true };
     }
-    case 'FILL_ACTIVE_TAB': {
-      await persistNestBase();
-      return fillActiveTab(message.resumeId, message.tabId);
-    }
-    case 'FILL_APPLICATION':
+    // Messages for the content script, seen here too: nothing to do.
     case 'TAB_GET_PAGE_CONTEXT':
     case 'TAB_CAPTURE_JOB':
     case 'TAB_CAPTURE_QUESTIONS':

@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import dataclasses
 import io
 import signal
 import threading
@@ -379,7 +380,7 @@ class Service:
         future, self.himalayas_future = self.himalayas_future, None
         try:
             matched, new, cursor, since, started = future.result()
-        except Exception as exc:  # feed failures are independent of ATS scans
+        except Exception as exc:  # noqa: BLE001 - feed failures are independent of ATS scans
             self.record_error(f"Himalayas: {str(exc)[:140]}")
             log(f"Himalayas feed unavailable: {str(exc)[:120]}")
             return
@@ -417,7 +418,7 @@ class Service:
         future, self.review_future = self.review_future, None
         try:
             report = future.result()
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - the review resumes from its saved progress
             self.record_error(f"monthly board review: {type(exc).__name__}")
             log(f"monthly review interrupted: {type(exc).__name__}; progress retained for retry")
             report = None
@@ -605,7 +606,7 @@ def main(argv=None) -> int:
 
     cfg = RunnerConfig.from_env()
     if args.max_boards is not None:
-        cfg = RunnerConfig(**{**cfg.__dict__, "max_boards": max(0, args.max_boards)})
+        cfg = dataclasses.replace(cfg, max_boards=max(0, args.max_boards))
     net.set_host_interval(cfg.host_interval_ms)
 
     store = None

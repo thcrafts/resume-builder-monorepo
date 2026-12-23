@@ -79,7 +79,11 @@ const [command, ...rest] = process.argv.slice(2);
 if (command === 'setup') {
   setup({ dev: rest.includes('--dev') });
 } else if (command === 'run') {
-  if (!existsSync(VENV_PY) || !depsInstalled()) setup();
+  // pytest and ruff come from requirements-dev.txt: a venv made without
+  // --dev (as auto-setup does) gets them the first time they are run.
+  const devTool = ['pytest', 'ruff'].includes(rest[0]);
+  const missingTool = devTool && !ok(VENV_PY, ['-m', rest[0], '--version']);
+  if (!existsSync(VENV_PY) || !depsInstalled() || missingTool) setup({ dev: devTool });
   const r = spawnSync(VENV_PY, ['-m', ...rest], {
     stdio: 'inherit',
     cwd: SERVICE_DIR,

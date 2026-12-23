@@ -6,5 +6,6 @@ line-length = 130
 target-version = "py310"
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "B", "UP"]
+# BLE: broad `except Exception` must be marked deliberate (noqa: BLE001 + reason).
+select = ["E", "F", "W", "I", "B", "UP", "BLE"]
 ignore = ["E501", "B008"]

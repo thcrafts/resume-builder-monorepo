@@ -126,7 +126,17 @@ function checkEnv() {
   if (!env.ENCRYPTION_KEY || env.ENCRYPTION_KEY === 'change-me') {
     return fail('ENCRYPTION_KEY is not set in apps/backend/.env', 'set it to any long random string');
   }
-  if (!env.JWT_SECRET) warn('JWT_SECRET is not set in apps/backend/.env (a legacy built-in secret is used)');
+  if (!env.JWT_SECRET) {
+    // The backend no longer has a built-in secret: add one (everyone signs in again once).
+    if (CHECK) return fail('JWT_SECRET is not set in apps/backend/.env', 'npm run setup (adds a random one)');
+    const text = readFileSync(BACKEND_ENV, 'utf8');
+    const line = `JWT_SECRET=${randomBytes(48).toString('hex')}`;
+    writeFileSync(
+      BACKEND_ENV,
+      /^JWT_SECRET=.*$/m.test(text) ? text.replace(/^JWT_SECRET=.*$/m, line) : `${text.replace(/\n?$/, '\n')}${line}\n`,
+    );
+    say('added a random JWT_SECRET to apps/backend/.env (sign in again once)');
+  }
   ok('apps/backend/.env');
 }
 

@@ -71,6 +71,7 @@ import {
   resolveHeadlineMode,
   type HeadlineMode,
 } from '@resume-builder/shared';
+import { sanitizeResumeJson } from './resume-json';
 
 const SAMPLE_RESUME_JSON_PATH = join(
   process.cwd(),
@@ -582,10 +583,6 @@ export class ResumesService implements OnApplicationBootstrap {
     }
   }
 
-  extractEmail(str: string) {
-    return str.match(/\[([^\]]+)\]\(mailto:[^)]+\)/)?.[1] ?? str;
-  }
-
   async generateTemplatePreviewPdf(
     template: string,
     userId: string,
@@ -623,16 +620,10 @@ export class ResumesService implements OnApplicationBootstrap {
     userTemplate?: string,
     userId?: string,
   ): Promise<Buffer> {
-    const resumeData: ResumeData = {
+    const resumeData: ResumeData = sanitizeResumeJson({
       ...json,
       skills: Array.isArray(json.skills) ? json.skills : [],
-    };
-    if (resumeData.cover_letter) {
-      delete resumeData.cover_letter;
-    }
-    if (resumeData.contact?.email?.includes('](mailto:')) {
-      resumeData.contact.email = this.extractEmail(resumeData.contact.email);
-    }
+    });
     const pdfSettings = userId
       ? await this.getResumePdfSettingsForUser(userId)
       : DEFAULT_RESUME_PDF_SETTINGS;

@@ -89,3 +89,23 @@ export function filenameFromContentDisposition(
   const plain = /filename\s*=\s*("([^"]*)"|[^;\n]*)/i.exec(header);
   return (plain?.[2] ?? plain?.[1] ?? '').trim() || null;
 }
+
+/**
+ * The file name for a resume or its cover letter: with the role and company
+ * ("Eric Wang_Software Engineer_Acme.pdf") when `labels` are given (the
+ * extension's own copies), else the name sent to employers ("Eric Wang.pdf").
+ */
+export function downloadFileName(
+  kind: 'resume' | 'cover-letter',
+  name: string | null | undefined,
+  labels?: { role?: string | null; company?: string | null } | null,
+  extension = 'pdf',
+): string {
+  if (kind === 'cover-letter')
+    return labels
+      ? coverLetterFileName(name, labels.role, labels.company, extension)
+      : coverLetterUploadName(name, extension);
+  return labels
+    ? resumeFileName(name, labels.role, labels.company, extension)
+    : uploadFileName(name, extension);
+}

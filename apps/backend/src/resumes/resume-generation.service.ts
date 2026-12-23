@@ -24,6 +24,7 @@ import {
 import { withAiUsage } from '../openrouter/usage-context';
 import { ChunkedResumeBuilder } from './chunked-resume.builder';
 import { JobApplicationsService } from '../jobs/job-applications.service';
+import { sanitizeResumeJson } from './resume-json';
 
 /** A whole generation; each AI call also has its own timeout. */
 export const GENERATION_DEADLINE_MS = 15 * 60 * 1000;
@@ -135,15 +136,11 @@ export class ResumeGenerationService {
         this.deadlineMs,
       );
 
-      if (resumeJson.cover_letter) {
-        delete resumeJson.cover_letter;
-      }
-
       const updatedResume =
         await this.resumesService.updateResumeWithGeneratedData(
           resumeId,
           userId,
-          resumeJson,
+          sanitizeResumeJson(resumeJson),
           primaryModel.split('/')[0],
           primaryModel,
           generationMeta,

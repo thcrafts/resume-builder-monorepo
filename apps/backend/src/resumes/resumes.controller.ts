@@ -56,9 +56,8 @@ import {
 import { sendAttachment } from '../common/download-headers';
 import { formatAiProviderError } from '../ai/format-ai-error';
 import {
-  coverLetterFileName,
-  coverLetterUploadName,
-  resumeFileName,
+  downloadFileName,
+  messageFromBody,
   resolveHeadlineMode,
   uploadFileName,
 } from '@resume-builder/shared';
@@ -68,6 +67,7 @@ import { ParseObjectIdPipe } from '../common/object-id.pipe';
 import { AiSpendLimit, RequestThrottlerGuard } from '../common/throttle';
 import { folderCheckSchema } from './dto/folder-check.dto';
 import { JobApplicationsService } from '../jobs/job-applications.service';
+import { sanitizeResumeJson, sendSseOnce } from './resume-json';
 
 @Controller('resumes')
 export class ResumesController {
@@ -209,17 +209,19 @@ export class ResumesController {
             existing.resumeId,
             req.user._id,
           );
-          res.write(
-            `data: ${JSON.stringify({ type: 'started', resumeId: existing.resumeId, retried: true })}\n\n`,
-          );
-          res.end();
+          sendSseOnce(res, {
+            type: 'started',
+            resumeId: existing.resumeId,
+            retried: true,
+          });
           return;
         }
         if (existing) {
-          res.write(
-            `data: ${JSON.stringify({ type: 'existing', resumeId: existing.resumeId, status: existing.status })}\n\n`,
-          );
-          res.end();
+          sendSseOnce(res, {
+            type: 'existing',
+            resumeId: existing.resumeId,
+            status: existing.status,
+          });
           return;
         }
       }
@@ -242,13 +244,10 @@ export class ResumesController {
       // The job is marked applied when generation completes (ResumeGenerationService).
 
       // Send resume ID immediately so frontend can redirect
-      res.write(
-        `data: ${JSON.stringify({
-          type: 'started',
-          resumeId: resumeRecord._id.toString(),
-        })}\n\n`,
-      );
-      res.end();
+      sendSseOnce(res, {
+        type: 'started',
+        resumeId: resumeRecord._id.toString(),
+      });
 
       // Generate in the background; the record is updated when done and the
       // client hears about it over the socket (PDFs are rendered on download).
@@ -266,25 +265,13 @@ export class ResumesController {
         | { getResponse?: () => unknown; message?: string }
         | null
         | undefined;
-      const response =
+      const body =
         typeof err?.getResponse === 'function' ? err.getResponse() : undefined;
-      const rawMessage =
-        (typeof response === 'object' &&
-        response !== null &&
-        'message' in response
-          ? (response as { message?: string | string[] }).message
-          : undefined) || err?.message;
-      const message = Array.isArray(rawMessage)
-        ? rawMessage.join(', ')
-        : rawMessage || 'Failed to generate resume';
-
-      res.write(
-        `data: ${JSON.stringify({
-          type: 'error',
-          message,
-        })}\n\n`,
-      );
-      res.end();
+      sendSseOnce(res, {
+        type: 'error',
+        message:
+          messageFromBody(body) || err?.message || 'Failed to generate resume',
+      });
     }
   }
 
@@ -311,16 +298,7 @@ export class ResumesController {
     @Body() fromJsonDto: FromJsonDto,
     @Res() res: Response,
   ) {
-    const json = { ...fromJsonDto.jsonContent };
-    if (json.cover_letter) {
-      delete json.cover_letter;
-    }
-
-    if (json.contact?.email?.includes('](mailto:')) {
-      json.contact.email =
-        json.contact.email.match(/\[([^\]]+)\]\(mailto:[^)]+\)/)?.[1] ??
-        json.contact.email;
-    }
+    const json = sanitizeResumeJson(fromJsonDto.jsonContent);
 
     const application =
       !fromJsonDto.resumeId && fromJsonDto.jobId
@@ -473,10 +451,11 @@ export class ResumesController {
     );
     // The web app's files are just the account name ("Eric Wang.pdf");
     // `?name=full` (the extension's saved copies) adds role and company.
-    const filename =
-      name === 'full'
-        ? resumeFileName(req.user.name, roleType, companyName)
-        : uploadFileName(req.user.name);
+    const filename = downloadFileName(
+      'resume',
+      req.user.name,
+      name === 'full' ? { role: roleType, company: companyName } : null,
+    );
     sendAttachment(res, 'application/pdf', filename, pdfBuffer);
   }
 
@@ -547,9 +526,12 @@ export class ResumesController {
       req.user._id,
     );
     const fileName = (userName: string, extension: string) =>
-      name === 'full'
-        ? coverLetterFileName(userName, roleType, companyName, extension)
-        : coverLetterUploadName(userName, extension);
+      downloadFileName(
+        'cover-letter',
+        userName,
+        name === 'full' ? { role: roleType, company: companyName } : null,
+        extension,
+      );
 
     if (normalizedFormat === 'txt') {
       const { coverLetterText, userName } =

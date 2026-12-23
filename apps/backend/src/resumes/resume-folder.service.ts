@@ -3,12 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { mkdir, stat, writeFile } from 'fs/promises';
 import type { Model } from 'mongoose';
 import { join } from 'path';
-import {
-  coverLetterFileName,
-  coverLetterUploadName,
-  resumeFileName,
-  uploadFileName,
-} from '@resume-builder/shared';
+import { downloadFileName } from '@resume-builder/shared';
 
 import {
   isAbsoluteFolder,
@@ -111,14 +106,18 @@ export class ResumeFolderService {
     if (kind === 'cover-letter') {
       await this.resumes.ensureCoverLetterText(resumeId, userId);
       pdf = await this.resumes.downloadCoverLetterPDF(resumeId, userId);
-      fileName = withRoleAndCompany
-        ? coverLetterFileName(userName, roleType, companyName)
-        : coverLetterUploadName(userName);
+      fileName = downloadFileName(
+        'cover-letter',
+        userName,
+        withRoleAndCompany ? { role: roleType, company: companyName } : null,
+      );
     } else {
       pdf = await this.resumes.downloadResumePDF(resumeId, userId);
-      fileName = withRoleAndCompany
-        ? resumeFileName(userName, roleType, companyName)
-        : uploadFileName(userName);
+      fileName = downloadFileName(
+        'resume',
+        userName,
+        withRoleAndCompany ? { role: roleType, company: companyName } : null,
+      );
     }
     // Shown as typed (C:\...\Name.pdf in WSL); written through toFsPath.
     const path = /^[A-Za-z]:[\\/]/.test(folder)

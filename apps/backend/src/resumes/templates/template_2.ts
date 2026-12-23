@@ -4,7 +4,6 @@ import {
   resumePdfInfo,
   estimateTextHeight,
 } from './pdf-doc-internals';
-import sharp from 'sharp';
 import { existsSync } from 'fs';
 import { join } from 'path';
 import {
@@ -29,7 +28,6 @@ export class ResumePDFTemplate2 {
   private contentWidth: number;
   private readonly fonts: ReturnType<typeof findPdfFonts>;
   private headerImagePath: string | null = null;
-  private headerImageAspectRatio: number | null = null;
   private pdfSettings: ResumePdfSettings;
 
   constructor(
@@ -648,14 +646,17 @@ export class ResumePDFTemplate2 {
   }
 
   private _drawHeaderImage(doc: PDFKit.PDFDocument) {
-    if (
-      this.headerImagePath &&
-      existsSync(this.headerImagePath) &&
-      this.headerImageAspectRatio
-    ) {
+    if (this.headerImagePath && existsSync(this.headerImagePath)) {
       try {
+        // PDFKit reads the image's own size (it caches the decoded image).
+        const image = (
+          doc as PDFKit.PDFDocument & {
+            // Present at runtime, missing from @types/pdfkit.
+            openImage(src: string): { width: number; height: number };
+          }
+        ).openImage(this.headerImagePath);
         const imageWidth = 5 * 72;
-        const imageHeight = imageWidth * this.headerImageAspectRatio;
+        const imageHeight = imageWidth * (image.height / image.width);
         const x = this.pageWidth - imageWidth;
         const y = 0;
 
@@ -674,24 +675,7 @@ export class ResumePDFTemplate2 {
     }
   }
 
-  /** Read the header image ratio before drawing (sharp is async; PDFKit drawing is not). */
-  private async _loadHeaderImageRatio(): Promise<void> {
-    if (this.headerImagePath && existsSync(this.headerImagePath)) {
-      try {
-        const metadata = await sharp(this.headerImagePath).metadata();
-        if (metadata.height && metadata.width) {
-          this.headerImageAspectRatio = metadata.height / metadata.width;
-        }
-      } catch (e) {
-        const errorMessage = e instanceof Error ? e.message : String(e);
-        logger.warn(`Could not read header image dimensions: ${errorMessage}`);
-        this.headerImageAspectRatio = null;
-      }
-    }
-  }
-
   async generate(): Promise<Buffer> {
-    await this._loadHeaderImageRatio();
     return new Promise((resolve, reject) => {
       try {
         const doc = createPdfDocument({

@@ -58,7 +58,7 @@ describe('export headline selection', () => {
         postingTitle: 'Senior React Engineer',
         experience: notes,
       }),
-    ).toBe('Senior React Software Engineer');
+    ).toBe('Senior React Engineer');
     expect(
       selectResumeHeadline({
         profileTitle,
@@ -725,5 +725,32 @@ describe('evidence written the way generated bullets read', () => {
         'Maintained TypeScript workers for webhooks.',
       ]),
     ).toBe(profileTitle);
+  });
+});
+
+describe("the posting's own words", () => {
+  const backend = [
+    'Designed backend services for checkout and refunds.',
+    'Built Node.js APIs with Express for the payments platform.',
+  ];
+
+  it('keeps Developer when the posting says Developer', () => {
+    expect(
+      selectResumeHeadline({
+        profileTitle: 'Software Developer',
+        postingTitle: 'Senior Backend Developer',
+        experience: [{ title: 'Software Developer', achievements: backend }],
+      }),
+    ).toBe('Backend Developer');
+  });
+
+  it('does not insert Software into a technology title', () => {
+    expect(
+      selectResumeHeadline({
+        profileTitle,
+        postingTitle: 'Senior Node.js Engineer',
+        experience: [{ title: 'Software Engineer', achievements: backend }],
+      }),
+    ).toBe('Senior Node.js Engineer');
   });
 });

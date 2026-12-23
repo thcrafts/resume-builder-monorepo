@@ -93,8 +93,9 @@ describe('evidence-supported headline composition', () => {
         'Developed frontend interfaces for customers.',
         'Built backend APIs for customer workflows.',
       ],
-      'Senior Full Stack Engineer',
-      'Senior Full Stack Engineer',
+      // The posting's noun is kept: a Developer posting gets Developer.
+      'Senior Full Stack Developer',
+      'Senior Full Stack Developer',
     ],
     [
       'Full Stack React Developer',
@@ -102,8 +103,8 @@ describe('evidence-supported headline composition', () => {
         'Developed React frontend interfaces for customers.',
         'Built backend APIs for customer workflows.',
       ],
-      'Senior React Full Stack Engineer',
-      'Senior React Full Stack Engineer',
+      'Senior React Full Stack Developer',
+      'Senior React Full Stack Developer',
     ],
     [
       'UI Engineer',

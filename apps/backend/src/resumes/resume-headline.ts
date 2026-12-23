@@ -263,12 +263,43 @@ function selectTestingHeadline(
   );
 }
 
+const PROFESSION_NOUNS = ['Engineer', 'Developer', 'Programmer'] as const;
+
+/** The posting's own noun ("Senior Backend Developer" -> Developer). */
+function postingNoun(target: Role): string {
+  const last = target.core.trim().split(/\s+/).at(-1) ?? '';
+  return PROFESSION_NOUNS.find((noun) => noun === last) ?? 'Engineer';
+}
+
+/**
+ * What the posting calls the work after the technology: "React Engineer" ->
+ * "Engineer", "C++ Software Engineer" -> "Software Engineer".
+ */
+function technologyNoun(technology: Technology, target: Role): string {
+  let rest = target.core;
+  for (const alias of [...technology.aliases].sort(
+    (a, b) => b.length - a.length,
+  )) {
+    const at = rest.toLowerCase().indexOf(alias.toLowerCase());
+    if (at >= 0) {
+      rest = rest.slice(0, at) + rest.slice(at + alias.length);
+      break;
+    }
+  }
+  rest = rest.replace(/\s+/g, ' ').trim();
+  return PROFESSION_NOUNS.some((noun) => rest.endsWith(noun))
+    ? rest
+    : 'Software Engineer';
+}
+
 function roleLabel(
   specialty: Specialty | undefined,
   technology: Technology | undefined,
   target: Role,
   secondary?: Specialty,
 ): string {
+  const noun =
+    target.occupation === 'software' ? postingNoun(target) : 'Engineer';
   if (target.occupation === 'architect') {
     return specialty && specialty.id !== 'architecture'
       ? specialty.label.replace(
@@ -291,29 +322,30 @@ function roleLabel(
         '.NET MAUI',
       ].includes(technology.label)
     )
-      return technology.label + ' Engineer';
+      return `${technology.label} ${noun}`;
     if (
       target.occupation !== 'software' &&
       technology.specialty === specialty.id
     )
       return technology.label + ' Engineer';
-    return technology.label + ' ' + specialty.label + ' Engineer';
+    return `${technology.label} ${specialty.label} ${noun}`;
   }
   if (technology)
     return (
       technology.label +
+      ' ' +
       (target.occupation === 'software' &&
       target.primary?.family !== 'mobile' &&
       target.primary?.family !== 'game' &&
       target.primary?.family !== 'enterprise'
-        ? ' Software Engineer'
-        : ' Engineer')
+        ? technologyNoun(technology, target)
+        : 'Engineer')
     );
   if (specialty && secondary)
-    return `${specialty.label} ${secondary.label} Engineer`;
+    return `${specialty.label} ${secondary.label} ${noun}`;
   return (
     specialty?.headline ??
-    (specialty ? specialty.label + ' Engineer' : target.core)
+    (specialty ? `${specialty.label} ${noun}` : target.core)
   );
 }
 

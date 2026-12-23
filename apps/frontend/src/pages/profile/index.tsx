@@ -293,12 +293,17 @@ const Profile: React.FC = () => {
     [persistProfile],
   );
 
-  const profileCompleteness = validateCandidateProfile({
-    name: formData.name,
-    contacts,
-    candidateProfile,
-    companies,
-  });
+  // Not on every keystroke in an unrelated field (e.g. the prompts).
+  const profileCompleteness = React.useMemo(
+    () =>
+      validateCandidateProfile({
+        name: formData.name,
+        contacts,
+        candidateProfile,
+        companies,
+      }),
+    [formData.name, contacts, candidateProfile, companies],
+  );
 
   const sections: Array<{
     id: ProfileSection;

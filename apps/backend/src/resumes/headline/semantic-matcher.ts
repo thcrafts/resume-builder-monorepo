@@ -184,12 +184,25 @@ function candidateSpecialties(candidates: readonly TitleCandidate[]): string[] {
   return [...ids].filter((id) => SEMANTIC_SAMPLES[id]);
 }
 
-/** One model session, one active inference, and a shared deadline for title
- * classification and the accompanying evidence evaluation. */
+/** Requests beyond this many waiting ones skip semantics ('busy'). */
+const MAX_WAITING = 16;
+/** After a failed model load, wait this long before trying again. */
+const LOAD_RETRY_MS = 60_000;
+
+/**
+ * One model session; inferences run one at a time in arrival order. The
+ * deadline covers the inference only: loading the model is a one-time cost
+ * paid at startup by warmUp(), and must not turn the first resume after a
+ * restart into a "timeout".
+ */
 export class SemanticMatcher {
   private resources?: Promise<SemanticResources>;
+  private loadFailedAt = Number.NEGATIVE_INFINITY;
   private occupationIndex?: Promise<OccupationIndex | undefined>;
-  private busy = false;
+  private queue: Promise<unknown> = Promise.resolve();
+  /** The CPU work of the latest turn, which may outlive its deadline. */
+  private inflight: Promise<unknown> = Promise.resolve();
+  private waiting = 0;
 
   constructor(
     private readonly load = async (): Promise<SemanticResources> => {
@@ -198,7 +211,40 @@ export class SemanticMatcher {
     },
     private readonly deadlineMs = 500,
     private readonly loadOccupationIndex = readTitleReferences,
+    private readonly now = () => Date.now(),
   ) {}
+
+  private loadResources(): Promise<SemanticResources> {
+    if (!this.resources) {
+      if (this.now() - this.loadFailedAt < LOAD_RETRY_MS)
+        return Promise.reject(new Error('model unavailable'));
+      this.resources = this.load().catch((error: unknown) => {
+        this.resources = undefined;
+        this.loadFailedAt = this.now();
+        throw error;
+      });
+    }
+    return this.resources;
+  }
+
+  private loadIndex(): Promise<OccupationIndex | undefined> {
+    return (this.occupationIndex ??= this.loadOccupationIndex().catch(() => {
+      this.occupationIndex = undefined;
+      return undefined;
+    }));
+  }
+
+  /** Load the model and references ahead of the first request. */
+  async warmUp(): Promise<SemanticStatus> {
+    try {
+      const resources = await this.loadResources();
+      await this.loadIndex();
+      await resources.encode(['Warm up the local model.']);
+      return 'used';
+    } catch {
+      return 'unavailable';
+    }
+  }
 
   private async run<T extends SemanticResult>(
     operation: (
@@ -206,38 +252,53 @@ export class SemanticMatcher {
       signal: AbortSignal,
     ) => Promise<T>,
   ): Promise<T | SemanticResult> {
-    if (this.busy) return { status: 'busy' };
-    this.busy = true;
+    if (this.waiting >= MAX_WAITING) return { status: 'busy' };
+    this.waiting++;
+    const turn = this.queue.then(() => this.runNow(operation));
+    // The next turn starts only when this turn's CPU work has stopped, even
+    // if its deadline already answered: inferences never overlap.
+    this.queue = turn.then(
+      () => this.inflight,
+      () => undefined,
+    );
+    try {
+      return await turn;
+    } finally {
+      this.waiting--;
+    }
+  }
+
+  private async runNow<T extends SemanticResult>(
+    operation: (
+      resources: SemanticResources,
+      signal: AbortSignal,
+    ) => Promise<T>,
+  ): Promise<T | SemanticResult> {
+    let resources: SemanticResources;
+    try {
+      resources = await this.loadResources();
+    } catch {
+      return { status: 'unavailable' };
+    }
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const work = (async (): Promise<T | SemanticResult> => {
-      let resources: SemanticResources;
-      try {
-        this.resources ??= this.load().catch((error: unknown) => {
-          this.resources = undefined;
-          throw error;
-        });
-        resources = await this.resources;
-      } catch {
-        return { status: 'unavailable' };
-      }
-      try {
-        if (controller.signal.aborted) return { status: 'timeout' };
-        return await operation(resources, controller.signal);
-      } catch {
-        return { status: controller.signal.aborted ? 'timeout' : 'error' };
-      }
-    })().finally(() => {
-      this.busy = false;
-      clearTimeout(timer);
-    });
     const deadline = new Promise<SemanticResult>((resolve) => {
       timer = setTimeout(() => {
         controller.abort();
         resolve({ status: 'timeout' });
       }, this.deadlineMs);
     });
-    return Promise.race([work, deadline]);
+    const work = operation(resources, controller.signal).catch(
+      (): SemanticResult => ({
+        status: controller.signal.aborted ? 'timeout' : 'error',
+      }),
+    );
+    this.inflight = work;
+    try {
+      return await Promise.race([work, deadline]);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   async match(
@@ -279,16 +340,10 @@ export class SemanticMatcher {
   ): Promise<TitleSemanticResult> {
     const unique = uniqueStatements(statements);
     if (!queries.length && !candidates.length) return { status: 'skipped' };
-    if (this.busy) return { status: 'busy' };
     const needsIndex =
       queries.length > 0 || candidates.some(({ occupation }) => occupation);
     // Read the occupational index while the shared encoder initializes.
-    const indexPromise = needsIndex
-      ? (this.occupationIndex ??= this.loadOccupationIndex().catch(() => {
-          this.occupationIndex = undefined;
-          return undefined;
-        }))
-      : undefined;
+    const indexPromise = needsIndex ? this.loadIndex() : undefined;
     return this.run(async (resources, signal): Promise<TitleSemanticResult> => {
       const index = await indexPromise;
       if (needsIndex && !index)
@@ -381,6 +436,8 @@ export class SemanticMatcher {
 }
 
 const matcher = new SemanticMatcher();
+/** Called once the backend listens: the first resume then uses the model. */
+export const warmUpSemanticMatcher = () => matcher.warmUp();
 export const matchSemanticEvidence: MatchSemanticEvidence = (
   statements,
   specialties,

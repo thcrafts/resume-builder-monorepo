@@ -3,6 +3,7 @@ import type { Server } from 'node:http';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { getCorsOptions } from './config/cors';
+import { warmUpHeadlineModel } from './resumes/headline/warm-up';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
@@ -17,5 +18,7 @@ async function bootstrap() {
   console.log(`Server is running on http://${host}:${port}`);
   server.timeout = 120000; // 2 minutes
   server.keepAliveTimeout = 120000;
+  // In the background: requests are served meanwhile.
+  void warmUpHeadlineModel();
 }
 void bootstrap();

@@ -21,7 +21,11 @@ function boardDoc(id: string, company: string, title: string, daysAgo = 1) {
   };
 }
 
-function finderWith(docs: ReturnType<typeof boardDoc>[], fail = false) {
+function finderWith(
+  docs: ReturnType<typeof boardDoc>[],
+  fail = false,
+  missing: string[] = [],
+) {
   const multiSearch = jest.fn(() =>
     fail
       ? Promise.reject(new ServiceUnavailableException('down'))
@@ -30,7 +34,23 @@ function finderWith(docs: ReturnType<typeof boardDoc>[], fail = false) {
           { found: 0, hits: [] },
         ]),
   );
-  return { finder: new BoardJobFinder({ multiSearch } as never), multiSearch };
+  // The database has every job the search returns, except ids listed in `missing`.
+  const jobModel = {
+    find: (filter: { _id: { $in: string[] } }) => ({
+      lean: () => ({
+        exec: () =>
+          Promise.resolve(
+            filter._id.$in
+              .filter((id) => !missing.includes(id))
+              .map((_id) => ({ _id })),
+          ),
+      }),
+    }),
+  };
+  return {
+    finder: new BoardJobFinder({ multiSearch } as never, jobModel as never),
+    multiSearch,
+  };
 }
 
 describe('BoardJobFinder', () => {
@@ -63,6 +83,18 @@ describe('BoardJobFinder', () => {
     ]);
     const { exact } = await finder.find('Anrok', 'Software Engineer');
     expect(exact.map((j) => j.id)).toEqual(['b'.repeat(32), 'a'.repeat(32)]);
+  });
+
+  it('only offers jobs the database has (the search index may be ahead or shared)', async () => {
+    const { finder } = finderWith(
+      [boardDoc('a'.repeat(32), 'Anrok', 'Software Engineer')],
+      false,
+      ['a'.repeat(32)],
+    );
+    await expect(finder.find('Anrok', 'Software Engineer')).resolves.toEqual({
+      exact: [],
+      similar: [],
+    });
   });
 
   it('is empty without search or without a company and title', async () => {
@@ -132,7 +164,8 @@ describe('BoardLinkService', () => {
   function setup(
     resume: Partial<Row>,
     board: ReturnType<typeof boardDoc>[] = [],
-    jobCompany = 'Anrok',
+    /** The job's company in the database; null = not in the database. */
+    jobCompany: string | null = 'Anrok',
   ) {
     const row: Row = {
       _id: new Types.ObjectId(),
@@ -153,7 +186,16 @@ describe('BoardLinkService', () => {
     };
     const jobs = {
       findById: () => ({
-        lean: () => ({ exec: () => Promise.resolve({ company: jobCompany }) }),
+        lean: () => ({
+          exec: () =>
+            Promise.resolve(
+              jobCompany === null ? null : { company: jobCompany },
+            ),
+        }),
+      }),
+      exists: () => ({
+        exec: () =>
+          Promise.resolve(jobCompany === null ? null : { _id: jobId }),
       }),
     };
     const service = new BoardLinkService(
@@ -280,6 +322,17 @@ describe('BoardLinkService', () => {
     await expect(expired.service.linkPending(now)).resolves.toBe(0);
     expect(expired.row.jobId).toBeUndefined();
     expect(expired.row.boardLinkPendingUntil).toBeUndefined();
+  });
+
+  it("doesn't keep a job that isn't in the database", async () => {
+    const f = setup({ jobId }, [], null);
+    await expect(
+      f.service.jobIdForCompany(jobId, 'Anrok'),
+    ).resolves.toBeUndefined();
+    await f.service.linkFinishedResume(f.uid, f.id);
+    expect(f.row.jobId).toBeUndefined();
+    expect(f.row.appliedAt).toBeInstanceOf(Date); // Applied, not on board
+    expect(f.applications.markFromResume).not.toHaveBeenCalled();
   });
 
   it("doesn't link a prefilled job whose company was rewritten", async () => {

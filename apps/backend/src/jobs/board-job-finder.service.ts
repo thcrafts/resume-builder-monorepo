@@ -1,6 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
 
 import { matchesJob, sameCompany, titleOverlap } from './match';
+import { Job } from './schemas/job.schema';
 import { TypesenseJobDoc, TypesenseService } from './typesense.service';
 
 /** A board job that may be the one a resume was made for. */
@@ -36,7 +39,10 @@ const FIELDS = 'id,title,company,url,postedAt,closed';
 export class BoardJobFinder {
   private readonly logger = new Logger(BoardJobFinder.name);
 
-  constructor(private readonly typesense: TypesenseService) {}
+  constructor(
+    private readonly typesense: TypesenseService,
+    @InjectModel(Job.name) private readonly jobModel: Model<Job>,
+  ) {}
 
   /** Never throws: without search there is simply no match. */
   async find(
@@ -72,7 +78,14 @@ export class BoardJobFinder {
       const byId = new Map<string, TypesenseJobDoc>();
       for (const r of results)
         for (const h of r.hits ?? []) byId.set(h.document.id, h.document);
-      docs = [...byId.values()];
+      // Only jobs this database has can be marked applied (the search index
+      // may lag behind, or be shared with another copy of the app).
+      const stored = await this.jobModel
+        .find({ _id: { $in: [...byId.keys()] } }, { _id: 1 })
+        .lean()
+        .exec();
+      const known = new Set(stored.map((d) => String(d._id)));
+      docs = [...byId.values()].filter((d) => known.has(d.id));
     } catch (error) {
       this.logger.warn(
         `Board job lookup unavailable: ${(error as Error).message}`,

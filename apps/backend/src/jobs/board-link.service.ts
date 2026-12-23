@@ -95,7 +95,11 @@ export class BoardLinkService
       .findById(jobId, { company: 1 })
       .lean()
       .exec();
-    if (job && !relatedCompany(companyName, job.company)) {
+    if (!job) {
+      this.logger.log(`Not linking job ${jobId}: it isn't in the database`);
+      return undefined;
+    }
+    if (!relatedCompany(companyName, job.company)) {
       this.logger.log(
         `Not linking job ${jobId}: the resume is for another company`,
       );
@@ -114,8 +118,23 @@ export class BoardLinkService
       const resume = await this.load(userId, resumeId);
       if (!resume) return;
       if (resume.jobId) {
-        await this.applications.markFromResume(userId, resume.jobId, resumeId);
-        return;
+        if (await this.jobModel.exists({ _id: resume.jobId }).exec()) {
+          await this.applications.markFromResume(
+            userId,
+            resume.jobId,
+            resumeId,
+          );
+          return;
+        }
+        // Its job is gone from the database: look again by company + title.
+        await this.resumeModel
+          .updateOne(
+            { _id: resume._id, userId: new Types.ObjectId(userId) },
+            { $unset: { jobId: 1 } },
+            { timestamps: false },
+          )
+          .exec();
+        resume.jobId = undefined;
       }
       const { exact } = await this.finder.find(
         resume.companyName,

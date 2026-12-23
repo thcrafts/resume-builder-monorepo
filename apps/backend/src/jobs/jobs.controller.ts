@@ -24,6 +24,7 @@ import {
 } from './dto/jobs.dto';
 import { JobApplicationsService } from './job-applications.service';
 import { JobsService } from './jobs.service';
+import { BoardJobFinder } from './board-job-finder.service';
 
 class JobIdPipe extends ZodValidationPipe<string> {
   constructor() {
@@ -41,6 +42,7 @@ export class JobsController {
   constructor(
     private jobsService: JobsService,
     private applications: JobApplicationsService,
+    private finder: BoardJobFinder,
   ) {}
 
   @Get()
@@ -66,6 +68,33 @@ export class JobsController {
       company: clip(company, 200),
       title: clip(title, 200),
     });
+  }
+
+  /**
+   * Board jobs for a company + title typed in the resume form: `exact` ones
+   * are linked automatically when there is only one; the form offers the
+   * rest. Empty while search is offline.
+   */
+  @Get('lookup')
+  async lookup(
+    @Request() req: AuthedRequest,
+    @Query('company') company?: string,
+    @Query('title') title?: string,
+  ) {
+    const clip = (v?: string) =>
+      typeof v === 'string' ? v.slice(0, 200) : undefined;
+    const { exact, similar } = await this.finder.find(
+      clip(company),
+      clip(title),
+    );
+    const jobs = [...exact, ...similar];
+    const applied = await this.applications.forJobs(
+      req.user._id,
+      jobs.map((j) => j.id),
+    );
+    return {
+      jobs: jobs.map((j) => ({ ...j, application: applied.get(j.id) ?? null })),
+    };
   }
 
   // Opening a job may fetch the posting page from the employer's site.

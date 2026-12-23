@@ -70,6 +70,21 @@ export class Resume {
   @Prop({ type: String, required: false, index: true })
   jobId?: string;
 
+  /**
+   * Applied / Rejected for a resume whose job isn't on the board (board jobs
+   * keep this in their JobApplication instead). Moved there if the job shows
+   * up on the board later.
+   */
+  @Prop({ type: Date, required: false })
+  appliedAt?: Date | null;
+
+  @Prop({ type: Date, required: false })
+  failedAt?: Date | null;
+
+  /** Until then, look for its job on the board again (BoardLinkService). */
+  @Prop({ type: Date, required: false })
+  boardLinkPendingUntil?: Date | null;
+
   @Prop({ type: String, enum: HEADLINE_MODES })
   headlineMode?: HeadlineMode;
 
@@ -91,3 +106,8 @@ ResumeSchema.index({ userId: 1, updatedAt: 1 });
 // and the resumes of a board job — all scoped to one user.
 ResumeSchema.index({ userId: 1, status: 1 });
 ResumeSchema.index({ userId: 1, jobId: 1, status: 1 });
+// Resumes still waiting for their job to appear on the board.
+ResumeSchema.index(
+  { boardLinkPendingUntil: 1 },
+  { partialFilterExpression: { boardLinkPendingUntil: { $type: 'date' } } },
+);

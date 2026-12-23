@@ -189,18 +189,21 @@ describe('extension reuse of an existing resume', () => {
   function controller(found: { resumeId: string; status: string }) {
     const resumes = {
       findReusableResume: jest.fn().mockResolvedValue(found),
-      attachJobIfMissing: jest.fn().mockResolvedValue(undefined),
       retryResume: jest.fn().mockResolvedValue(undefined),
     };
-    const applications = { markFromResume: jest.fn() };
+    const boardLink = {
+      jobIdForCompany: jest.fn((id?: string) => Promise.resolve(id)),
+      linkToJob: jest.fn().mockResolvedValue(undefined),
+    };
 
     const ctrl = new ResumesController(
       resumes as never,
       {} as never,
-      applications as never,
+      {} as never,
+      boardLink as never,
       {} as never,
     );
-    return { ctrl, resumes, applications };
+    return { ctrl, resumes, boardLink };
   }
   const dto = {
     companyName: 'ActivTrak',
@@ -210,36 +213,22 @@ describe('extension reuse of an existing resume', () => {
     jobId,
   };
 
-  it('links a completed resume to the board job and marks it applied', async () => {
-    const { ctrl, resumes, applications } = controller({
+  it('links the found resume to the board job', async () => {
+    const { ctrl, boardLink } = controller({
       resumeId: 'r1',
       status: 'completed',
     });
     await ctrl.generate(req, dto, res as never);
-    expect(resumes.attachJobIfMissing).toHaveBeenCalledWith(
-      'owner',
-      'r1',
-      jobId,
-    );
-    expect(applications.markFromResume).toHaveBeenCalledWith(
-      'owner',
-      jobId,
-      'r1',
-    );
+    expect(boardLink.linkToJob).toHaveBeenCalledWith('owner', 'r1', jobId);
   });
 
   it('links a failed resume before retrying it, so its completion marks the job', async () => {
-    const { ctrl, resumes, applications } = controller({
+    const { ctrl, resumes, boardLink } = controller({
       resumeId: 'r2',
       status: 'failed',
     });
     await ctrl.generate(req, dto, res as never);
-    expect(resumes.attachJobIfMissing).toHaveBeenCalledWith(
-      'owner',
-      'r2',
-      jobId,
-    );
+    expect(boardLink.linkToJob).toHaveBeenCalledWith('owner', 'r2', jobId);
     expect(resumes.retryResume).toHaveBeenCalled();
-    expect(applications.markFromResume).not.toHaveBeenCalled();
   });
 });

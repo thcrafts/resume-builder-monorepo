@@ -67,6 +67,11 @@ import { ParseObjectIdPipe } from '../common/object-id.pipe';
 import { AiSpendLimit, RequestThrottlerGuard } from '../common/throttle';
 import { folderCheckSchema } from './dto/folder-check.dto';
 import { JobApplicationsService } from '../jobs/job-applications.service';
+import { BoardLinkService } from '../jobs/board-link.service';
+import {
+  linkJobSchema,
+  resumeApplicationSchema,
+} from './dto/resume-application.dto';
 import { sanitizeResumeJson, sendSseOnce } from './resume-json';
 
 @Controller('resumes')
@@ -77,6 +82,7 @@ export class ResumesController {
     private resumesService: ResumesService,
     private resumeGenerationService: ResumeGenerationService,
     private jobApplications: JobApplicationsService,
+    private boardLink: BoardLinkService,
     private resumeFolder: ResumeFolderService,
   ) {}
 
@@ -129,10 +135,17 @@ export class ResumesController {
       req.user._id,
       resumes,
     );
-    return resumes.map((r) => ({
-      ...r,
-      job: links.get(String(r._id)) ?? null,
-    }));
+    return resumes.map((r) => {
+      const job = links.get(String(r._id)) ?? null;
+      return {
+        ...r,
+        job,
+        // Applied / Rejected kept on the resume: its job isn't on the board.
+        offBoard: job
+          ? null
+          : { appliedAt: r.appliedAt ?? null, failedAt: r.failedAt ?? null },
+      };
+    });
   }
 
   /**
@@ -179,6 +192,11 @@ export class ResumesController {
     res.setHeader('X-Accel-Buffering', 'no'); // Disable nginx buffering
 
     try {
+      // A job prefilled, then rewritten for another company, isn't linked.
+      generateResumeDto.jobId = await this.boardLink.jobIdForCompany(
+        generateResumeDto.jobId,
+        generateResumeDto.companyName,
+      );
       // The extension never makes a second resume for a job: it gets the
       // existing one (or the failed one is retried). The web app can.
       if (generateResumeDto.reuseExisting) {
@@ -192,17 +210,11 @@ export class ResumesController {
         // yet: link it, so the job shows Applied (now, or when it finishes).
         const jobId = generateResumeDto.jobId;
         if (existing && jobId) {
-          await this.resumesService.attachJobIfMissing(
+          await this.boardLink.linkToJob(
             req.user._id,
             existing.resumeId,
             jobId,
           );
-          if (existing.status === 'completed')
-            await this.jobApplications.markFromResume(
-              req.user._id,
-              jobId,
-              existing.resumeId,
-            );
         }
         if (existing?.status === 'failed') {
           await this.resumesService.retryResume(
@@ -299,6 +311,13 @@ export class ResumesController {
     @Res() res: Response,
   ) {
     const json = sanitizeResumeJson(fromJsonDto.jsonContent);
+    if (!fromJsonDto.resumeId) {
+      // A job prefilled, then rewritten for another company, isn't linked.
+      fromJsonDto.jobId = await this.boardLink.jobIdForCompany(
+        fromJsonDto.jobId,
+        fromJsonDto.companyName,
+      );
+    }
 
     const application =
       !fromJsonDto.resumeId && fromJsonDto.jobId
@@ -345,14 +364,11 @@ export class ResumesController {
           'manual',
           fromJsonDto.jobId,
         );
-    // Editing an existing record preserves its application state. A fresh job
-    // generation still marks the selected job applied as before.
+    // Editing an existing record preserves its application state. A fresh
+    // one marks its board job applied (found by company + title when none was
+    // chosen), or is Applied "not on board".
     if (!fromJsonDto.resumeId && application?.resumeId !== resumeId) {
-      await this.jobApplications.markFromResume(
-        req.user._id,
-        fromJsonDto.jobId,
-        resumeId,
-      );
+      await this.boardLink.linkFinishedResume(req.user._id, resumeId);
     }
     // The web app names files after the account only: "Eric Wang.pdf".
     const filename = uploadFileName(userName);
@@ -603,6 +619,30 @@ export class ResumesController {
     const resume = await this.resumesService.findOne(id, req.user._id);
     if (!resume) throw new NotFoundException('Resume not found');
     return resume;
+  }
+
+  /** Applied / Rejected / Not applied, for a board job's resume or one not on the board. */
+  @UseGuards(JwtAuthGuard)
+  @Put(':id/application')
+  async setApplication(
+    @Request() req: AuthedRequest,
+    @Param('id', ParseObjectIdPipe) id: string,
+    @Body(new ZodValidationPipe(resumeApplicationSchema))
+    body: { applied?: boolean; failed?: boolean },
+  ) {
+    return this.boardLink.setApplication(req.user._id, id, body);
+  }
+
+  /** The extension used this resume for a board job: mark that job Applied. */
+  @UseGuards(JwtAuthGuard)
+  @Post(':id/link-job')
+  async linkJob(
+    @Request() req: AuthedRequest,
+    @Param('id', ParseObjectIdPipe) id: string,
+    @Body(new ZodValidationPipe(linkJobSchema)) body: { jobId: string },
+  ) {
+    await this.boardLink.linkToJob(req.user._id, id, body.jobId);
+    return { linked: true };
   }
 
   @UseGuards(JwtAuthGuard)

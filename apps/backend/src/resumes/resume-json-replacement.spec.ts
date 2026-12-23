@@ -74,7 +74,8 @@ function fixture() {
   const create = jest
     .spyOn(resumes, 'create')
     .mockRejectedValue(new Error('unexpected insert'));
-  const markFromResume = jest.fn();
+  const linkFinishedResume = jest.fn();
+  const jobIdForCompany = jest.fn((id?: string) => Promise.resolve(id));
   const forJob = jest.fn(() =>
     Promise.resolve({ resumeId: String(existing._id) }),
   );
@@ -84,7 +85,8 @@ function fixture() {
   const controller = new ResumesController(
     resumes,
     {} as never,
-    { forJob, markFromResume, linksForResumes } as never,
+    { forJob, linksForResumes } as never,
+    { linkFinishedResume, jobIdForCompany } as never,
     {} as never,
   );
   const req = {
@@ -101,7 +103,8 @@ function fixture() {
     render,
     update,
     create,
-    markFromResume,
+    linkFinishedResume,
+    jobIdForCompany,
     find,
     forJob,
   };
@@ -138,7 +141,7 @@ describe('JSON resume replacement', () => {
     });
     expect(f.setHeader).toHaveBeenCalledWith('X-Resume-Id', originalId);
     expect(f.create).not.toHaveBeenCalled();
-    expect(f.markFromResume).not.toHaveBeenCalled();
+    expect(f.linkFinishedResume).not.toHaveBeenCalled();
   });
 
   it('prioritizes the application-linked resume for generation from a job', async () => {
@@ -155,7 +158,7 @@ describe('JSON resume replacement', () => {
       'X-Resume-Id',
       String(f.existing._id),
     );
-    expect(f.markFromResume).not.toHaveBeenCalled();
+    expect(f.linkFinishedResume).not.toHaveBeenCalled();
   });
 
   it('recovers an application pointer to a deleted resume using the existing job ID', async () => {
@@ -168,9 +171,8 @@ describe('JSON resume replacement', () => {
     );
     expect(f.find).toHaveBeenCalledWith({ userId, jobId, status: 'completed' });
     expect(f.create).not.toHaveBeenCalled();
-    expect(f.markFromResume).toHaveBeenCalledWith(
+    expect(f.linkFinishedResume).toHaveBeenCalledWith(
       userId,
-      jobId,
       String(f.existing._id),
     );
     expect(f.setHeader).toHaveBeenCalledWith(
@@ -198,7 +200,7 @@ describe('JSON resume replacement', () => {
       f.res,
     );
     expect(f.create).toHaveBeenCalledTimes(1);
-    expect(f.markFromResume).toHaveBeenCalledWith(userId, jobId, createdId);
+    expect(f.linkFinishedResume).toHaveBeenCalledWith(userId, createdId);
     expect(f.setHeader).toHaveBeenCalledWith('X-Resume-Id', createdId);
   });
 
@@ -278,7 +280,7 @@ describe('JSON resume replacement', () => {
       ).rejects.toThrow();
       expect(f.update).not.toHaveBeenCalled();
       expect(f.create).not.toHaveBeenCalled();
-      expect(f.markFromResume).not.toHaveBeenCalled();
+      expect(f.linkFinishedResume).not.toHaveBeenCalled();
     },
   );
 });

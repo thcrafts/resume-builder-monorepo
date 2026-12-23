@@ -1,4 +1,7 @@
-import { textHasKeyword } from '@resume-builder/shared';
+import {
+  expandTitleAbbreviations,
+  textHasKeyword,
+} from '@resume-builder/shared';
 import {
   DOMAINS,
   SPECIALTIES,
@@ -47,14 +50,7 @@ export const AI_TEST_WORK =
   /\b(?:AI[- ]assisted testing|AI[- ]powered testing|AI[- ]generated test (?:cases|scripts)|(?:AI|LLMs?) (?:to|for) (?:generate|generating|design|designing|automate|automating) test)\b/i;
 
 export function normalizeTitle(title?: string): string {
-  return (title ?? '')
-    .trim()
-    .replace(/\s+/g, ' ')
-    .replace(/\bSr\b\.?/gi, 'Senior')
-    .replace(/\bJr\b\.?/gi, 'Junior')
-    .replace(/\bFull[\s-]?stack\b/gi, 'Full Stack')
-    .replace(/\bFront[\s-]?end\b/gi, 'Frontend')
-    .replace(/\bBack[\s-]?end\b/gi, 'Backend');
+  return expandTitleAbbreviations((title ?? '').trim().replace(/\s+/g, ' '));
 }
 
 export function occupationCore(title?: string): string {

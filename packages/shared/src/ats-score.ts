@@ -363,6 +363,20 @@ const LOCATION_OR_MODE =
   /\b(remote|hybrid|on[- ]?site|onsite|in[- ]office|anywhere|worldwide|usa?|us only|uk|eu|emea|latam|apac|canada|europe|americas|united states|full[- ]time|part[- ]time|contract|contractor|freelance|\d+\s*(months?|mos?))\b/i;
 
 /**
+ * Title words written one way: "Sr." → "Senior", "Jr." → "Junior",
+ * "Fullstack"/"Full-stack" → "Full Stack", "Front-end" → "Frontend",
+ * "Back-end" → "Backend". Shared by ATS scoring and headline selection.
+ */
+export function expandTitleAbbreviations(title: string): string {
+  return title
+    .replace(/\bSr\b\.?/gi, 'Senior')
+    .replace(/\bJr\b\.?/gi, 'Junior')
+    .replace(/\bFull[\s-]?stack\b/gi, 'Full Stack')
+    .replace(/\bFront[\s-]?end\b/gi, 'Frontend')
+    .replace(/\bBack[\s-]?end\b/gi, 'Backend');
+}
+
+/**
  * A job posting title cleaned for a resume headline: no parentheses,
  * location, work mode or team suffix; "Sr." → "Senior".
  *   "Senior AI Fullstack Developer (Python focused)" → "Senior AI Full Stack Developer"
@@ -385,12 +399,7 @@ export function cleanJobTitle(raw: string): string {
   if (comma.length > 1) {
     title = [comma[0], ...comma.slice(1).filter((p) => !LOCATION_OR_MODE.test(p))].join(', ');
   }
-  title = title
-    .replace(/\bSr\b\.?/gi, 'Senior')
-    .replace(/\bJr\b\.?/gi, 'Junior')
-    .replace(/\bFull[\s-]?stack\b/gi, 'Full Stack')
-    .replace(/\bFront[\s-]?end\b/gi, 'Frontend')
-    .replace(/\bBack[\s-]?end\b/gi, 'Backend')
+  title = expandTitleAbbreviations(title)
     .replace(/\s*[:/]\s*$/, '')
     .replace(/\s+/g, ' ')
     .trim();

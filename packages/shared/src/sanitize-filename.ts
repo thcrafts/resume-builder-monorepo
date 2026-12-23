@@ -1,10 +1,3 @@
-export function sanitizeFilename(name: string, separator = '_'): string {
-  return name
-    .replace(/[^a-zA-Z0-9\s-]/g, '')
-    .trim()
-    .replace(/\s+/g, separator);
-}
-
 /** Longest file name part kept, so full paths stay well under Windows limits. */
 const MAX_PART_LENGTH = 80;
 
@@ -74,4 +67,45 @@ export function coverLetterUploadName(
     person ? `${person} Cover Letter` : 'Cover Letter',
     extension,
   );
+}
+
+/**
+ * File name from a Content-Disposition header, or null. Prefers the UTF-8
+ * `filename*=UTF-8''…` form (spaces, accents, non-Latin letters), then the
+ * plain `filename="…"` or unquoted `filename=…`.
+ */
+export function filenameFromContentDisposition(
+  header: string | null | undefined,
+): string | null {
+  if (!header) return null;
+  const extended = /filename\*\s*=\s*([^']*)'[^']*'([^;]+)/i.exec(header);
+  if (extended?.[2]) {
+    try {
+      return decodeURIComponent(extended[2].trim());
+    } catch {
+      // fall through to the plain form
+    }
+  }
+  const plain = /filename\s*=\s*("([^"]*)"|[^;\n]*)/i.exec(header);
+  return (plain?.[2] ?? plain?.[1] ?? '').trim() || null;
+}
+
+/**
+ * The file name for a resume or its cover letter: with the role and company
+ * ("Eric Wang_Software Engineer_Acme.pdf") when `labels` are given (the
+ * extension's own copies), else the name sent to employers ("Eric Wang.pdf").
+ */
+export function downloadFileName(
+  kind: 'resume' | 'cover-letter',
+  name: string | null | undefined,
+  labels?: { role?: string | null; company?: string | null } | null,
+  extension = 'pdf',
+): string {
+  if (kind === 'cover-letter')
+    return labels
+      ? coverLetterFileName(name, labels.role, labels.company, extension)
+      : coverLetterUploadName(name, extension);
+  return labels
+    ? resumeFileName(name, labels.role, labels.company, extension)
+    : uploadFileName(name, extension);
 }

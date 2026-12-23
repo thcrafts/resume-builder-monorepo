@@ -1,5 +1,6 @@
 import { notifySessionExpired } from "../utils/sessionExpiredHandler";
 import { getAuthHeaders } from "../utils/authSession";
+import { messageFromBody } from "@resume-builder/shared";
 
 export type BlobDownloadResponse = {
   data: Blob;
@@ -22,12 +23,7 @@ async function errorMessage(response: Response): Promise<string> {
   let message = `Download failed (${response.status})`;
   try {
     const text = await response.text();
-    const parsed = JSON.parse(text) as { message?: string | string[] };
-    if (parsed.message) {
-      message = Array.isArray(parsed.message)
-        ? parsed.message.join(", ")
-        : parsed.message;
-    }
+    message = messageFromBody(JSON.parse(text)) ?? message;
   } catch {
     // keep default
   }

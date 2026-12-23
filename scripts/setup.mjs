@@ -15,6 +15,7 @@ import { copyFileSync, existsSync, readdirSync, readFileSync, statSync, writeFil
 import { join, resolve } from 'node:path';
 import { ROOT, readEnvFile } from './lib/env.mjs';
 import { dockerDaemonStatus, dockerHelp, ensureInfra, isWin, resolveCompose } from './lib/infra.mjs';
+import { isWsl, windowsNodeListeners, wslAddress } from './lib/wsl.mjs';
 
 const args = new Set(process.argv.slice(2));
 const CHECK = args.has('--check');
@@ -125,7 +126,17 @@ function checkEnv() {
   if (!env.ENCRYPTION_KEY || env.ENCRYPTION_KEY === 'change-me') {
     return fail('ENCRYPTION_KEY is not set in apps/backend/.env', 'set it to any long random string');
   }
-  if (!env.JWT_SECRET) warn('JWT_SECRET is not set in apps/backend/.env (a legacy built-in secret is used)');
+  if (!env.JWT_SECRET) {
+    // The backend no longer has a built-in secret: add one (everyone signs in again once).
+    if (CHECK) return fail('JWT_SECRET is not set in apps/backend/.env', 'npm run setup (adds a random one)');
+    const text = readFileSync(BACKEND_ENV, 'utf8');
+    const line = `JWT_SECRET=${randomBytes(48).toString('hex')}`;
+    writeFileSync(
+      BACKEND_ENV,
+      /^JWT_SECRET=.*$/m.test(text) ? text.replace(/^JWT_SECRET=.*$/m, line) : `${text.replace(/\n?$/, '\n')}${line}\n`,
+    );
+    say('added a random JWT_SECRET to apps/backend/.env (sign in again once)');
+  }
   ok('apps/backend/.env');
 }
 
@@ -179,11 +190,36 @@ async function checkInfra() {
   ok(`Typesense on http://${result.host}:${result.port}${result.mongoStarted ? ' · MongoDB container started' : ''}`);
 }
 
+/**
+ * Inside WSL the app is opened from a Windows browser: say where, and warn
+ * when a copy started from Windows already holds the ports (then Windows
+ * localhost reaches that copy, not this one).
+ */
+function checkWsl() {
+  if (!isWsl()) return;
+  const address = wslAddress();
+  const taken = windowsNodeListeners([5173, 3001]);
+  if (taken.length) {
+    const folder = taken.find((t) => t.folder)?.folder;
+    warn(
+      `Rolefit is also running on Windows${folder ? ` (${folder})` : ''}, on port ${taken.map((t) => t.port).join(' and ')}.\n` +
+        `      In the Windows browser, localhost reaches that copy. Stop it (Ctrl+C in its terminal)` +
+        `${address ? `, or open this one at https://${address}:5173` : ''}.`,
+    );
+  } else if (!CHECK) {
+    console.log(`[setup] From Windows, open https://localhost:5173${address ? ` (or https://${address}:5173)` : ''}`);
+  }
+}
+
 // ---------------------------------------------------------------------------------
 if (!QUICK) console.log(bold(CHECK ? '\nRolefit — doctor\n' : '\nRolefit — setup\n'));
 checkNode();
 checkDeps();
 checkNativeModules();
+checkEnv();
+checkPython();
+checkShared();
+// After the shared build: the headline scripts import @resume-builder/shared.
 if (CHECK) {
   if (run('npm', ['run', 'headline:check', '-w', 'resume-builder-backend'])) {
     ok('local headline model and references ready');
@@ -198,10 +234,8 @@ if (CHECK) {
     warn('Local semantic matching is unavailable. Run npm run headline:setup -w resume-builder-backend when online.');
   }
 }
-checkEnv();
-checkPython();
-checkShared();
 await checkInfra();
+checkWsl();
 
 if (problems.length) {
   console.log(red(`\n${problems.length} problem(s) to fix — see above.`));

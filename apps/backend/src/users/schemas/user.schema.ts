@@ -6,6 +6,8 @@ import {
   HEADLINE_MODES,
   type HeadlineMode,
   SKILL_CATEGORIES,
+  DEFAULT_AI_VERSION,
+  DEFAULT_FROM_JSON_AI_VERSION,
 } from '@resume-builder/shared';
 import {
   CandidateProfileEmbedded,
@@ -119,7 +121,7 @@ export class User {
   @Prop({ default: 'anthropic' })
   defaultAiModel: string;
 
-  @Prop({ default: 'anthropic/claude-sonnet-4.6' })
+  @Prop({ default: DEFAULT_AI_VERSION })
   defaultAiVersion: string;
 
   @Prop({ default: false })
@@ -128,7 +130,7 @@ export class User {
   @Prop({ default: 'openai' })
   defaultFromJsonAiModel: string;
 
-  @Prop({ default: 'openai/gpt-5.2' })
+  @Prop({ default: DEFAULT_FROM_JSON_AI_VERSION })
   defaultFromJsonAiVersion: string;
 
   /** normal = tuned per-step models; optimized = cheapest economy model. */

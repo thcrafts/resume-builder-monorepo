@@ -1,23 +1,17 @@
-import { Logger } from '@nestjs/common';
 import {
-  createPdfDocument,
-  resumePdfInfo,
+  DEFAULT_RESUME_PDF_SETTINGS,
+  filterSkillsForPdf,
+  getCertificationText,
+  ResumeData,
+  type ResumePdfSettings,
+} from '.';
+import {
   drawContactLine,
   estimateTextHeight,
   formatResumeDateRange,
   formatResumeGraduationDate,
 } from './pdf-doc-internals';
-import {
-  ResumeData,
-  DEFAULT_RESUME_PDF_SETTINGS,
-  filterSkillsForPdf,
-  getCertificationText,
-  type ResumePdfSettings,
-} from '.';
-import { normalizeResumeData } from './base-pdf-template';
-import { findPdfFonts, registerPdfFonts } from './pdf-fonts';
-
-const logger = new Logger('ResumePDFTemplate7');
+import { ResumeTemplateBase } from './resume-template-base';
 
 const COLORS = {
   primary: '#1A1A1A',
@@ -46,28 +40,15 @@ const EXPERIENCE_BULLET_ITEM_GAP = 0.08;
 const EXPERIENCE_SUBTITLE_GAP = 0.12;
 const EXPERIENCE_AFTER_HEADER_GAP = 0.18;
 
-export class ResumePDFTemplate7 {
-  private data: ResumeData;
-  private pageWidth = 612; // Letter width in points (8.5 * 72)
-  private pageHeight = 792; // Letter height in points (11 * 72)
-  private marginX = 0.75 * 72; // 0.4 inch in points (horizontal)
-  private marginT = 0.75 * 72; // 0.8 inch in points (vertical top)
-  private marginB = 0.75 * 72; // 0.4 inch in points (vertical bottom)
-  private contentWidth: number;
-  private readonly fonts: ReturnType<typeof findPdfFonts>;
-  private pdfSettings: ResumePdfSettings;
-
+export class ResumePDFTemplate7 extends ResumeTemplateBase {
   constructor(
     data: ResumeData,
     pdfSettings: ResumePdfSettings = DEFAULT_RESUME_PDF_SETTINGS,
   ) {
-    this.data = normalizeResumeData(data);
-    this.pdfSettings = pdfSettings;
-    this.contentWidth = this.pageWidth - 2 * this.marginX;
-    this.fonts = findPdfFonts('Arial');
+    super(data, pdfSettings, 'Arial');
   }
 
-  private _addName(doc: PDFKit.PDFDocument) {
+  protected _addName(doc: PDFKit.PDFDocument) {
     const name = this.data.name || '';
 
     doc
@@ -82,7 +63,7 @@ export class ResumePDFTemplate7 {
     doc.moveDown(0.3);
   }
 
-  private _addTitle(doc: PDFKit.PDFDocument) {
+  protected _addTitle(doc: PDFKit.PDFDocument) {
     const title = this.data.title || '';
 
     if (title) {
@@ -99,7 +80,7 @@ export class ResumePDFTemplate7 {
     doc.moveDown(0.5);
   }
 
-  private _addContact(doc: PDFKit.PDFDocument) {
+  protected _addContact(doc: PDFKit.PDFDocument) {
     // Only the fields that exist (no stray "|"), LinkedIn included.
     doc.font(this.fonts.regular).fontSize(FONT_SIZES.contact);
     drawContactLine(doc, this.data.contact, {
@@ -113,7 +94,7 @@ export class ResumePDFTemplate7 {
     doc.moveDown(1);
   }
 
-  private _addSectionHeader(doc: PDFKit.PDFDocument, title: string) {
+  protected _addSectionHeader(doc: PDFKit.PDFDocument, title: string) {
     const headerFontSize = FONT_SIZES.sectionHeader;
     const headerHeight = headerFontSize * 1.5;
     const paddingVertical = headerFontSize * 0.15;
@@ -166,7 +147,7 @@ export class ResumePDFTemplate7 {
     doc.moveDown(0.5);
   }
 
-  private _addSummary(doc: PDFKit.PDFDocument) {
+  protected _addSummary(doc: PDFKit.PDFDocument) {
     this._addSectionHeader(doc, 'PROFESSIONAL SUMMARY');
     const summary = (this.data.summary || '').replace(/\n/g, ' ');
 
@@ -184,7 +165,7 @@ export class ResumePDFTemplate7 {
     doc.moveDown(1);
   }
 
-  private _addSkills(doc: PDFKit.PDFDocument) {
+  protected _addSkills(doc: PDFKit.PDFDocument) {
     const skills = filterSkillsForPdf(
       this.data.skills || [],
       this.pdfSettings.skillCategories,
@@ -239,7 +220,7 @@ export class ResumePDFTemplate7 {
     doc.moveDown(0.6);
   }
 
-  private _ensureSpaceForSubtitleSection(
+  protected _ensureSpaceForSubtitleSection(
     doc: PDFKit.PDFDocument,
     items: string[],
     options: {
@@ -294,7 +275,7 @@ export class ResumePDFTemplate7 {
     }
   }
 
-  private _addSubTitle(doc: PDFKit.PDFDocument, subtitle: string) {
+  protected _addSubTitle(doc: PDFKit.PDFDocument, subtitle: string) {
     doc
       .font(this.fonts.bold)
       .fontSize(FONT_SIZES.subHeader)
@@ -306,7 +287,7 @@ export class ResumePDFTemplate7 {
     doc.moveDown(EXPERIENCE_SUBTITLE_GAP);
   }
 
-  private _renderExperienceRoleHeader(
+  protected _renderExperienceRoleHeader(
     doc: PDFKit.PDFDocument,
     headerPart: string,
     dateRange: string,
@@ -361,7 +342,7 @@ export class ResumePDFTemplate7 {
     return lineY + headerLineHeight;
   }
 
-  private _addBulletItems(
+  protected _addBulletItems(
     doc: PDFKit.PDFDocument,
     items: string[],
     options: {
@@ -425,7 +406,7 @@ export class ResumePDFTemplate7 {
     }
   }
 
-  private _addCompanySkills(
+  protected _addCompanySkills(
     doc: PDFKit.PDFDocument,
     skillsInCompany: string | string[] | undefined,
   ) {
@@ -454,7 +435,7 @@ export class ResumePDFTemplate7 {
     doc.moveDown(EXPERIENCE_SUBTITLE_GAP);
   }
 
-  private _addExperience(doc: PDFKit.PDFDocument) {
+  protected _addExperience(doc: PDFKit.PDFDocument) {
     this._addSectionHeader(doc, 'PROFESSIONAL EXPERIENCE');
     const experiences = this.data.experience || [];
 
@@ -542,7 +523,7 @@ export class ResumePDFTemplate7 {
     doc.moveDown(0.5);
   }
 
-  private _addEducation(doc: PDFKit.PDFDocument) {
+  protected _addEducation(doc: PDFKit.PDFDocument) {
     this._addSectionHeader(doc, 'EDUCATION');
     const educationList = this.data.education || [];
     const lineGap = 2;
@@ -591,7 +572,7 @@ export class ResumePDFTemplate7 {
     }
   }
 
-  private _addCertifications(doc: PDFKit.PDFDocument) {
+  protected _addCertifications(doc: PDFKit.PDFDocument) {
     const certifications = this.data.certifications || [];
     if (certifications.length === 0) {
       return;
@@ -614,47 +595,5 @@ export class ResumePDFTemplate7 {
       lineGap: 3,
     });
     doc.moveDown(1);
-  }
-
-  generate(): Promise<Buffer> {
-    return new Promise((resolve, reject) => {
-      try {
-        const doc = createPdfDocument({
-          ...resumePdfInfo(this.data),
-          size: 'LETTER',
-          margins: {
-            top: this.marginT,
-            bottom: this.marginB,
-            left: this.marginX,
-            right: this.marginX,
-          },
-        });
-
-        registerPdfFonts(doc, this.fonts, logger);
-
-        const buffers: Buffer[] = [];
-
-        doc.on('data', (chunk: Buffer) => buffers.push(chunk));
-        doc.on('end', () => {
-          const pdfBuffer = Buffer.concat(buffers);
-          resolve(pdfBuffer);
-        });
-        doc.on('error', reject);
-        this._addName(doc);
-        if (this.pdfSettings.showTitle) {
-          this._addTitle(doc);
-        }
-        this._addContact(doc);
-        this._addSummary(doc);
-        this._addSkills(doc);
-        this._addExperience(doc);
-        this._addEducation(doc);
-        this._addCertifications(doc);
-
-        doc.end();
-      } catch (error) {
-        reject(error instanceof Error ? error : new Error(String(error)));
-      }
-    });
   }
 }

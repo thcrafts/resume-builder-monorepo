@@ -1,0 +1,78 @@
+# Typecheck, lint and test every workspace on each push and pull request.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  node:
+    name: Backend, frontend, extension
+    runs-on: ubuntu-latest
+    services:
+      # For the backend's end-to-end tests (they use their own database).
+      mongo:
+        image: mongo:7.0
+        ports: ["27017:27017"]
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand(\"ping\").ok'"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Typecheck (shared, backend, frontend, extension)
+        run: npm run typecheck
+      - name: Lint
+        run: |
+          npm run lint -w resume-builder-backend
+          npm run lint -w resume-builder-frontend
+          npm run lint -w resume-builder-extension
+      - name: Unit tests
+        run: |
+          npm run test -w resume-builder-backend
+          npm run test -w resume-builder-frontend
+          npm run test -w resume-builder-extension
+      - name: Backend end-to-end tests
+        run: npm run test:e2e -w resume-builder-backend
+      - name: Build
+        run: |
+          npm run build -w resume-builder-backend
+          npm run build -w resume-builder-frontend
+          npm run build -w resume-builder-extension
+
+  python:
+    name: Job collector (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.10", "3.12"]
+    services:
+      # test_store_mongo.py runs against a throwaway database on 127.0.0.1.
+      mongo:
+        image: mongo:7.0
+        ports: ["27017:27017"]
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand(\"ping\").ok'"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    defaults:
+      run:
+        working-directory: apps/service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: apps/service/requirements*.txt
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check collector tests
+      - run: pytest -q

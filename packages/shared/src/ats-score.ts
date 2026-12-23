@@ -6,7 +6,6 @@
  * Deterministic and AI-free, so it can score old resumes, run in the
  * frontend, and act as the feedback loop after generation.
  */
-import { normalizeJobTitleFamily } from './job-title-family';
 
 // ---------------------------------------------------------------------------
 // Vocabulary
@@ -15,39 +14,198 @@ import { normalizeJobTitleFamily } from './job-title-family';
 /** Named technologies scanned for in job descriptions (job spelling wins). */
 const TECH_TERMS = [
   // languages
-  'TypeScript', 'JavaScript', 'Python', 'Java', 'Go', 'Golang', 'C#', 'C++', 'Ruby', 'PHP',
-  'Swift', 'Kotlin', 'Rust', 'Scala', 'SQL', 'Elixir', 'Clojure', 'Haskell', 'Dart', 'Bash',
-  'HTML', 'CSS', 'Solidity', 'Objective-C', 'Perl', 'Lua', 'MATLAB',
+  'TypeScript',
+  'JavaScript',
+  'Python',
+  'Java',
+  'Go',
+  'Golang',
+  'C#',
+  'C++',
+  'Ruby',
+  'PHP',
+  'Swift',
+  'Kotlin',
+  'Rust',
+  'Scala',
+  'SQL',
+  'Elixir',
+  'Clojure',
+  'Haskell',
+  'Dart',
+  'Bash',
+  'HTML',
+  'CSS',
+  'Solidity',
+  'Objective-C',
+  'Perl',
+  'Lua',
+  'MATLAB',
   // frontend
-  'React', 'React Native', 'Next.js', 'Angular', 'Vue', 'Nuxt', 'Svelte', 'Redux', 'Tailwind CSS',
-  'Webpack', 'Vite', 'jQuery', 'Flutter', 'SwiftUI', 'Storybook', 'Figma',
+  'React',
+  'React Native',
+  'Next.js',
+  'Angular',
+  'Vue',
+  'Nuxt',
+  'Svelte',
+  'Redux',
+  'Tailwind CSS',
+  'Webpack',
+  'Vite',
+  'jQuery',
+  'Flutter',
+  'SwiftUI',
+  'Storybook',
+  'Figma',
   // backend
-  'Node.js', 'NestJS', 'Express', 'Django', 'Flask', 'FastAPI', 'Spring', 'Spring Boot', 'Rails',
-  'Ruby on Rails', 'Laravel', '.NET', 'ASP.NET', '.NET Core', 'GraphQL', 'gRPC', 'REST', 'tRPC',
-  'Deno', 'Bun', 'Phoenix', 'Hibernate',
+  'Node.js',
+  'NestJS',
+  'Express',
+  'Django',
+  'Flask',
+  'FastAPI',
+  'Spring',
+  'Spring Boot',
+  'Rails',
+  'Ruby on Rails',
+  'Laravel',
+  '.NET',
+  'ASP.NET',
+  '.NET Core',
+  'GraphQL',
+  'gRPC',
+  'REST',
+  'tRPC',
+  'Deno',
+  'Bun',
+  'Phoenix',
+  'Hibernate',
   // data & messaging
-  'PostgreSQL', 'MySQL', 'SQL Server', 'Oracle', 'SQLite', 'MongoDB', 'Redis', 'DynamoDB',
-  'Cassandra', 'Elasticsearch', 'OpenSearch', 'Snowflake', 'BigQuery', 'Redshift', 'Databricks',
-  'Kafka', 'RabbitMQ', 'SQS', 'SNS', 'Kinesis', 'Pub/Sub', 'Airflow', 'Spark', 'dbt', 'Flink',
-  'Hadoop', 'Pandas', 'NumPy', 'ClickHouse', 'Neo4j', 'Supabase', 'Firebase', 'Prisma', 'Celery',
-  'Pinecone', 'pgvector', 'Weaviate',
+  'PostgreSQL',
+  'MySQL',
+  'SQL Server',
+  'Oracle',
+  'SQLite',
+  'MongoDB',
+  'Redis',
+  'DynamoDB',
+  'Cassandra',
+  'Elasticsearch',
+  'OpenSearch',
+  'Snowflake',
+  'BigQuery',
+  'Redshift',
+  'Databricks',
+  'Kafka',
+  'RabbitMQ',
+  'SQS',
+  'SNS',
+  'Kinesis',
+  'Pub/Sub',
+  'Airflow',
+  'Spark',
+  'dbt',
+  'Flink',
+  'Hadoop',
+  'Pandas',
+  'NumPy',
+  'ClickHouse',
+  'Neo4j',
+  'Supabase',
+  'Firebase',
+  'Prisma',
+  'Celery',
+  'Pinecone',
+  'pgvector',
+  'Weaviate',
   // cloud & devops
-  'AWS', 'Azure', 'GCP', 'Kubernetes', 'Docker', 'Terraform', 'Ansible', 'Pulumi', 'Helm',
-  'CloudFormation', 'Jenkins', 'GitHub Actions', 'GitLab CI', 'CircleCI', 'Argo CD', 'Git', 'Linux',
-  'Nginx', 'Lambda', 'EC2', 'S3', 'ECS', 'EKS', 'Fargate', 'CloudWatch', 'API Gateway',
-  'Cloud Run', 'GKE', 'AKS', 'Azure DevOps', 'Vercel', 'Cloudflare', 'Serverless',
-  'Datadog', 'Prometheus', 'Grafana', 'OpenTelemetry', 'New Relic', 'Sentry', 'Splunk', 'ELK',
+  'AWS',
+  'Azure',
+  'GCP',
+  'Kubernetes',
+  'Docker',
+  'Terraform',
+  'Ansible',
+  'Pulumi',
+  'Helm',
+  'CloudFormation',
+  'Jenkins',
+  'GitHub Actions',
+  'GitLab CI',
+  'CircleCI',
+  'Argo CD',
+  'Git',
+  'Linux',
+  'Nginx',
+  'Lambda',
+  'EC2',
+  'S3',
+  'ECS',
+  'EKS',
+  'Fargate',
+  'CloudWatch',
+  'API Gateway',
+  'Cloud Run',
+  'GKE',
+  'AKS',
+  'Azure DevOps',
+  'Vercel',
+  'Cloudflare',
+  'Serverless',
+  'Datadog',
+  'Prometheus',
+  'Grafana',
+  'OpenTelemetry',
+  'New Relic',
+  'Sentry',
+  'Splunk',
+  'ELK',
   // ai
-  'Machine Learning', 'Deep Learning', 'LLMs', 'Generative AI', 'OpenAI', 'Anthropic', 'LangChain',
-  'LlamaIndex', 'RAG', 'PyTorch', 'TensorFlow', 'scikit-learn', 'Hugging Face', 'NLP',
-  'Computer Vision', 'MLOps', 'Vector Databases', 'Prompt Engineering', 'AI Agents', 'Cursor',
-  'Claude Code', 'Copilot',
+  'Machine Learning',
+  'Deep Learning',
+  'LLMs',
+  'Generative AI',
+  'OpenAI',
+  'Anthropic',
+  'LangChain',
+  'LlamaIndex',
+  'RAG',
+  'PyTorch',
+  'TensorFlow',
+  'scikit-learn',
+  'Hugging Face',
+  'NLP',
+  'Computer Vision',
+  'MLOps',
+  'Vector Databases',
+  'Prompt Engineering',
+  'AI Agents',
+  'Cursor',
+  'Claude Code',
+  'Copilot',
   // testing
-  'Jest', 'Cypress', 'Playwright', 'Selenium', 'pytest', 'JUnit', 'Mocha', 'Vitest',
+  'Jest',
+  'Cypress',
+  'Playwright',
+  'Selenium',
+  'pytest',
+  'JUnit',
+  'Mocha',
+  'Vitest',
   'React Testing Library',
   // security & misc platforms
-  'OAuth', 'OAuth2', 'JWT', 'SAML', 'SSO', 'Stripe', 'Salesforce', 'Shopify', 'WebSockets',
-  'WebRTC', 'Jira',
+  'OAuth',
+  'OAuth2',
+  'JWT',
+  'SAML',
+  'SSO',
+  'Stripe',
+  'Salesforce',
+  'Shopify',
+  'WebSockets',
+  'WebRTC',
+  'Jira',
 ] as const;
 
 /**
@@ -56,38 +214,195 @@ const TECH_TERMS = [
  * PostgreSQL "supports" Relational Databases.
  */
 const CONCEPT_EVIDENCE: Record<string, string[]> = {
-  'Relational Databases': ['PostgreSQL', 'MySQL', 'SQL Server', 'Oracle', 'SQLite', 'SQL', 'Aurora'],
-  NoSQL: ['MongoDB', 'DynamoDB', 'Cassandra', 'Redis', 'Firestore', 'Couchbase', 'Elasticsearch'],
-  Containerization: ['Docker', 'Kubernetes', 'ECS', 'EKS', 'GKE', 'AKS', 'Fargate', 'Podman'],
-  'Cloud Infrastructure': ['AWS', 'Azure', 'GCP', 'Terraform', 'CloudFormation', 'Pulumi'],
-  'Infrastructure as Code': ['Terraform', 'CloudFormation', 'Pulumi', 'AWS CDK', 'Ansible', 'Bicep'],
-  Observability: ['Datadog', 'Prometheus', 'Grafana', 'OpenTelemetry', 'New Relic', 'CloudWatch', 'Sentry', 'Splunk', 'ELK'],
-  Monitoring: ['Datadog', 'Prometheus', 'Grafana', 'OpenTelemetry', 'New Relic', 'CloudWatch', 'Sentry', 'Splunk'],
-  'Automated Testing': ['Jest', 'Cypress', 'Playwright', 'Selenium', 'pytest', 'JUnit', 'Mocha', 'Vitest'],
+  'Relational Databases': [
+    'PostgreSQL',
+    'MySQL',
+    'SQL Server',
+    'Oracle',
+    'SQLite',
+    'SQL',
+    'Aurora',
+  ],
+  NoSQL: [
+    'MongoDB',
+    'DynamoDB',
+    'Cassandra',
+    'Redis',
+    'Firestore',
+    'Couchbase',
+    'Elasticsearch',
+  ],
+  Containerization: [
+    'Docker',
+    'Kubernetes',
+    'ECS',
+    'EKS',
+    'GKE',
+    'AKS',
+    'Fargate',
+    'Podman',
+  ],
+  'Cloud Infrastructure': [
+    'AWS',
+    'Azure',
+    'GCP',
+    'Terraform',
+    'CloudFormation',
+    'Pulumi',
+  ],
+  'Infrastructure as Code': [
+    'Terraform',
+    'CloudFormation',
+    'Pulumi',
+    'AWS CDK',
+    'Ansible',
+    'Bicep',
+  ],
+  Observability: [
+    'Datadog',
+    'Prometheus',
+    'Grafana',
+    'OpenTelemetry',
+    'New Relic',
+    'CloudWatch',
+    'Sentry',
+    'Splunk',
+    'ELK',
+  ],
+  Monitoring: [
+    'Datadog',
+    'Prometheus',
+    'Grafana',
+    'OpenTelemetry',
+    'New Relic',
+    'CloudWatch',
+    'Sentry',
+    'Splunk',
+  ],
+  'Automated Testing': [
+    'Jest',
+    'Cypress',
+    'Playwright',
+    'Selenium',
+    'pytest',
+    'JUnit',
+    'Mocha',
+    'Vitest',
+  ],
   'Unit Testing': ['Jest', 'pytest', 'JUnit', 'Mocha', 'Vitest'],
-  'RESTful APIs': ['REST', 'Express', 'NestJS', 'FastAPI', 'Django', 'Flask', 'Spring Boot', 'Node.js', 'OpenAPI'],
+  'RESTful APIs': [
+    'REST',
+    'Express',
+    'NestJS',
+    'FastAPI',
+    'Django',
+    'Flask',
+    'Spring Boot',
+    'Node.js',
+    'OpenAPI',
+  ],
   'API Design': ['REST', 'GraphQL', 'gRPC', 'OpenAPI'],
-  Microservices: ['Kubernetes', 'Docker', 'Kafka', 'RabbitMQ', 'gRPC', 'NestJS', 'Spring Boot'],
-  'Distributed Systems': ['Kafka', 'Kubernetes', 'Microservices', 'RabbitMQ', 'Cassandra', 'Redis', 'gRPC'],
-  'Event-Driven Architecture': ['Kafka', 'RabbitMQ', 'SQS', 'SNS', 'Kinesis', 'Pub/Sub', 'EventBridge'],
-  'CI/CD': ['GitHub Actions', 'GitLab CI', 'Jenkins', 'CircleCI', 'Argo CD', 'Azure DevOps'],
-  DevOps: ['Docker', 'Kubernetes', 'Terraform', 'GitHub Actions', 'Jenkins', 'CI/CD'],
-  'Data Pipelines': ['Airflow', 'Spark', 'dbt', 'Kafka', 'Flink', 'Databricks', 'Kinesis'],
-  'Machine Learning': ['PyTorch', 'TensorFlow', 'scikit-learn', 'Hugging Face', 'MLOps'],
-  LLMs: ['OpenAI', 'Anthropic', 'LangChain', 'LlamaIndex', 'RAG', 'Generative AI', 'Prompt Engineering'],
+  Microservices: [
+    'Kubernetes',
+    'Docker',
+    'Kafka',
+    'RabbitMQ',
+    'gRPC',
+    'NestJS',
+    'Spring Boot',
+  ],
+  'Distributed Systems': [
+    'Kafka',
+    'Kubernetes',
+    'Microservices',
+    'RabbitMQ',
+    'Cassandra',
+    'Redis',
+    'gRPC',
+  ],
+  'Event-Driven Architecture': [
+    'Kafka',
+    'RabbitMQ',
+    'SQS',
+    'SNS',
+    'Kinesis',
+    'Pub/Sub',
+    'EventBridge',
+  ],
+  'CI/CD': [
+    'GitHub Actions',
+    'GitLab CI',
+    'Jenkins',
+    'CircleCI',
+    'Argo CD',
+    'Azure DevOps',
+  ],
+  DevOps: [
+    'Docker',
+    'Kubernetes',
+    'Terraform',
+    'GitHub Actions',
+    'Jenkins',
+    'CI/CD',
+  ],
+  'Data Pipelines': [
+    'Airflow',
+    'Spark',
+    'dbt',
+    'Kafka',
+    'Flink',
+    'Databricks',
+    'Kinesis',
+  ],
+  'Machine Learning': [
+    'PyTorch',
+    'TensorFlow',
+    'scikit-learn',
+    'Hugging Face',
+    'MLOps',
+  ],
+  LLMs: [
+    'OpenAI',
+    'Anthropic',
+    'LangChain',
+    'LlamaIndex',
+    'RAG',
+    'Generative AI',
+    'Prompt Engineering',
+  ],
   'Generative AI': ['OpenAI', 'Anthropic', 'LangChain', 'LLMs', 'RAG'],
   'AI Tools': ['Cursor', 'Claude Code', 'Copilot', 'OpenAI', 'LLMs'],
   'Cloud-Native': ['Kubernetes', 'Docker', 'Serverless', 'Lambda', 'Cloud Run'],
-  Serverless: ['Lambda', 'Cloud Run', 'Cloud Functions', 'Azure Functions', 'Vercel'],
+  Serverless: [
+    'Lambda',
+    'Cloud Run',
+    'Cloud Functions',
+    'Azure Functions',
+    'Vercel',
+  ],
   'Full Stack': ['React', 'Node.js', 'Next.js', 'Angular', 'Vue'],
 };
 
 /** Ways of working any experienced engineer can truthfully claim. */
 const GENERIC_PRACTICES = [
-  'Agile', 'Scrum', 'Kanban', 'Code Review', 'System Design', 'Software Architecture',
-  'Technical Documentation', 'Mentoring', 'Cross-Functional Collaboration', 'Debugging',
-  'Performance Optimization', 'Scalability', 'Test-Driven Development', 'Design Patterns',
-  'Object-Oriented Programming', 'Data Structures', 'Algorithms', 'SDLC',
+  'Agile',
+  'Scrum',
+  'Kanban',
+  'Code Review',
+  'System Design',
+  'Software Architecture',
+  'Technical Documentation',
+  'Mentoring',
+  'Cross-Functional Collaboration',
+  'Debugging',
+  'Performance Optimization',
+  'Scalability',
+  'Test-Driven Development',
+  'Design Patterns',
+  'Object-Oriented Programming',
+  'Data Structures',
+  'Algorithms',
+  'SDLC',
 ] as const;
 
 /** Spelling variants treated as the same keyword (all lower case). */
@@ -95,7 +410,13 @@ const ALIASES: Record<string, string[]> = {
   'node.js': ['nodejs', 'node js'],
   postgresql: ['postgres', 'postgre sql'],
   kubernetes: ['k8s'],
-  'ci/cd': ['ci cd', 'ci-cd', 'continuous integration', 'continuous delivery', 'continuous deployment'],
+  'ci/cd': [
+    'ci cd',
+    'ci-cd',
+    'continuous integration',
+    'continuous delivery',
+    'continuous deployment',
+  ],
   react: ['react.js', 'reactjs'],
   'next.js': ['nextjs', 'next js'],
   vue: ['vue.js', 'vuejs'],
@@ -105,7 +426,13 @@ const ALIASES: Record<string, string[]> = {
   nestjs: ['nest.js'],
   golang: ['go'],
   go: ['golang'],
-  'restful apis': ['restful api', 'rest apis', 'rest api', 'restful services', 'restful'],
+  'restful apis': [
+    'restful api',
+    'rest apis',
+    'rest api',
+    'restful services',
+    'restful',
+  ],
   rest: ['restful', 'rest api', 'rest apis', 'restful apis'],
   llms: ['llm', 'large language models', 'large language model'],
   gcp: ['google cloud', 'google cloud platform'],
@@ -113,9 +440,17 @@ const ALIASES: Record<string, string[]> = {
   '.net': ['dotnet', '.net core', 'asp.net'],
   'c#': ['csharp', 'c sharp'],
   'machine learning': ['ml'],
-  microservices: ['microservice', 'micro-services', 'microservices architecture'],
+  microservices: [
+    'microservice',
+    'micro-services',
+    'microservices architecture',
+  ],
   'distributed systems': ['distributed system', 'distributed computing'],
-  'automated testing': ['test automation', 'automated tests', 'automation testing'],
+  'automated testing': [
+    'test automation',
+    'automated tests',
+    'automation testing',
+  ],
   'unit testing': ['unit tests'],
   'infrastructure as code': ['iac'],
   'relational databases': ['relational database', 'rdbms'],
@@ -125,7 +460,11 @@ const ALIASES: Record<string, string[]> = {
   mongodb: ['mongo'],
   elasticsearch: ['elastic search'],
   'github actions': ['gh actions'],
-  'event-driven architecture': ['event-driven', 'event driven', 'event-driven systems'],
+  'event-driven architecture': [
+    'event-driven',
+    'event driven',
+    'event-driven systems',
+  ],
   'generative ai': ['genai', 'gen ai'],
   'test-driven development': ['tdd'],
   'pub/sub': ['pubsub'],
@@ -142,17 +481,40 @@ const ALIASES: Record<string, string[]> = {
 };
 
 /** Short terms that are ordinary words in lower case: match them case-sensitively. */
-const CASE_SENSITIVE = new Set(['Go', 'Rust', 'Swift', 'Spark', 'Express', 'Lambda', 'Bun', 'Deno', 'Git', 'Cursor', 'ELK', 'SNS', 'SQS', 'RAG', 'ML', 'REST', 'Rails', 'Helm', 'Vite']);
+const CASE_SENSITIVE = new Set([
+  'Go',
+  'Rust',
+  'Swift',
+  'Spark',
+  'Express',
+  'Lambda',
+  'Bun',
+  'Deno',
+  'Git',
+  'Cursor',
+  'ELK',
+  'SNS',
+  'SQS',
+  'RAG',
+  'ML',
+  'REST',
+  'Rails',
+  'Helm',
+  'Vite',
+]);
 
 /** Phrases that mark a sentence or section as optional. */
 const PREFERRED_MARKER =
   /\b(nice[- ]to[- ]have|preferred|bonus|a plus|is a plus|plus if|desired|desirable|ideally|nice to see|extra credit|familiarity with|exposure to)\b/i;
 /** A whole line that is only a heading phrase, e.g. "Nice to have:" or "Skills & Experience". */
 function headingPattern(phrases: string): RegExp {
-  return new RegExp(`^(?:${phrases})(?:\\s*(?:&|and|/)\\s*[\\w'’ ]{1,30})?\\s*:?$`, 'i');
+  return new RegExp(
+    `^(?:${phrases})(?:\\s*(?:&|and|/)\\s*[\\w'’ ]{1,30})?\\s*:?$`,
+    'i',
+  );
 }
 const PREFERRED_HEADING = headingPattern(
-  "nice[- ]to[- ]haves?|preferred(?: qualifications| skills| experience)?|bonus(?: points)?|good to have|desired(?: skills| qualifications)?|pluses|extra credit|what would make you stand out|it would be great if you (?:have|had)",
+  'nice[- ]to[- ]haves?|preferred(?: qualifications| skills| experience)?|bonus(?: points)?|good to have|desired(?: skills| qualifications)?|pluses|extra credit|what would make you stand out|it would be great if you (?:have|had)',
 );
 const REQUIRED_HEADING = headingPattern(
   "requirements?|qualifications?|minimum qualifications|basic qualifications|required(?: skills| qualifications| experience)?|must[- ]haves?|what you(?:'|’)ll (?:need|bring)|what we(?:'|’)re looking for|who you are|about you|you have|you bring|skills|experience|responsibilities|what you(?:'|’)ll do|the role|about the role",
@@ -187,7 +549,9 @@ function variantsOf(term: string): string[] {
 }
 
 /** Lower-case spelling → canonical spelling, for the case-sensitive terms. */
-const CASE_SENSITIVE_BY_LOWER = new Map([...CASE_SENSITIVE].map((t) => [t.toLowerCase(), t]));
+const CASE_SENSITIVE_BY_LOWER = new Map(
+  [...CASE_SENSITIVE].map((t) => [t.toLowerCase(), t]),
+);
 
 const patternCache = new Map<string, RegExp[]>();
 
@@ -265,7 +629,9 @@ export interface JdKeywords {
 }
 
 /** Lines of the job description, each tagged required/preferred by its section and wording. */
-function classifyLines(jd: string): Array<{ text: string; preferred: boolean }> {
+function classifyLines(
+  jd: string,
+): Array<{ text: string; preferred: boolean }> {
   const lines = jd.split(/\r?\n|(?<=[.;])\s+(?=[A-Z•\-*])/);
   let sectionPreferred = false;
   return lines.map((raw) => {
@@ -290,7 +656,11 @@ export function extractJdKeywords(
 ): JdKeywords {
   const jd = jobDescription ?? '';
   const lines = classifyLines(jd);
-  const vocabulary = [...TECH_TERMS, ...Object.keys(CONCEPT_EVIDENCE), ...GENERIC_PRACTICES];
+  const vocabulary = [
+    ...TECH_TERMS,
+    ...Object.keys(CONCEPT_EVIDENCE),
+    ...GENERIC_PRACTICES,
+  ];
   const required: string[] = [];
   const preferred: string[] = [];
 
@@ -311,14 +681,18 @@ export function extractJdKeywords(
     (p) => !req.some((r) => sameKeyword(r, p)),
   );
   // "Go" inside "Golang" etc.: drop a keyword already covered by a longer one.
-  return { required: dropShadowed(req).slice(0, 30), preferred: dropShadowed(pref).slice(0, 20) };
+  return {
+    required: dropShadowed(req).slice(0, 30),
+    preferred: dropShadowed(pref).slice(0, 20),
+  };
 }
 
 function dropShadowed(terms: string[]): string[] {
   return terms.filter(
     (t) =>
       !terms.some(
-        (other) => other !== t && other.length > t.length && sameKeyword(other, t),
+        (other) =>
+          other !== t && other.length > t.length && sameKeyword(other, t),
       ),
   );
 }
@@ -332,16 +706,23 @@ function dropShadowed(terms: string[]): string[] {
  * skills/context, is a concept implied by a listed technology, or is a
  * generic engineering practice.
  */
-export function profileSupportsKeyword(keyword: string, evidenceText: string): boolean {
+export function profileSupportsKeyword(
+  keyword: string,
+  evidenceText: string,
+): boolean {
   if (textHasKeyword(evidenceText, keyword)) {
     return true;
   }
   if (GENERIC_PRACTICES.some((p) => sameKeyword(p, keyword))) {
     return true;
   }
-  const concept = Object.keys(CONCEPT_EVIDENCE).find((c) => sameKeyword(c, keyword));
+  const concept = Object.keys(CONCEPT_EVIDENCE).find((c) =>
+    sameKeyword(c, keyword),
+  );
   if (concept) {
-    return CONCEPT_EVIDENCE[concept].some((tech) => textHasKeyword(evidenceText, tech));
+    return CONCEPT_EVIDENCE[concept].some((tech) =>
+      textHasKeyword(evidenceText, tech),
+    );
   }
   return false;
 }
@@ -364,6 +745,20 @@ const LOCATION_OR_MODE =
   /\b(remote|hybrid|on[- ]?site|onsite|in[- ]office|anywhere|worldwide|usa?|us only|uk|eu|emea|latam|apac|canada|europe|americas|united states|full[- ]time|part[- ]time|contract|contractor|freelance|\d+\s*(months?|mos?))\b/i;
 
 /**
+ * Title words written one way: "Sr." → "Senior", "Jr." → "Junior",
+ * "Fullstack"/"Full-stack" → "Full Stack", "Front-end" → "Frontend",
+ * "Back-end" → "Backend". Shared by ATS scoring and headline selection.
+ */
+export function expandTitleAbbreviations(title: string): string {
+  return title
+    .replace(/\bSr\b\.?/gi, 'Senior')
+    .replace(/\bJr\b\.?/gi, 'Junior')
+    .replace(/\bFull[\s-]?stack\b/gi, 'Full Stack')
+    .replace(/\bFront[\s-]?end\b/gi, 'Frontend')
+    .replace(/\bBack[\s-]?end\b/gi, 'Backend');
+}
+
+/**
  * A job posting title cleaned for a resume headline: no parentheses,
  * location, work mode or team suffix; "Sr." → "Senior".
  *   "Senior AI Fullstack Developer (Python focused)" → "Senior AI Full Stack Developer"
@@ -376,52 +771,52 @@ export function cleanJobTitle(raw: string): string {
   }
   title = title.replace(/\s*[([{][^)\]}]*[)\]}]\s*/g, ' ').trim();
   // Split on dash / pipe separators; keep the part that names the role.
-  const parts = title.split(/\s+[-–—|]\s+|\s*\|\s*/).map((p) => p.trim()).filter(Boolean);
+  const parts = title
+    .split(/\s+[-–—|]\s+|\s*\|\s*/)
+    .map((p) => p.trim())
+    .filter(Boolean);
   if (parts.length > 1) {
-    const roleParts = parts.filter((p) => ROLE_NOUN.test(p) && !LOCATION_OR_MODE.test(p));
+    const roleParts = parts.filter(
+      (p) => ROLE_NOUN.test(p) && !LOCATION_OR_MODE.test(p),
+    );
     title = roleParts[0] ?? parts[0];
   }
   // Comma suffix: drop when it is a location / work mode, keep a specialization.
   const comma = title.split(/\s*,\s*/);
   if (comma.length > 1) {
-    title = [comma[0], ...comma.slice(1).filter((p) => !LOCATION_OR_MODE.test(p))].join(', ');
+    title = [
+      comma[0],
+      ...comma.slice(1).filter((p) => !LOCATION_OR_MODE.test(p)),
+    ].join(', ');
   }
-  title = title
-    .replace(/\bSr\b\.?/gi, 'Senior')
-    .replace(/\bJr\b\.?/gi, 'Junior')
-    .replace(/\bFull[\s-]?stack\b/gi, 'Full Stack')
-    .replace(/\bFront[\s-]?end\b/gi, 'Frontend')
-    .replace(/\bBack[\s-]?end\b/gi, 'Backend')
+  title = expandTitleAbbreviations(title)
     .replace(/\s*[:/]\s*$/, '')
     .replace(/\s+/g, ' ')
     .trim();
   return title;
 }
 
-const AI_ENGINEER = /\b(ai|ml|machine learning|llm|genai|generative ai|applied ai|ai\/ml)\b.*\b(engineer|developer)\b|\b(engineer|developer)\b.*\b(ai|ml|llm)\b/i;
-
-/**
- * True when a job title is the same kind of role as the candidate's title,
- * so using it as the resume headline is honest.
- */
-export function isHeadlineCompatible(profileTitle: string, jobTitle: string): boolean {
-  const job = cleanJobTitle(jobTitle);
-  if (!job || !ROLE_NOUN.test(job)) {
-    return false;
-  }
-  const profileFamily = normalizeJobTitleFamily(profileTitle);
-  const jobFamily = normalizeJobTitleFamily(job);
-  if (jobFamily === 'other' || profileFamily === 'other') {
-    return false;
-  }
-  if (profileFamily === jobFamily) {
-    return true;
-  }
-  // Software engineers can head an AI / ML engineering application.
-  return profileFamily === 'software_eng' && jobFamily === 'data' && AI_ENGINEER.test(job) && !/\b(scientist|analyst)\b/i.test(job);
-}
-
-const TITLE_STOPWORDS = new Set(['the', 'and', 'of', 'for', 'a', 'an', 'to', 'in', 'with', 'at', 'iii', 'ii', 'iv', 'i', 'l1', 'l2', 'l3', 'l4', 'l5']);
+const TITLE_STOPWORDS = new Set([
+  'the',
+  'and',
+  'of',
+  'for',
+  'a',
+  'an',
+  'to',
+  'in',
+  'with',
+  'at',
+  'iii',
+  'ii',
+  'iv',
+  'i',
+  'l1',
+  'l2',
+  'l3',
+  'l4',
+  'l5',
+]);
 
 function titleTokens(title: string): string[] {
   return cleanJobTitle(title)
@@ -448,9 +843,19 @@ export function titleMatchScore(resumeTitle: string, jobTitle: string): number {
 export interface AtsResumeLike {
   title?: string;
   summary?: string;
-  contact?: { email?: string; phone?: string; linkedin?: string; address?: string } | null;
+  contact?: {
+    email?: string;
+    phone?: string;
+    linkedin?: string;
+    address?: string;
+  } | null;
   skills?: Array<{ category?: string; items?: string[] }>;
-  experience?: Array<{ title?: string; company?: string; achievements?: string[]; skills?: string | string[] }>;
+  experience?: Array<{
+    title?: string;
+    company?: string;
+    achievements?: string[];
+    skills?: string | string[];
+  }>;
   education?: Array<{ degree?: string; institution?: string }>;
   certifications?: unknown[];
 }
@@ -465,23 +870,44 @@ export interface AtsScore {
   /** Required keywords that appear in the summary or bullets, not only in Skills. */
   inContext: string[];
   /** Points per component, for explaining the score. */
-  breakdown: { keywords: number; title: number; context: number; preferred: number; format: number };
+  breakdown: {
+    keywords: number;
+    title: number;
+    context: number;
+    preferred: number;
+    format: number;
+  };
 }
 
 /** Sections as text, for keyword lookups. */
-export function resumeSectionsText(resume: AtsResumeLike): { all: string; context: string } {
-  const bullets = (resume.experience ?? []).flatMap((e) => e.achievements ?? []);
+export function resumeSectionsText(resume: AtsResumeLike): {
+  all: string;
+  context: string;
+} {
+  const bullets = (resume.experience ?? []).flatMap(
+    (e) => e.achievements ?? [],
+  );
   const skills = (resume.skills ?? []).flatMap((s) => s.items ?? []);
   const roleSkills = (resume.experience ?? []).flatMap((e) =>
     Array.isArray(e.skills) ? e.skills : e.skills ? [e.skills] : [],
   );
   const roleTitles = (resume.experience ?? []).map((e) => e.title ?? '');
-  const education = (resume.education ?? []).map((e) => `${e.degree ?? ''} ${e.institution ?? ''}`);
+  const education = (resume.education ?? []).map(
+    (e) => `${e.degree ?? ''} ${e.institution ?? ''}`,
+  );
   const certs = (resume.certifications ?? []).map((c) =>
     typeof c === 'string' ? c : JSON.stringify(c),
   );
   const context = [resume.summary ?? '', ...bullets].join('\n');
-  const all = [resume.title ?? '', context, ...skills, ...roleSkills, ...roleTitles, ...education, ...certs].join('\n');
+  const all = [
+    resume.title ?? '',
+    context,
+    ...skills,
+    ...roleSkills,
+    ...roleTitles,
+    ...education,
+    ...certs,
+  ].join('\n');
   return { all, context };
 }
 
@@ -497,12 +923,20 @@ export function scoreResume(
   const prefMissing = keywords.preferred.filter((k) => !prefHit.includes(k));
   const inContext = reqHit.filter((k) => textHasKeyword(context, k));
 
-  const reqRatio = keywords.required.length ? reqHit.length / keywords.required.length : 1;
-  const ctxRatio = keywords.required.length ? inContext.length / keywords.required.length : 1;
-  const prefRatio = keywords.preferred.length ? prefHit.length / keywords.preferred.length : 1;
+  const reqRatio = keywords.required.length
+    ? reqHit.length / keywords.required.length
+    : 1;
+  const ctxRatio = keywords.required.length
+    ? inContext.length / keywords.required.length
+    : 1;
+  const prefRatio = keywords.preferred.length
+    ? prefHit.length / keywords.preferred.length
+    : 1;
   const titleMatch = titleMatchScore(resume.title ?? '', jobTitle);
 
-  const summaryWords = (resume.summary ?? '').split(/\s+/).filter(Boolean).length;
+  const summaryWords = (resume.summary ?? '')
+    .split(/\s+/)
+    .filter(Boolean).length;
   const format =
     (resume.summary ? 1 : 0) +
     ((resume.skills ?? []).some((s) => (s.items ?? []).length) ? 1 : 0) +
@@ -520,7 +954,14 @@ export function scoreResume(
     format: Math.round(format),
   };
   return {
-    score: Math.min(100, breakdown.keywords + breakdown.title + breakdown.context + breakdown.preferred + breakdown.format),
+    score: Math.min(
+      100,
+      breakdown.keywords +
+        breakdown.title +
+        breakdown.context +
+        breakdown.preferred +
+        breakdown.format,
+    ),
     titleMatch: Math.round(titleMatch * 100) / 100,
     required: { hit: reqHit, missing: reqMissing },
     preferred: { hit: prefHit, missing: prefMissing },

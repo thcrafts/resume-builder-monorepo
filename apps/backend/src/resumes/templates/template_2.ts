@@ -1,46 +1,36 @@
 import { Logger } from '@nestjs/common';
-import {
-  createPdfDocument,
-  resumePdfInfo,
-  estimateTextHeight,
-} from './pdf-doc-internals';
-import sharp from 'sharp';
 import { existsSync } from 'fs';
 import { join } from 'path';
 import {
-  ResumeData,
   DEFAULT_RESUME_PDF_SETTINGS,
   filterSkillsForPdf,
   getCertificationText,
+  ResumeData,
   type ResumePdfSettings,
 } from '.';
-import { normalizeResumeData } from './base-pdf-template';
-import { findPdfFonts, registerPdfFonts } from './pdf-fonts';
+import {
+  createPdfDocument,
+  estimateTextHeight,
+  resumePdfInfo,
+} from './pdf-doc-internals';
+import { registerPdfFonts } from './pdf-fonts';
+import { ResumeTemplateBase } from './resume-template-base';
 
 const logger = new Logger('ResumePDFTemplate2');
 
-export class ResumePDFTemplate2 {
-  private data: ResumeData;
-  private pageWidth = 612; // Letter width in points (8.5 * 72)
-  private pageHeight = 792; // Letter height in points (11 * 72)
-  private marginX = 0.4 * 72; // 0.4 inch in points (horizontal)
-  private marginT = 0.8 * 72; // 0.4 inch in points (vertical top)
-  private marginB = 0.4 * 72; // 0.4 inch in points (vertical bottom)
-  private contentWidth: number;
-  private readonly fonts: ReturnType<typeof findPdfFonts>;
+export class ResumePDFTemplate2 extends ResumeTemplateBase {
+  // Letter height in points (11 * 72)
+  protected marginX = 0.4 * 72; // 0.4 inch in points (horizontal)
+  protected marginT = 0.8 * 72; // 0.4 inch in points (vertical top)
+  protected marginB = 0.4 * 72;
   private headerImagePath: string | null = null;
-  private headerImageAspectRatio: number | null = null;
-  private pdfSettings: ResumePdfSettings;
 
   constructor(
     data: ResumeData,
     pdfSettings: ResumePdfSettings = DEFAULT_RESUME_PDF_SETTINGS,
     headerImagePath?: string,
   ) {
-    this.data = normalizeResumeData(data);
-    this.pdfSettings = pdfSettings;
-    this.contentWidth = this.pageWidth - 2 * this.marginX;
-    this.fonts = findPdfFonts('Cambria');
+    super(data, pdfSettings, 'Cambria');
 
     // Set header image path
     if (headerImagePath && existsSync(headerImagePath)) {
@@ -54,7 +44,7 @@ export class ResumePDFTemplate2 {
     }
   }
 
-  private _addName(doc: PDFKit.PDFDocument) {
+  protected _addName(doc: PDFKit.PDFDocument) {
     const name = this.data.name || '';
 
     doc
@@ -69,7 +59,7 @@ export class ResumePDFTemplate2 {
     doc.moveDown(0.5);
   }
 
-  private _addTitle(doc: PDFKit.PDFDocument) {
+  protected _addTitle(doc: PDFKit.PDFDocument) {
     const title = this.data.title || '';
 
     if (title) {
@@ -86,7 +76,7 @@ export class ResumePDFTemplate2 {
     doc.moveDown(1);
   }
 
-  private _addContact(doc: PDFKit.PDFDocument) {
+  protected _addContact(doc: PDFKit.PDFDocument) {
     const contact = this.data.contact || {};
     const address = contact.address || '';
     const email = contact.email || '';
@@ -147,7 +137,7 @@ export class ResumePDFTemplate2 {
     doc.moveDown(1);
   }
 
-  private _addSectionHeader(doc: PDFKit.PDFDocument, title: string) {
+  protected _addSectionHeader(doc: PDFKit.PDFDocument, title: string) {
     // Check if there's enough space for the section header
     // Section header needs: title line + underline + spacing
     const headerFontSize = 12;
@@ -187,7 +177,7 @@ export class ResumePDFTemplate2 {
     doc.moveDown(0.5);
   }
 
-  private _addSummary(doc: PDFKit.PDFDocument) {
+  protected _addSummary(doc: PDFKit.PDFDocument) {
     this._addSectionHeader(doc, 'SUMMARY');
     const summary = (this.data.summary || '').replace(/\n/g, ' ');
 
@@ -204,7 +194,7 @@ export class ResumePDFTemplate2 {
     doc.moveDown(1);
   }
 
-  private _addSkills(doc: PDFKit.PDFDocument) {
+  protected _addSkills(doc: PDFKit.PDFDocument) {
     const skills = filterSkillsForPdf(
       this.data.skills || [],
       this.pdfSettings.skillCategories,
@@ -254,7 +244,7 @@ export class ResumePDFTemplate2 {
     doc.moveDown(1);
   }
 
-  private _addSubTitle(
+  protected _addSubTitleSection(
     doc: PDFKit.PDFDocument,
     subtitle: string,
     items: string[],
@@ -379,7 +369,7 @@ export class ResumePDFTemplate2 {
     }
   }
 
-  private _addCompanySkills(
+  protected _addCompanySkills(
     doc: PDFKit.PDFDocument,
     skillsInCompany: string | string[] | undefined,
   ) {
@@ -401,7 +391,7 @@ export class ResumePDFTemplate2 {
     doc.moveDown(0.3);
   }
 
-  private _addExperience(doc: PDFKit.PDFDocument) {
+  protected _addExperience(doc: PDFKit.PDFDocument) {
     this._addSectionHeader(doc, 'EXPERIENCE');
     const experiences = this.data.experience || [];
 
@@ -498,7 +488,7 @@ export class ResumePDFTemplate2 {
 
       const responsibilities = exp.responsibilities || [];
       if (responsibilities.length > 0) {
-        this._addSubTitle(
+        this._addSubTitleSection(
           doc,
           'Key Qualifications & Responsibilities',
           responsibilities,
@@ -507,7 +497,7 @@ export class ResumePDFTemplate2 {
 
       const achievements = exp.achievements || [];
       if (achievements.length > 0) {
-        this._addSubTitle(doc, 'Key Achievements', achievements);
+        this._addSubTitleSection(doc, 'Key Achievements', achievements);
       }
 
       if (this.pdfSettings.showCompanySkills) {
@@ -519,7 +509,7 @@ export class ResumePDFTemplate2 {
     doc.moveDown(0.7);
   }
 
-  private _addEducation(doc: PDFKit.PDFDocument) {
+  protected _addEducation(doc: PDFKit.PDFDocument) {
     this._addSectionHeader(doc, 'EDUCATION');
     const educationList = this.data.education || [];
 
@@ -605,7 +595,7 @@ export class ResumePDFTemplate2 {
     }
   }
 
-  private _addCertifications(doc: PDFKit.PDFDocument) {
+  protected _addCertifications(doc: PDFKit.PDFDocument) {
     const certifications = this.data.certifications || [];
     if (certifications.length === 0) {
       return;
@@ -647,15 +637,18 @@ export class ResumePDFTemplate2 {
     doc.moveDown(1);
   }
 
-  private _drawHeaderImage(doc: PDFKit.PDFDocument) {
-    if (
-      this.headerImagePath &&
-      existsSync(this.headerImagePath) &&
-      this.headerImageAspectRatio
-    ) {
+  protected _drawHeaderImage(doc: PDFKit.PDFDocument) {
+    if (this.headerImagePath && existsSync(this.headerImagePath)) {
       try {
+        // PDFKit reads the image's own size (it caches the decoded image).
+        const image = (
+          doc as PDFKit.PDFDocument & {
+            // Present at runtime, missing from @types/pdfkit.
+            openImage(src: string): { width: number; height: number };
+          }
+        ).openImage(this.headerImagePath);
         const imageWidth = 5 * 72;
-        const imageHeight = imageWidth * this.headerImageAspectRatio;
+        const imageHeight = imageWidth * (image.height / image.width);
         const x = this.pageWidth - imageWidth;
         const y = 0;
 
@@ -674,24 +667,7 @@ export class ResumePDFTemplate2 {
     }
   }
 
-  /** Read the header image ratio before drawing (sharp is async; PDFKit drawing is not). */
-  private async _loadHeaderImageRatio(): Promise<void> {
-    if (this.headerImagePath && existsSync(this.headerImagePath)) {
-      try {
-        const metadata = await sharp(this.headerImagePath).metadata();
-        if (metadata.height && metadata.width) {
-          this.headerImageAspectRatio = metadata.height / metadata.width;
-        }
-      } catch (e) {
-        const errorMessage = e instanceof Error ? e.message : String(e);
-        logger.warn(`Could not read header image dimensions: ${errorMessage}`);
-        this.headerImageAspectRatio = null;
-      }
-    }
-  }
-
   async generate(): Promise<Buffer> {
-    await this._loadHeaderImageRatio();
     return new Promise((resolve, reject) => {
       try {
         const doc = createPdfDocument({

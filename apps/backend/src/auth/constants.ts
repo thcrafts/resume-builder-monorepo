@@ -1,21 +1,15 @@
-import { Logger } from '@nestjs/common';
-
 /**
- * Historical hard-coded secret. Kept ONLY as a fallback so existing sessions
- * keep working until JWT_SECRET is set; set JWT_SECRET in apps/backend/.env
- * (any long random string) — every user then signs in again once.
+ * The secret that signs login tokens. There is no built-in fallback: a
+ * secret in the source code would let anyone with the repository sign
+ * tokens. `npm run setup` / `npm run dev` write a random JWT_SECRET into
+ * apps/backend/.env when it is missing.
  */
-const LEGACY_FALLBACK_SECRET = '$Kisn&*2Z12kA';
-let warned = false;
-
 export function resolveJwtSecret(configured: string | undefined): string {
   const secret = configured?.trim();
-  if (secret) return secret;
-  if (!warned) {
-    warned = true;
-    new Logger('Auth').warn(
-      'JWT_SECRET is not set — using the legacy built-in secret. Set JWT_SECRET in apps/backend/.env.',
+  if (!secret) {
+    throw new Error(
+      'JWT_SECRET is not set. Add a long random JWT_SECRET to apps/backend/.env (npm run setup writes one).',
     );
   }
-  return LEGACY_FALLBACK_SECRET;
+  return secret;
 }

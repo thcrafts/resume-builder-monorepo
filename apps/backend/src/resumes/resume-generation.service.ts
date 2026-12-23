@@ -24,6 +24,27 @@ import {
 import { withAiUsage } from '../openrouter/usage-context';
 import { ChunkedResumeBuilder } from './chunked-resume.builder';
 import { JobApplicationsService } from '../jobs/job-applications.service';
+import { sanitizeResumeJson } from './resume-json';
+
+/** A whole generation; each AI call also has its own timeout. */
+export const GENERATION_DEADLINE_MS = 15 * 60 * 1000;
+
+/** Rejects when `work` hasn't settled in time (the work itself continues). */
+function withDeadline<T>(work: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () =>
+        reject(
+          new Error(
+            `Generation took longer than ${Math.round(ms / 60000)} minutes and was stopped. Retry it.`,
+          ),
+        ),
+      ms,
+    );
+  });
+  return Promise.race([work, deadline]).finally(() => clearTimeout(timer));
+}
 
 /** Per-run choices (Regenerate); unset fields use the user's settings. */
 export interface GenerationOverrides {
@@ -48,6 +69,9 @@ export class ResumeGenerationService {
     private readonly jobApplications: JobApplicationsService,
   ) {}
 
+  /** Overridable in tests. */
+  deadlineMs = GENERATION_DEADLINE_MS;
+
   /**
    * Builds the resume and saves it. On any failure the resume is marked
    * failed here (once), then the error is rethrown for the caller to log.
@@ -55,8 +79,6 @@ export class ResumeGenerationService {
   async generateResume(
     resumeId: string,
     userId: string,
-    userName: string,
-    userTemplate?: string,
     overrides: GenerationOverrides = {},
   ) {
     try {
@@ -83,8 +105,8 @@ export class ResumeGenerationService {
       const headlineMode = resolveHeadlineMode(
         overrides.headlineMode ?? resume.headlineMode,
       );
-      const { resumeJson, threadId, primaryModel, generationMeta } =
-        await withAiUsage({ userId, resumeId, purpose: 'resume', mode }, () =>
+      const { resumeJson, primaryModel, generationMeta } = await withDeadline(
+        withAiUsage({ userId, resumeId, purpose: 'resume', mode }, () =>
           this.chunkedBuilder.run({
             mode,
             model: overrides.model,
@@ -110,27 +132,19 @@ export class ResumeGenerationService {
               experiencePrompt: user.experiencePrompt,
             },
           }),
-        );
-
-      if (resumeJson.cover_letter) {
-        delete resumeJson.cover_letter;
-      }
-
-      const {
-        resume: updatedResume,
-        pdfBuffer,
-        userName: savedUserName,
-      } = await this.resumesService.updateResumeWithGeneratedData(
-        resumeId,
-        userId,
-        userName,
-        resumeJson,
-        userTemplate,
-        threadId,
-        primaryModel.split('/')[0],
-        primaryModel,
-        generationMeta,
+        ),
+        this.deadlineMs,
       );
+
+      const updatedResume =
+        await this.resumesService.updateResumeWithGeneratedData(
+          resumeId,
+          userId,
+          sanitizeResumeJson(resumeJson),
+          primaryModel.split('/')[0],
+          primaryModel,
+          generationMeta,
+        );
 
       this.logger.log(
         `Resume ${resumeId} generated (headline: ${resumeJson.title ?? ''})`,
@@ -143,11 +157,7 @@ export class ResumeGenerationService {
 
       this.gateway.emitDone(resumeId);
 
-      return {
-        resume: updatedResume,
-        pdfBuffer,
-        userName: savedUserName,
-      };
+      return updatedResume;
     } catch (error) {
       const message = formatAiProviderError(error);
       await this.resumesService.markResumeFailed(resumeId, userId, message);

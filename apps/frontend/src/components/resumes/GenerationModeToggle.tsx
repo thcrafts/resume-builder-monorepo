@@ -1,3 +1,4 @@
+import { DEFAULT_EXPERIENCE_MODEL, DEFAULT_SKILLS_MODEL, DEFAULT_SUMMARY_MODEL } from "@resume-builder/shared";
 import * as React from "react";
 import { Gem, PiggyBank } from "lucide-react";
 import { Button } from "../ui/button";
@@ -8,9 +9,9 @@ import { cn } from "@/lib/utils";
 
 /** The tuned per-step models used in normal mode (mirrors the backend defaults). */
 const NORMAL_MODE_MODELS = [
-  { step: "Summary", model: "anthropic/claude-sonnet-4.6" },
-  { step: "Experience", model: "openai/gpt-5.4-mini" },
-  { step: "Skills & JD analysis", model: "openai/gpt-4o-mini" },
+  { step: "Summary", model: DEFAULT_SUMMARY_MODEL },
+  { step: "Experience", model: DEFAULT_EXPERIENCE_MODEL },
+  { step: "Skills & JD analysis", model: DEFAULT_SKILLS_MODEL },
 ];
 
 function findModel(catalog: AiModelCatalog, id: string) {

@@ -12,7 +12,9 @@ describe('normalizeJobTitleFamily', () => {
     expect(normalizeJobTitleFamily('Senior Frontend Engineer')).toBe(
       'software_eng',
     );
-    expect(normalizeJobTitleFamily('Full-Stack Developer')).toBe('software_eng');
+    expect(normalizeJobTitleFamily('Full-Stack Developer')).toBe(
+      'software_eng',
+    );
     expect(normalizeJobTitleFamily('Backend Engineer')).toBe('software_eng');
   });
 
@@ -31,9 +33,9 @@ describe('normalizeJobTitleFamily', () => {
 
 describe('isTitleSimilarToJd', () => {
   it('matches frontend engineer to software engineer JD', () => {
-    expect(
-      isTitleSimilarToJd('Frontend Engineer', 'Software Engineer'),
-    ).toBe(true);
+    expect(isTitleSimilarToJd('Frontend Engineer', 'Software Engineer')).toBe(
+      true,
+    );
   });
 
   it('does not match UX designer to software engineer JD', () => {

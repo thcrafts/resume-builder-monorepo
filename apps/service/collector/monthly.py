@@ -51,7 +51,7 @@ def review(store, month, scan, stop, log):
         candidates = [board for board in discovered if board_key(board) not in boards]
         try:
             candidates = prioritize(candidates)
-        except Exception:
+        except Exception:  # noqa: BLE001 - ranking is optional; directory order still works
             log("monthly review: AI ranking unavailable; continuing with directory order")
         work = {
             "startedAt": datetime.now(UTC),

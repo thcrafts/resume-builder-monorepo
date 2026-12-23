@@ -191,7 +191,10 @@ export function isGcpFamilySkill(skill: string): boolean {
 }
 
 /** True when two skills refer to the same cloud family (e.g. EC2 vs AWS). */
-export function techStackSkillsMatch(skill: string, candidate: string): boolean {
+export function techStackSkillsMatch(
+  skill: string,
+  candidate: string,
+): boolean {
   const a = skill.trim().toLowerCase();
   const b = candidate.trim().toLowerCase();
   if (!a || !b) {
@@ -274,9 +277,15 @@ export function sanitizeJdAlignmentTechStacks(
 ): JdAlignmentRequirements {
   return {
     ...alignment,
-    languages: normalizeTechStackSkills(alignment.languages, { collapseCloudServices: false }),
-    requiredSkills: normalizeTechStackSkills(alignment.requiredSkills, { collapseCloudServices: false }),
-    preferredSkills: normalizeTechStackSkills(alignment.preferredSkills ?? [], { collapseCloudServices: false }),
+    languages: normalizeTechStackSkills(alignment.languages, {
+      collapseCloudServices: false,
+    }),
+    requiredSkills: normalizeTechStackSkills(alignment.requiredSkills, {
+      collapseCloudServices: false,
+    }),
+    preferredSkills: normalizeTechStackSkills(alignment.preferredSkills ?? [], {
+      collapseCloudServices: false,
+    }),
     // experienceThemes / experienceRequirements stay for achievement bullets only
   };
 }

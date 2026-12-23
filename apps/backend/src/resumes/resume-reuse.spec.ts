@@ -1,5 +1,6 @@
 import { ResumesController } from './resumes.controller';
 import { ResumesService } from './resumes.service';
+import { ResumeSearchService } from '../jobs/resume-search.service';
 
 type Row = {
   _id: string;
@@ -34,18 +35,19 @@ function model(rows: Row[]) {
 }
 
 function service(rows: Row[], searchIds: string[] | null = null) {
-  const search = {
-    sameCompanyAndTitle: jest.fn(() => Promise.resolve(searchIds)),
-  };
+  const resumeModel = model(rows);
+  // The real lookup, with only the index call stubbed.
+  const search = new ResumeSearchService(resumeModel as never, {} as never);
+  jest.spyOn(search, 'sameCompanyAndTitle').mockResolvedValue(searchIds);
   return new ResumesService(
-    model(rows) as never,
+    resumeModel as never,
     {} as never,
     {} as never,
     {} as never,
     {} as never,
     {} as never,
     {} as never,
-    search as never,
+    search,
   );
 }
 
@@ -213,7 +215,7 @@ describe('extension reuse of an existing resume', () => {
       resumeId: 'r1',
       status: 'completed',
     });
-    await ctrl.generate(req, dto as never, res as never);
+    await ctrl.generate(req, dto, res as never);
     expect(resumes.attachJobIfMissing).toHaveBeenCalledWith(
       'owner',
       'r1',
@@ -231,7 +233,7 @@ describe('extension reuse of an existing resume', () => {
       resumeId: 'r2',
       status: 'failed',
     });
-    await ctrl.generate(req, dto as never, res as never);
+    await ctrl.generate(req, dto, res as never);
     expect(resumes.attachJobIfMissing).toHaveBeenCalledWith(
       'owner',
       'r2',

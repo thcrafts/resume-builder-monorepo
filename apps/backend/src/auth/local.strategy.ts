@@ -9,7 +9,17 @@ export class LocalStrategy extends PassportStrategy(Strategy, 'local') {
     super({ usernameField: 'email' });
   }
 
-  async validate(email: string, password: string): Promise<ValidatedUser> {
+  /** Only plain strings reach the database: an object such as
+   * {"$ne": null} would otherwise act as a query operator. */
+  async validate(email: unknown, password: unknown): Promise<ValidatedUser> {
+    if (
+      typeof email !== 'string' ||
+      typeof password !== 'string' ||
+      !email ||
+      email.length > 320 ||
+      password.length > 1024
+    )
+      throw new UnauthorizedException();
     const user = await this.authService.validateUser(email, password);
     if (!user) throw new UnauthorizedException();
     return user;

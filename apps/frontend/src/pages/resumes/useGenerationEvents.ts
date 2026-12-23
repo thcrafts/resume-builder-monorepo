@@ -2,11 +2,14 @@ import * as React from "react";
 import { toast } from "react-toastify";
 import type { ResumeResponse } from "../../services/resumeService";
 import { socket } from "./socket";
-import type { GenerateProgress, GenerateProgressStep } from "./resumeListHelpers";
+import type { GenerationFailedEvent, GenerationProgressEvent } from "@resume-builder/shared";
+import type { GenerateProgress } from "./resumeListHelpers";
 
 /**
  * Live generation events for the signed-in user's resumes (socket rooms are
  * per user). Updates rows in place and tracks per-resume progress labels.
+ * `reload` should be debounced by the caller (it also reloads on job-board
+ * changes, which fire for the same completion).
  */
 export function useGenerationEvents(
   resumes: ResumeResponse[],
@@ -35,23 +38,10 @@ export function useGenerationEvents(
   }, []);
 
   React.useEffect(() => {
-    type GenerateDonePayload = {
-      id: string;
-      message?: string;
-    };
+    type GenerateDonePayload = GenerationFailedEvent;
+    type GenerateProgressPayload = GenerationProgressEvent;
 
-    type GenerateProgressPayload = {
-      id: string;
-      step: GenerateProgressStep;
-      index?: number;
-      total?: number;
-    };
-
-    let refreshTimer: number | undefined;
-    const scheduleRefresh = () => {
-      if (refreshTimer !== undefined) window.clearTimeout(refreshTimer);
-      refreshTimer = window.setTimeout(() => reloadRef.current(), 150);
-    };
+    const scheduleRefresh = () => reloadRef.current();
 
     function onGenerateDone({ id }: GenerateDonePayload) {
       clearProgress(String(id));
@@ -79,6 +69,9 @@ export function useGenerationEvents(
       index,
       total,
     }: GenerateProgressPayload) {
+      // A late progress event must not bring back a finished resume's bar.
+      const known = resumesRef.current.find((resume) => resume._id === String(id));
+      if (known && known.status !== "in_progress") return;
       setGenerateProgressById((prev) => ({
         ...prev,
         [String(id)]: { step, index, total },
@@ -89,15 +82,29 @@ export function useGenerationEvents(
     socket.on("generate:failed", onGenerateFailed);
     socket.on("generate:progress", onGenerateProgress);
 
-    const onConnectError = (error: Error) => toast.error(error.message || "Socket connection error");
+    // Reconnection retries every few seconds while the backend is down: say
+    // so once per outage, not on every attempt.
+    let warned = false;
+    const onConnectError = (error: Error) => {
+      if (warned) return;
+      warned = true;
+      // "unauthorized" comes from the server; transport errors are generic.
+      toast.error(/unauthorized/i.test(error.message)
+        ? "Live updates are unavailable: please sign in again."
+        : "Lost the connection to the server. Reconnecting…");
+    };
+    const onConnect = () => {
+      warned = false;
+    };
     socket.on("connect_error", onConnectError);
+    socket.on("connect", onConnect);
 
     return () => {
       socket.off("generate:done", onGenerateDone);
       socket.off("generate:failed", onGenerateFailed);
       socket.off("generate:progress", onGenerateProgress);
       socket.off("connect_error", onConnectError);
-      if (refreshTimer !== undefined) window.clearTimeout(refreshTimer);
+      socket.off("connect", onConnect);
     };
   }, [clearProgress, setResumes]);
 

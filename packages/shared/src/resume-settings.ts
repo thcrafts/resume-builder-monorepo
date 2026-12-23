@@ -150,9 +150,7 @@ function clampCompanySkillCount(value: unknown, fallback: number): number {
   );
 }
 
-export function normalizeSkillCategories(
-  categories: unknown,
-): SkillCategory[] {
+export function normalizeSkillCategories(categories: unknown): SkillCategory[] {
   if (!Array.isArray(categories)) {
     return [...SKILL_CATEGORIES];
   }

@@ -1,26 +1,16 @@
+import { readStored, writeStored } from "../lib/storage";
+
 const DOWNLOADED_RESUME_PDFS_KEY = "downloadedResumePdfs";
 
 function readIds(): Set<string> {
-  try {
-    const raw = sessionStorage.getItem(DOWNLOADED_RESUME_PDFS_KEY);
-    if (!raw) {
-      return new Set();
-    }
-    const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) {
-      return new Set();
-    }
-    return new Set(parsed.filter((id): id is string => typeof id === "string"));
-  } catch {
-    return new Set();
-  }
+  const parsed = readStored<unknown>(DOWNLOADED_RESUME_PDFS_KEY, [], "session");
+  return new Set(
+    Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === "string") : [],
+  );
 }
 
 function writeIds(ids: Set<string>): void {
-  sessionStorage.setItem(
-    DOWNLOADED_RESUME_PDFS_KEY,
-    JSON.stringify([...ids]),
-  );
+  writeStored(DOWNLOADED_RESUME_PDFS_KEY, [...ids], "session");
 }
 
 export function loadDownloadedResumePdfIds(): Set<string> {

@@ -74,12 +74,14 @@ class RunnerConfig:
 
 
 def load_env_files() -> None:
-    """Backend .env is the shared source; apps/service/.env may override."""
+    """Precedence, as in the backend: variables already set in the process,
+    then apps/service/.env, then the shared apps/backend/.env, then the
+    addresses discovered at startup (e.g. Typesense via the WSL IP)."""
     try:
         from dotenv import load_dotenv
     except ImportError:  # pragma: no cover - dependency is in requirements.txt
         return
+    # override=False everywhere: the first file to set a variable wins.
+    load_dotenv(SERVICE_DIR / ".env", override=False)
     load_dotenv(REPO_ROOT / "apps" / "backend" / ".env", override=False)
-    # Addresses discovered at startup (e.g. Typesense via the WSL IP); .env wins.
     load_dotenv(REPO_ROOT / ".dev" / "infra.env", override=False)
-    load_dotenv(SERVICE_DIR / ".env", override=True)

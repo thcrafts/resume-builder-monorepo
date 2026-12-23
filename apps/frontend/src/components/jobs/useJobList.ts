@@ -8,6 +8,7 @@ import {
   type JobListResponse,
   type JobOutcome,
 } from "../../services/jobService";
+import { errorMessage } from "../../lib/apiError";
 
 export interface JobFilters {
   q: string;
@@ -20,10 +21,6 @@ export interface JobFilters {
 const PER_PAGE = 100;
 const POLL_MS = 3 * 60_000;
 
-function errorMessage(error: unknown): string {
-  const e = error as { response?: { data?: { message?: string } }; message?: string };
-  return e.response?.data?.message || e.message || "Could not load jobs";
-}
 
 /**
  * Move a job between sections locally after an applied/rejected change.
@@ -100,7 +97,7 @@ export function useJobList(day: string, filters: JobFilters, isToday: boolean, r
         setNewCount(0);
       } catch (e) {
         if ((e as { name?: string }).name === "CanceledError") return;
-        setError(errorMessage(e));
+        setError(errorMessage(e, "Could not load jobs"));
       } finally {
         if (!signal?.aborted) setLoading(false);
       }
@@ -175,7 +172,7 @@ export function useJobList(day: string, filters: JobFilters, isToday: boolean, r
           };
         });
       } catch (e) {
-        if (!controller.signal.aborted) setError(errorMessage(e));
+        if (!controller.signal.aborted) setError(errorMessage(e, "Could not load jobs"));
       } finally {
         if (pageRequest.current === controller) {
           pageRequest.current = null;

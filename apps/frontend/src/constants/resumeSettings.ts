@@ -9,7 +9,6 @@ export {
   getSkillCategoryLabel,
   resolveSkillCategory,
   resolveResumeSettings,
-  resumeSettingsEqual,
   type ResumeSettings,
   type SkillCategory,
 } from "@resume-builder/shared";

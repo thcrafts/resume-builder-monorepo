@@ -156,7 +156,7 @@ def build(fetcher=fetch, extra_path=str(SEED_DIR / "extra_boards.csv"), failures
                 raise ValueError("source returned no recognizable boards")
             out.update(parsed)
             print(f"Discovered {len(parsed):,} entries from {source}", flush=True)
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001 - one failing source must not stop discovery
             failures.append(f"{source}: {type(error).__name__}: {str(error)[:160]}")
             print(f"WARNING: {failures[-1]}", flush=True)
     for seed in seed_paths:

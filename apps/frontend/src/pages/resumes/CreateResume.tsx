@@ -5,7 +5,13 @@ import * as yup from "yup";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { toast } from "react-toastify";
 import { ArrowLeft } from "lucide-react";
-import { resolveHeadlineMode, validateCandidateProfile, type HeadlineMode } from "@resume-builder/shared";
+import {
+  resolveHeadlineMode,
+  validateCandidateProfile,
+  type HeadlineMode,
+  DEFAULT_AI_MODEL,
+  DEFAULT_AI_VERSION,
+} from "@resume-builder/shared";
 import {
   generatePdfFromJson,
   generateResumeStream,
@@ -35,6 +41,7 @@ import { useJobBoard } from "../../components/jobs/JobBoardContext";
 import { JobPrefillCard } from "./JobPrefillCard";
 import { fallbackAnchorDownload, getFilenameFromContentDisposition } from "../../utils/downloadPdfWithOverwrite";
 import { markForAutoSave, saveResumeFile } from "../../utils/saveResumeFile";
+import { errorMessage } from "../../lib/apiError";
 
 const aiGenerateSchema = yup
   .object({
@@ -96,8 +103,8 @@ const CreateResume: React.FC = () => {
     () => fromJsonParam === "1" || !!editingResumeId,
   );
   const [isSubmitting, setIsSubmitting] = React.useState(false);
-  const [aiModel, setAiModel] = React.useState("anthropic");
-  const [aiVersion, setAiVersion] = React.useState("anthropic/claude-sonnet-4.6");
+  const [aiModel, setAiModel] = React.useState(DEFAULT_AI_MODEL);
+  const [aiVersion, setAiVersion] = React.useState(DEFAULT_AI_VERSION);
   const [profile, setProfile] = React.useState<UserResponse | null>(null);
   const [headlineMode, setHeadlineMode] = React.useState<HeadlineMode>();
   const effectiveHeadlineMode = headlineMode ?? resolveHeadlineMode(profile?.headlineMode);
@@ -234,6 +241,7 @@ const CreateResume: React.FC = () => {
         return;
       }
       const model = resolveModelSelectionInCatalog(resume.aiModel, resume.aiVersion, catalogRef.current);
+      modelChosenRef.current = true;
       setAiModel(model.aiModel);
       setAiVersion(model.aiVersion);
       const fields = {
@@ -251,9 +259,15 @@ const CreateResume: React.FC = () => {
     return () => { cancelled = true; };
   }, [editingResumeId, jsonForm, aiForm]);
 
+  // The user's own model pick (or an edited resume's model) is never
+  // replaced by defaults arriving later.
+  const modelChosenRef = React.useRef(false);
+
   React.useEffect(() => {
+    let cancelled = false;
     getProfile()
       .then((loadedProfile) => {
+        if (cancelled) return;
         setProfile(loadedProfile);
         if (editingResumeId) return;
         const useFromJson = fromJsonParam === "1"
@@ -262,16 +276,32 @@ const CreateResume: React.FC = () => {
             ? false
             : !!loadedProfile.defaultGenerateFromJson;
         setGenerateFromJson(useFromJson);
+        if (modelChosenRef.current) return;
         const defaults = useFromJson
-          ? resolveUserDefaultFromJsonAi(loadedProfile, catalog)
-          : resolveUserDefaultAi(loadedProfile, catalog);
+          ? resolveUserDefaultFromJsonAi(loadedProfile, catalogRef.current)
+          : resolveUserDefaultAi(loadedProfile, catalogRef.current);
         setAiModel(defaults.aiModel);
         setAiVersion(defaults.aiVersion);
       })
       .catch(() => {
         // optional
       });
-  }, [fromJsonParam, catalog, editingResumeId]);
+    return () => {
+      cancelled = true;
+    };
+  }, [fromJsonParam, editingResumeId]);
+
+  // The model catalog arrives after the profile: resolve the defaults again
+  // against it, unless a model was already chosen.
+  React.useEffect(() => {
+    if (!profile || editingResumeId || modelChosenRef.current) return;
+    const defaults = generateFromJsonRef.current
+      ? resolveUserDefaultFromJsonAi(profile, catalog)
+      : resolveUserDefaultAi(profile, catalog);
+    setAiModel(defaults.aiModel);
+    setAiVersion(defaults.aiVersion);
+    // Only when the catalog (or the profile) changes.
+  }, [catalog, profile, editingResumeId]);
 
   const handleGenerateFromJsonChange = (checked: boolean) => {
     if (checked) {
@@ -349,16 +379,9 @@ const CreateResume: React.FC = () => {
       setSubmitError("Failed to start resume generation");
       setIsSubmitting(false);
     } catch (error: unknown) {
-      const err = error as {
-        response?: { data?: { message?: string } };
-        message?: string;
-      };
-      const errorMessage =
-        err.response?.data?.message ||
-        err.message ||
-        "Failed to generate resume";
-      setSubmitError(errorMessage);
-      toast.error(errorMessage);
+      const message = errorMessage(error, "Failed to generate resume");
+      setSubmitError(message);
+      toast.error(message);
       setIsSubmitting(false);
     }
   };
@@ -391,24 +414,8 @@ const CreateResume: React.FC = () => {
       if (jobId || editingResumeId) refreshJobBoard();
       navigate("/resumes");
     } catch (error: unknown) {
-      const err = error as { response?: { data?: Blob }; message?: string };
-      let message = "Failed to generate PDF from JSON";
-
-      if (err.response?.data instanceof Blob) {
-        try {
-          const text = await err.response.data.text();
-          const parsed = JSON.parse(text) as { message?: string | string[] };
-          if (parsed.message) {
-            message = Array.isArray(parsed.message)
-              ? parsed.message.join(", ")
-              : parsed.message;
-          }
-        } catch {
-          // use default
-        }
-      } else if (err.message) {
-        message = err.message;
-      }
+      // fetchBlobPost already turned the server's reason into the message.
+      const message = errorMessage(error, "Failed to generate PDF from JSON");
 
       setSubmitError(message);
       toast.error(message);
@@ -490,6 +497,7 @@ const CreateResume: React.FC = () => {
               aiModel={aiModel}
               aiVersion={aiVersion}
               onChange={(model, version) => {
+                modelChosenRef.current = true;
                 setAiModel(model);
                 setAiVersion(version);
               }}

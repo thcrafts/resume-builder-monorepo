@@ -15,7 +15,7 @@
     "prestart:debug": "npm run headline:setup -- --startup",
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/main",
-    "lint": "eslint \"{src,test,scripts}/**/*.ts\" --fix",
+    "lint": "eslint \"{src,test,scripts}/**/*.ts\"",
     "test": "jest",
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
@@ -23,11 +23,13 @@
     "test:e2e": "jest --config ./test/jest-e2e.json",
     "sa": "ts-node -r tsconfig-paths/register --transpile-only scripts/super-admin.ts",
     "prompts:eval": "ts-node -r tsconfig-paths/register --transpile-only scripts/prompts-eval.ts",
-    "headline:setup": "ts-node --transpile-only scripts/setup-headline-model.ts",
+    "headline:setup": "ts-node -r tsconfig-paths/register --transpile-only scripts/setup-headline-model.ts",
     "headline:check": "npm run headline:setup -- --check",
-    "headline:explain": "ts-node --transpile-only scripts/explain-headline.ts",
-    "headline:evaluate": "ts-node --transpile-only scripts/evaluate-headline-semantics.ts",
-    "headline:evaluate:titles": "ts-node --transpile-only scripts/evaluate-occupation-headlines.ts"
+    "headline:explain": "ts-node -r tsconfig-paths/register --transpile-only scripts/explain-headline.ts",
+    "headline:evaluate": "ts-node -r tsconfig-paths/register --transpile-only scripts/evaluate-headline-semantics.ts",
+    "headline:evaluate:titles": "ts-node -r tsconfig-paths/register --transpile-only scripts/evaluate-occupation-headlines.ts",
+    "lint:fix": "eslint \"{src,test,scripts}/**/*.ts\" --fix",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
     "@huggingface/transformers": "3.8.1",
@@ -102,6 +104,9 @@
       "../../packages/shared/src/**/*.(t|j)s"
     ],
     "coverageDirectory": "./coverage",
-    "testEnvironment": "node"
+    "testEnvironment": "node",
+    "setupFiles": [
+      "<rootDir>/test/unit-setup.ts"
+    ]
   }
 }

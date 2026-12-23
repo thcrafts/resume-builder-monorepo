@@ -1,3 +1,4 @@
+import { AuthAttemptsLimit, RequestThrottlerGuard } from '../common/throttle';
 import {
   Controller,
   Post,
@@ -16,12 +17,16 @@ export class AuthController {
   constructor(private authService: AuthService) {}
 
   @Post('register')
+  @UseGuards(RequestThrottlerGuard)
+  @AuthAttemptsLimit()
   @UsePipes(new ZodValidationPipe(registerSchema))
   async register(@Body() registerDto: RegisterDto) {
     return this.authService.register(registerDto);
   }
 
-  @UseGuards(LocalAuthGuard)
+  // Throttled before the password check, so failed attempts count.
+  @UseGuards(RequestThrottlerGuard, LocalAuthGuard)
+  @AuthAttemptsLimit()
   @Post('login')
   login(@Request() req: { user: Parameters<AuthService['login']>[0] }) {
     return this.authService.login(req.user);

@@ -12,6 +12,13 @@ export const EXPERIENCE_MODEL_FALLBACK = 'openai/gpt-4o-mini';
 /** Cheap pass to normalize messy company experience skill lists. */
 export const DEFAULT_EXPERIENCE_SKILLS_MODEL = 'openai/gpt-4o-mini';
 
+/** A user's default model (cover letters, answers, the resume list label). */
+export const DEFAULT_AI_MODEL = 'anthropic';
+export const DEFAULT_AI_VERSION = DEFAULT_SUMMARY_MODEL;
+/** Default model recorded for resumes saved from JSON. */
+export const DEFAULT_FROM_JSON_AI_MODEL = 'openai';
+export const DEFAULT_FROM_JSON_AI_VERSION = 'openai/gpt-5.2';
+
 export const JD_EXTRACTION_MAX_TOKENS = 1024;
 export const JOB_POSTING_EXTRACT_MAX_TOKENS = 2048;
 export const SUMMARY_MAX_TOKENS = 512;

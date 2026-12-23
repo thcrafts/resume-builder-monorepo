@@ -13,5 +13,9 @@
   "moduleNameMapper": {
     "^@resume-builder/shared$": "<rootDir>/../../../packages/shared/src/index.ts",
     "^src/(.*)$": "<rootDir>/../src/$1"
-  }
+  },
+  "setupFiles": [
+    "<rootDir>/e2e-env.ts"
+  ],
+  "testTimeout": 30000
 }

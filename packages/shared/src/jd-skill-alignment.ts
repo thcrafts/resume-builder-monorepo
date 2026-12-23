@@ -189,7 +189,7 @@ export function planJdTechStackPerCompany(
   const options: PlanJdTechStackOptions =
     typeof rngOrOptions === 'function'
       ? { rng: rngOrOptions }
-      : rngOrOptions ?? {};
+      : (rngOrOptions ?? {});
   const rng = options.rng;
   const jdRoleTitle = options.jdRoleTitle?.trim() ?? '';
 
@@ -199,8 +199,7 @@ export function planJdTechStackPerCompany(
 
   companies.forEach((company) => {
     const eligible =
-      !jdRoleTitle ||
-      isTitleSimilarToJd(company.title ?? '', jdRoleTitle);
+      !jdRoleTitle || isTitleSimilarToJd(company.title ?? '', jdRoleTitle);
 
     if (!eligible) {
       plan.set(company.id, []);
@@ -356,7 +355,14 @@ const AI_TERMS = [
   'ml',
 ];
 
-const TESTING_TERMS = ['jest', 'cypress', 'playwright', 'selenium', 'pytest', 'junit'];
+const TESTING_TERMS = [
+  'jest',
+  'cypress',
+  'playwright',
+  'selenium',
+  'pytest',
+  'junit',
+];
 
 function matchesTerm(skill: string, terms: string[]): boolean {
   const lower = skill.toLowerCase();
@@ -431,7 +437,10 @@ export function mergeJdSkillsIntoCoreTechnologies(
     const existing = byCategory.get(category) ?? [];
     // Exact keyword match (aliases ok): "AWS Lambda" is not covered by "AWS".
     if (!existing.some((item) => sameKeyword(item, jdSkill))) {
-      byCategory.set(category, dedupeSkillsCaseInsensitive([...existing, jdSkill]));
+      byCategory.set(
+        category,
+        dedupeSkillsCaseInsensitive([...existing, jdSkill]),
+      );
     }
   }
 

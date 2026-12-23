@@ -81,7 +81,7 @@ sequenceDiagram
 | `apps/backend/src/resumes/cover-letter-pdf.service.ts` | Cover letter PDF |
 | `apps/backend/src/resumes/resumes.service.ts` | `generatePDF`, downloads, preview |
 | `packages/shared/src/templates.ts` | `VALID_TEMPLATES`, labels |
-| `apps/backend/src/ai/resume-settings.ts` | PDF-related settings mapping |
+| `packages/shared/src/resume-settings.ts` | PDF-related settings mapping |
 
 Template ids: `template1` … `template7` (user `template` field + `@resume-builder/shared`).
 

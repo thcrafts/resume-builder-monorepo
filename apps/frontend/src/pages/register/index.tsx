@@ -11,6 +11,7 @@ import { Input } from "../../components/ui/input";
 import { Label } from "../../components/ui/label";
 import { Card, CardContent } from "../../components/ui/card";
 import { Alert } from "../../components/ui/misc";
+import { errorMessage } from "../../lib/apiError";
 
 const schema = yup
   .object({
@@ -51,9 +52,7 @@ const Register: React.FC = () => {
       authContext.login(access_token);
       toast.success("Account created successfully");
     } catch (err: unknown) {
-      const message =
-        (err as { response?: { data?: { message?: string } } })?.response?.data
-          ?.message || "Failed to create account";
+      const message = errorMessage(err, "Failed to create account");
       setError(message);
       toast.error(message);
     }

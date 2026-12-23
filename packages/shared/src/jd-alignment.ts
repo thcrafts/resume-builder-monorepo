@@ -63,15 +63,27 @@ const COMMON_SKILLS = [
 ] as const;
 
 const EXPERIENCE_THEME_PATTERNS: Array<{ pattern: RegExp; theme: string }> = [
-  { pattern: /\b(lead|leading|mentor|mentoring)\b/i, theme: 'technical leadership' },
+  {
+    pattern: /\b(lead|leading|mentor|mentoring)\b/i,
+    theme: 'technical leadership',
+  },
   { pattern: /\b(architect|architecture)\b/i, theme: 'system architecture' },
   { pattern: /\b(scale|scaling|high[- ]traffic)\b/i, theme: 'scalability' },
   { pattern: /\b(microservices?)\b/i, theme: 'microservices' },
-  { pattern: /\b(cross[- ]functional|stakeholder)\b/i, theme: 'cross-functional collaboration' },
+  {
+    pattern: /\b(cross[- ]functional|stakeholder)\b/i,
+    theme: 'cross-functional collaboration',
+  },
   { pattern: /\b(agile|scrum|kanban)\b/i, theme: 'agile delivery' },
   { pattern: /\b(ci\/cd|devops)\b/i, theme: 'DevOps practices' },
-  { pattern: /\b(security|secure|compliance)\b/i, theme: 'security & compliance' },
-  { pattern: /\b(data\s+pipeline|etl|analytics)\b/i, theme: 'data engineering' },
+  {
+    pattern: /\b(security|secure|compliance)\b/i,
+    theme: 'security & compliance',
+  },
+  {
+    pattern: /\b(data\s+pipeline|etl|analytics)\b/i,
+    theme: 'data engineering',
+  },
   { pattern: /\b(machine learning|ml|ai)\b/i, theme: 'AI/ML' },
 ];
 
@@ -128,7 +140,8 @@ export function extractJdRequirementsHeuristic(
 
   const languages = findTermsInText(text, COMMON_LANGUAGES);
   const requiredSkills = findTermsInText(text, COMMON_SKILLS).filter(
-    (skill) => !languages.some((lang) => lang.toLowerCase() === skill.toLowerCase()),
+    (skill) =>
+      !languages.some((lang) => lang.toLowerCase() === skill.toLowerCase()),
   );
 
   const experienceThemes = EXPERIENCE_THEME_PATTERNS.filter(({ pattern }) =>
@@ -137,10 +150,12 @@ export function extractJdRequirementsHeuristic(
 
   const experienceRequirements = dedupeCaseInsensitive(
     [
-      ...(text.match(/\d+\+?\s*(?:years?|yrs?)\s+(?:of\s+)?[\w\s/+-]{3,40}/gi) ?? []),
-      ...EXPERIENCE_THEME_PATTERNS.filter(({ pattern }) => pattern.test(text)).map(
-        ({ theme }) => theme,
-      ),
+      ...(text.match(
+        /\d+\+?\s*(?:years?|yrs?)\s+(?:of\s+)?[\w\s/+-]{3,40}/gi,
+      ) ?? []),
+      ...EXPERIENCE_THEME_PATTERNS.filter(({ pattern }) =>
+        pattern.test(text),
+      ).map(({ theme }) => theme),
     ].map((item) => item.trim()),
   ).slice(0, 8);
 
@@ -167,8 +182,13 @@ export function mergeJdAlignment(
     languages: modelEmpty ? heuristic.languages : languages,
     requiredSkills: modelEmpty ? heuristic.requiredSkills : requiredSkills,
     experienceThemes: (() => {
-      const fromModelThemes = normalizeStringArray(fromModel?.experienceThemes, 10);
-      return fromModelThemes.length > 0 ? fromModelThemes : heuristic.experienceThemes;
+      const fromModelThemes = normalizeStringArray(
+        fromModel?.experienceThemes,
+        10,
+      );
+      return fromModelThemes.length > 0
+        ? fromModelThemes
+        : heuristic.experienceThemes;
     })(),
     experienceRequirements: (() => {
       const fromModelReqs = normalizeStringArray(
@@ -328,7 +348,7 @@ export function buildExperienceAlignmentUserBlock(options: {
     'Keep recent modern frameworks, languages, and key technologies from the candidate skill set in those product bullets.',
     'ADD the assigned mandatory skill names into that existing product work with modern skillsets. No gap-fill, no implied stacks, no weak evidence (no "familiar with", "exposed to", "knowledge of").',
     isMostRecent
-      ? 'Most recent role: INCLUDE the mandatory JD skills and the mandatory JD experience. ADD them realistically onto this company\'s main product together with modern skillsets (built, implemented, owned, shipped). Spread across bullets; do not turn the section into a JD checklist.'
+      ? "Most recent role: INCLUDE the mandatory JD skills and the mandatory JD experience. ADD them realistically onto this company's main product together with modern skillsets (built, implemented, owned, shipped). Spread across bullets; do not turn the section into a JD checklist."
       : "Older role: weaker match than more recent roles. Keep this company's real work and its modern/key stack. ADD only the assigned (smaller) mandatory subset. Do not invent JD-shaped projects.",
     '- Prefer one primary accomplishment per bullet; name a modern/key or added mandatory skill only where it belongs in that work.',
     '- Never put the employer name in bullets. Use a number only when the company context states it; never invent metrics.',

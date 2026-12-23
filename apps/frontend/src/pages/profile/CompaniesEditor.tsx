@@ -11,6 +11,7 @@ import { Textarea } from "../../components/ui/textarea";
 import { Label } from "../../components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/card";
 import { Alert, Badge } from "../../components/ui/misc";
+import { errorMessage } from "../../lib/apiError";
 
 /** List index 0 = most recent. Higher sortOrder = more recent. */
 function withSyncedSortOrder(companies: CompanyEntry[]): CompanyEntry[] {
@@ -98,9 +99,7 @@ export const CompaniesEditor: React.FC<CompaniesEditorProps> = ({
     try {
       await onSave(ordered);
     } catch (error: unknown) {
-      const message =
-        (error as { response?: { data?: { message?: string } } })?.response
-          ?.data?.message || "Failed to save companies";
+      const message = errorMessage(error, "Failed to save companies");
       setLocalError(message);
     } finally {
       setSaving(false);

@@ -1,5 +1,7 @@
-import { resolveResumeSettings, DEFAULT_RESUME_SETTINGS } from './resume-settings';
-import { sanitizeFilename } from './sanitize-filename';
+import {
+  resolveResumeSettings,
+  DEFAULT_RESUME_SETTINGS,
+} from './resume-settings';
 
 describe('shared resume settings', () => {
   it('forces responsibilitiesCount to zero', () => {
@@ -24,12 +26,5 @@ describe('shared resume settings', () => {
       achievementsCount: 0,
     });
     expect(settings.achievementsCount).toBe(6);
-  });
-});
-
-describe('sanitizeFilename', () => {
-  it('strips special characters and normalizes spaces', () => {
-    expect(sanitizeFilename("John O'Neil Jr.")).toBe('John_ONeil_Jr');
-    expect(sanitizeFilename('A B', '-')).toBe('A-B');
   });
 });

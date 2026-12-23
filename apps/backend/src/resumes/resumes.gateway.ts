@@ -14,14 +14,9 @@ import { Server, Socket } from 'socket.io';
 import { resolveJwtSecret } from '../auth/constants';
 import { getCorsOptions } from '../config/cors';
 import { Resume } from './schemas/resume.schema';
+import type { GenerationStep } from '@resume-builder/shared';
 
-type ProgressStep =
-  | 'title'
-  | 'jd-requirements'
-  | 'summary'
-  | 'skills'
-  | 'experience'
-  | 'ats';
+type ProgressStep = GenerationStep;
 const OWNER_CACHE_LIMIT = 500;
 
 const userRoom = (userId: string) => `user:${userId}`;
@@ -84,6 +79,8 @@ export class ResumesGateway implements OnGatewayInit, OnGatewayConnection {
     }
   }
 
+  /** Never rejects: callers fire and forget, and an unhandled rejection
+   * (e.g. Mongo unreachable during the owner lookup) would end the process. */
   private async emitToOwner(
     resumeId: string,
     event: string,
@@ -93,17 +90,23 @@ export class ResumesGateway implements OnGatewayInit, OnGatewayConnection {
       this.logger.warn(`WebSocket server not ready; skipping ${event}`);
       return;
     }
-    let owner = this.owners.get(resumeId);
-    if (!owner) {
-      const resume = await this.resumeModel
-        .findById(resumeId, { userId: 1 })
-        .lean()
-        .exec();
-      if (!resume) return;
-      owner = String(resume.userId);
-      this.rememberOwner(resumeId, owner);
+    try {
+      let owner = this.owners.get(resumeId);
+      if (!owner) {
+        const resume = await this.resumeModel
+          .findById(resumeId, { userId: 1 })
+          .lean()
+          .exec();
+        if (!resume) return;
+        owner = String(resume.userId);
+        this.rememberOwner(resumeId, owner);
+      }
+      this.server.to(userRoom(owner)).emit(event, payload);
+    } catch (error) {
+      this.logger.warn(
+        `Could not send ${event} for resume ${resumeId}: ${(error as Error).message}`,
+      );
     }
-    this.server.to(userRoom(owner)).emit(event, payload);
   }
 
   emitDone(id: string) {

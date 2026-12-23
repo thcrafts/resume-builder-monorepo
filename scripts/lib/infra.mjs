@@ -41,8 +41,11 @@ function composeEnv() {
     TYPESENSE_PORT: s.typesensePort,
     TYPESENSE_API_KEY: s.typesenseApiKey,
     MONGO_PORT: String(s.mongoPort),
+    // Published on localhost only, except for Docker inside WSL serving a
+    // Windows-side backend: that one may reach Typesense through the WSL IP.
+    INFRA_BIND: process.env.INFRA_BIND || (cachedCompose?.viaWsl ? '0.0.0.0' : '127.0.0.1'),
     // Forward these into WSL when Docker lives there.
-    WSLENV: ['TYPESENSE_PORT', 'TYPESENSE_API_KEY', 'MONGO_PORT', process.env.WSLENV].filter(Boolean).join(':'),
+    WSLENV: ['TYPESENSE_PORT', 'TYPESENSE_API_KEY', 'MONGO_PORT', 'INFRA_BIND', process.env.WSLENV].filter(Boolean).join(':'),
   };
 }
 
@@ -139,6 +142,22 @@ function writeInfraEnv(vars) {
   );
 }
 
+/** True when an image of these services is not available locally (or unknown). */
+function imagesMissing(profile, services) {
+  const c = resolveCompose();
+  const listed = spawnSync(c.cmd, [...c.pre, ...profile, 'config', '--images', ...services], {
+    encoding: 'utf8',
+    env: composeEnv(),
+  });
+  if (listed.status !== 0) return true;
+  const images = listed.stdout.split(/\s+/).filter(Boolean);
+  const [cmd, pre] = c.viaWsl ? ['wsl', ['docker']] : ['docker', []];
+  return (
+    !images.length ||
+    images.some((image) => spawnSync(cmd, [...pre, 'image', 'inspect', image], { stdio: 'ignore' }).status !== 0)
+  );
+}
+
 /**
  * Start Typesense (and MongoDB when the configured local Mongo is not running),
  * wait until healthy, and record how to reach Typesense for the other processes.
@@ -157,9 +176,10 @@ export async function ensureInfra({ log = console.log, mongo = 'auto', timeoutMs
   }
   const services = ['typesense', ...(startMongo ? ['mongo'] : [])];
   const profile = startMongo ? ['--profile', 'mongo'] : [];
-  // Image downloads can drop on flaky networks ("connection reset by peer"):
-  // retry the pull; `up` then uses whatever is available locally.
-  for (let attempt = 1; attempt <= 3; attempt++) {
+  // Pull only when an image is missing (not on every start, which needs the
+  // network). Downloads can drop on flaky networks ("connection reset by
+  // peer"): retry; `up` then uses whatever is available locally.
+  for (let attempt = 1; attempt <= 3 && imagesMissing(profile, services); attempt++) {
     if (compose([...profile, 'pull', '--quiet', ...services], { quiet: true })) break;
     if (attempt < 3) {
       log(`downloading Docker images failed (attempt ${attempt}/3); retrying in ${attempt * 5}s…`);

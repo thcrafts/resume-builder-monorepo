@@ -7,14 +7,10 @@ import type {
 } from './types';
 
 export type ExtensionMessage =
-  | { type: 'PING' }
-  | { type: 'GET_SESSION' }
   | { type: 'PROBE_API'; apiBaseUrl?: string; lanBases?: string[] }
   | { type: 'LOGIN'; email: string; password: string; apiBaseUrl: string; lanBases?: string[] }
-  | { type: 'LOGOUT' }
   | { type: 'SAVE_SETTINGS'; apiBaseUrl: string; defaults: ApplyDefaults; lanBases?: string[] }
   | { type: 'LIST_RESUMES'; lanBases?: string[] }
-  | { type: 'GET_PAGE_CONTEXT' }
   /** This tab's apply progress (each tab runs its own job). */
   | { type: 'GET_CAPTURE'; tabId?: number }
   /** Page context + job-board match for the popup's tab. */
@@ -25,13 +21,11 @@ export type ExtensionMessage =
   | { type: 'RUN_STEP'; step: StepName; resumeId?: string; tabId?: number }
   | { type: 'MARK_APPLIED'; jobId: string }
   | { type: 'RESET_CAPTURE' }
-  | { type: 'FILL_ACTIVE_TAB'; resumeId: string; tabId?: number }
   | { type: 'TAB_GET_PAGE_CONTEXT' }
   | { type: 'TAB_CAPTURE_JOB' }
   | { type: 'TAB_CAPTURE_QUESTIONS' }
   | { type: 'TAB_SHOW_OVERLAY'; title: string; detail: string }
   | { type: 'TAB_FILL_APPLICATION'; applicant: ApplicantPayload }
-  | { type: 'FILL_APPLICATION'; applicant: ApplicantPayload }
   | { type: 'ANSWER_QUESTIONS'; resumeId: string; questions: string[] }
   /** From the page while filling: the cover letter PDF, only when the form has a field for it. */
   | { type: 'GET_COVER_LETTER'; resumeId: string }

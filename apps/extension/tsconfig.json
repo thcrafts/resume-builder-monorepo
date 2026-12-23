@@ -22,5 +22,5 @@
       "@resume-builder/shared": ["../../packages/shared/src/index.ts"]
     }
   },
-  "include": ["src", "manifest.config.ts"]
+  "include": ["src", "manifest.config.ts", "vite.config.ts", "vitest.config.ts"]
 }

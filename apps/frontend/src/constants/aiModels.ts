@@ -1,4 +1,11 @@
-import { LEGACY_PROVIDER_MAP, resolveApiModelId } from "@resume-builder/shared";
+import {
+  LEGACY_PROVIDER_MAP,
+  resolveApiModelId,
+  DEFAULT_AI_MODEL,
+  DEFAULT_AI_VERSION,
+  DEFAULT_FROM_JSON_AI_MODEL,
+  DEFAULT_FROM_JSON_AI_VERSION,
+} from "@resume-builder/shared";
 import type { AiModelCatalog, AiProviderOption, AiModelOption } from "../services/aiModelsService";
 
 const MODEL_FAMILY_PREFIXES: Record<string, string[]> = {
@@ -65,10 +72,10 @@ function getCompactPrefixes(
 export const FALLBACK_CATALOG: AiModelCatalog = {
   providers: [],
   defaults: {
-    aiModel: "anthropic",
-    aiVersion: "anthropic/claude-sonnet-4.6",
-    fromJsonAiModel: "openai",
-    fromJsonAiVersion: "openai/gpt-5.2",
+    aiModel: DEFAULT_AI_MODEL,
+    aiVersion: DEFAULT_AI_VERSION,
+    fromJsonAiModel: DEFAULT_FROM_JSON_AI_MODEL,
+    fromJsonAiVersion: DEFAULT_FROM_JSON_AI_VERSION,
   },
 };
 

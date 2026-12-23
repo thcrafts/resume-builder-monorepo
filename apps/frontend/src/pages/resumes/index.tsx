@@ -38,6 +38,7 @@ import { getAxiosErrorStatus } from "../../utils/authSession";
 import { fallbackAnchorDownload, getFilenameFromContentDisposition } from "../../utils/downloadPdfWithOverwrite";
 import { markForAutoSave, saveResumeFile } from "../../utils/saveResumeFile";
 import { useGenerationEvents } from "./useGenerationEvents";
+import { socket } from "./socket";
 import {
   ROW_GRID,
   countResumeTabs,
@@ -60,6 +61,7 @@ import { cn } from "../../lib/utils";
 import { readStored, writeStored } from "../../lib/storage";
 import { localDayString, setJobFailed } from "../../services/jobService";
 import { useJobBoard } from "../../components/jobs/JobBoardContext";
+import { errorMessage } from "../../lib/apiError";
 
 const SORT_KEY = "resumes.sort";
 const ROW_HEIGHT = 69;
@@ -67,11 +69,6 @@ const DAY_HEIGHT = 40;
 
 type MenuState = { kind: "cover" | "more"; resume: ResumeResponse; top: number; left: number } | null;
 
-function apiMessage(error: unknown, fallback: string): string {
-  const err = error as { response?: { data?: { message?: string | string[] } }; message?: string };
-  const raw = err.response?.data?.message ?? err.message;
-  return Array.isArray(raw) ? raw.join(", ") : raw || fallback;
-}
 
 const Resumes: React.FC = () => {
   const { catalog } = useAiModels();
@@ -168,7 +165,15 @@ const Resumes: React.FC = () => {
         pending = false;
       }
     };
-    const id = window.setInterval(check, 5000);
+    // Socket events normally report the end; while connected the poll is only
+    // a safety net (every 30 s), while disconnected it runs every 5 s.
+    let lastCheck = 0;
+    const tick = () => {
+      if (socket.connected && Date.now() - lastCheck < 30_000) return;
+      lastCheck = Date.now();
+      void check();
+    };
+    const id = window.setInterval(tick, 5000);
     const onVisibility = () => { if (!document.hidden) void check(); };
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
@@ -178,16 +183,21 @@ const Resumes: React.FC = () => {
     };
   }, [activeResumeIds]);
 
-  const { generateProgressById, clearProgress } = useGenerationEvents(
-    resumes,
-    setResumes,
-    React.useCallback(() => void loadRef.current({ silent: true }), []),
-  );
+  // One reload for a burst of triggers: a finished generation fires both the
+  // socket event here and a job-board refresh from the sidebar.
+  const reloadTimerRef = React.useRef<number | undefined>(undefined);
+  const reloadSoon = React.useCallback(() => {
+    window.clearTimeout(reloadTimerRef.current);
+    reloadTimerRef.current = window.setTimeout(() => void loadRef.current({ silent: true }), 200);
+  }, []);
+  React.useEffect(() => () => window.clearTimeout(reloadTimerRef.current), []);
+
+  const { generateProgressById, clearProgress } = useGenerationEvents(resumes, setResumes, reloadSoon);
 
   const { refreshKey: jobBoardKey, refresh: refreshJobBoard } = useJobBoard();
   React.useEffect(() => {
-    if (jobBoardKey > 0) void loadRef.current({ silent: true });
-  }, [jobBoardKey]);
+    if (jobBoardKey > 0) reloadSoon();
+  }, [jobBoardKey, reloadSoon]);
 
   // ---- derived -----------------------------------------------------------------
   const counts = React.useMemo(() => countResumeTabs(resumes), [resumes]);
@@ -249,6 +259,8 @@ const Resumes: React.FC = () => {
   const [jobBusy, setJobBusy] = React.useState<Set<string>>(new Set());
   const [menu, setMenu] = React.useState<MenuState>(null);
   const menuRef = React.useRef<HTMLDivElement>(null);
+  /** The button that opened the menu: focus returns there on Escape. */
+  const menuAnchorRef = React.useRef<HTMLElement | null>(null);
   const [metaResume, setMetaResume] = React.useState<ResumeResponse | null>(null);
   const [metaCompany, setMetaCompany] = React.useState("");
   const [metaRole, setMetaRole] = React.useState("");
@@ -265,7 +277,29 @@ const Resumes: React.FC = () => {
   React.useEffect(() => {
     if (!menu) return;
     const close = (e: MouseEvent) => !menuRef.current?.contains(e.target as Node) && setMenu(null);
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setMenu(null);
+    const items = () =>
+      [...(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])') ?? [])];
+    // Keyboard: focus starts on the first item; arrows, Home and End move;
+    // Escape closes and returns to the button; Tab closes.
+    items()[0]?.focus();
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setMenu(null);
+        menuAnchorRef.current?.focus();
+        return;
+      }
+      if (e.key === "Tab") return setMenu(null);
+      const list = items();
+      if (!list.length || !["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
+      e.preventDefault();
+      const at = list.indexOf(document.activeElement as HTMLElement);
+      const next =
+        e.key === "Home" ? 0
+        : e.key === "End" ? list.length - 1
+        : e.key === "ArrowDown" ? (at + 1) % list.length
+        : (at - 1 + list.length) % list.length;
+      list[next].focus();
+    };
     const onScroll = () => setMenu(null);
     window.addEventListener("mousedown", close);
     window.addEventListener("keydown", esc);
@@ -321,17 +355,7 @@ const Resumes: React.FC = () => {
       setResumes((prev) => prev.map((r) => (r._id === resume._id ? { ...r, hasCoverLetter: true } : r)));
     } catch (error: unknown) {
       if (error instanceof DOMException && error.name === "AbortError") return void toast.info("Download cancelled");
-      let message = "Failed to download cover letter";
-      const data = (error as { response?: { data?: Blob } }).response?.data;
-      if (data instanceof Blob) {
-        try {
-          const parsed = JSON.parse(await data.text()) as { message?: string | string[] };
-          if (parsed.message) message = Array.isArray(parsed.message) ? parsed.message.join(", ") : parsed.message;
-        } catch {
-          // keep the default
-        }
-      } else message = apiMessage(error, message);
-      toast.error(message);
+      toast.error(errorMessage(error, "Failed to download cover letter"));
     } finally {
       toggleIn(setCoverBusy, resume._id, false);
     }
@@ -353,7 +377,7 @@ const Resumes: React.FC = () => {
       );
       toast.success(mode === "regenerate" ? "Regenerating the resume" : "Generation restarted");
     } catch (error) {
-      toast.error(apiMessage(error, mode === "regenerate" ? "Failed to regenerate" : "Failed to retry"));
+      toast.error(errorMessage(error, mode === "regenerate" ? "Failed to regenerate" : "Failed to retry"));
     } finally {
       setRetryingId(null);
     }
@@ -400,7 +424,7 @@ const Resumes: React.FC = () => {
       toast.success("Company and role updated");
       setMetaResume(null);
     } catch (error) {
-      toast.error(apiMessage(error, "Failed to update resume"));
+      toast.error(errorMessage(error, "Failed to update resume"));
     } finally {
       setSavingMeta(false);
     }
@@ -474,6 +498,7 @@ const Resumes: React.FC = () => {
   };
 
   const anchorMenu = (kind: "cover" | "more", resume: ResumeResponse, anchor: HTMLElement) => {
+    menuAnchorRef.current = anchor;
     const rect = anchor.getBoundingClientRect();
     const width = kind === "more" ? 216 : 176;
     const height = kind === "more" ? 236 : 92;

@@ -1,8 +1,9 @@
+import { resolveApiModelId, type GenerationStep } from "@resume-builder/shared";
 import type { ResumeResponse } from "../../services/resumeService";
 import { localDayString } from "../../services/jobService";
 import { dayLabel } from "@/lib/time";
 
-export type GenerateProgressStep = "title" | "jd-requirements" | "summary" | "skills" | "experience" | "ats";
+export type GenerateProgressStep = GenerationStep;
 
 export type GenerateProgress = {
   step: GenerateProgressStep;
@@ -35,15 +36,9 @@ export const SORT_OPTIONS: Array<{ key: SortKey; label: string }> = [
   { key: "status", label: "Status" },
 ];
 
+/** The provider of a resume's model ("anthropic/…" → anthropic; legacy "claude" too). */
 function normalizeResumeProvider(aiModel?: string, aiVersion?: string): string {
-  if (!aiModel) {
-    if (aiVersion?.startsWith("anthropic/")) return "anthropic";
-    if (aiVersion?.startsWith("openai/")) return "openai";
-    return "other";
-  }
-  if (aiModel === "claude") return "anthropic";
-  if (aiModel === "openai") return "openai";
-  return aiModel.split("/")[0] || aiModel;
+  return resolveApiModelId(aiModel ?? "", aiVersion ?? "").split("/")[0] || "other";
 }
 
 const isRejected = (resume: ResumeResponse) => !!resume.job?.failedAt;

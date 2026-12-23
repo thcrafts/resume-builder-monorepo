@@ -1,4 +1,6 @@
 import { toast } from "react-toastify";
+import { readStored, writeStored } from "../lib/storage";
+import { errorData, errorMessage } from "../lib/apiError";
 import { ActionToast } from "../components/common/ActionToast";
 import {
   checkResumeFolder,
@@ -91,14 +93,6 @@ async function hasWriteAccess(folder: BrowserFolder, mayAsk: boolean): Promise<b
   return (await folder.requestPermission(opts)) === "granted";
 }
 
-function errorData(error: unknown): { code?: string; message?: string; folder?: string } {
-  const data = (error as { response?: { data?: unknown } })?.response?.data;
-  if (data && typeof data === "object") {
-    const d = data as { code?: string; message?: string | string[]; folder?: string };
-    return { ...d, message: Array.isArray(d.message) ? d.message.join(", ") : d.message };
-  }
-  return { message: error instanceof Error ? error.message : undefined };
-}
 
 // ---- saving ------------------------------------------------------------------
 
@@ -130,14 +124,14 @@ async function saveThroughApp(id: string, kind: FolderFileKind, options: SaveOpt
             toast.dismiss(toastId);
             void checkResumeFolder(data.folder, true)
               .then(() => saveThroughApp(id, kind, options))
-              .catch((e: unknown) => toast.error(errorData(e).message || "Could not create the folder"));
+              .catch((e: unknown) => toast.error(errorMessage(e, "Could not create the folder")));
           }}
         />,
         { autoClose: false },
       );
       return { mode: "failed" };
     }
-    toast.error(data.message || "Could not save the resume to its folder");
+    toast.error(errorMessage(error, "Could not save the resume to its folder"));
     return { mode: "failed" };
   }
 }
@@ -253,19 +247,15 @@ export async function saveResumeFile(
 const AUTO_SAVE_KEY = "autoSaveResumeIds";
 
 function readAutoSave(): string[] {
-  try {
-    const list = JSON.parse(localStorage.getItem(AUTO_SAVE_KEY) ?? "[]") as unknown;
-    return Array.isArray(list) ? list.filter((x): x is string => typeof x === "string") : [];
-  } catch {
-    return [];
-  }
+  const list = readStored<unknown>(AUTO_SAVE_KEY, []);
+  return Array.isArray(list) ? list.filter((x): x is string => typeof x === "string") : [];
 }
 
 /** Save this resume's PDF automatically when its generation finishes. */
 export function markForAutoSave(id: string): void {
   const list = readAutoSave().filter((x) => x !== id);
   list.push(id);
-  localStorage.setItem(AUTO_SAVE_KEY, JSON.stringify(list.slice(-50)));
+  writeStored(AUTO_SAVE_KEY, list.slice(-50));
 }
 
 /**
@@ -276,7 +266,7 @@ export async function takeAutoSave(id: string): Promise<boolean> {
   const take = () => {
     const list = readAutoSave();
     if (!list.includes(id)) return false;
-    localStorage.setItem(AUTO_SAVE_KEY, JSON.stringify(list.filter((x) => x !== id)));
+    writeStored(AUTO_SAVE_KEY, list.filter((x) => x !== id));
     return true;
   };
   const locks = (navigator as Navigator & {

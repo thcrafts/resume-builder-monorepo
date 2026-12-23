@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNo
 import { clearSession, getApiBaseUrl, getDefaults, getToken, getUser } from '../background/storage';
 import { discoverLanApiBases } from '../shared/lan';
 import { tokenOverlap } from '../shared/fuzzy';
+import { webAppUrl } from './webAppUrl';
 import {
   DEFAULT_API_BASE_URL,
   DEFAULT_APPLY_DEFAULTS,
@@ -65,18 +66,6 @@ function send<T>(message: unknown, timeoutMs = 25000): Promise<T> {
   });
 }
 
-/** The web app next to this API (port 3001 → 5173), for things only it does. */
-function webAppUrl(apiBaseUrl: string, path: string): string {
-  try {
-    const url = new URL(apiBaseUrl);
-    if (url.port === '3001') url.port = '5173';
-    url.pathname = path;
-    url.search = '';
-    return url.toString();
-  } catch {
-    return `http://localhost:5173${path}`;
-  }
-}
 
 const shortDate = (iso?: string | null) =>
   iso ? new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '';
@@ -206,7 +195,7 @@ function Step({
 
 export function Popup() {
   const [booted, setBooted] = useState(false);
-  const [token, setToken] = useState<string | null>(null);
+  const [signedIn, setSignedIn] = useState(false);
   const [user, setUser] = useState<SessionUser | null>(null);
   const [view, setView] = useState<View>('apply');
   const [error, setError] = useState('');
@@ -266,19 +255,34 @@ export function Popup() {
 
   useEffect(() => {
     void (async () => {
-      const [url, tok, usr, defs] = await Promise.all([getApiBaseUrl(), getToken(), getUser(), getDefaults()]);
-      setApiBaseUrl(url);
-      setToken(tok);
-      setUser(usr);
-      setDefaults(defs);
-      setBooted(true);
-      if (tok) void loadApply();
-      else {
+      let tok: string | null = null;
+      let url = '';
+      try {
+        let usr: Awaited<ReturnType<typeof getUser>>;
+        let defs: Awaited<ReturnType<typeof getDefaults>>;
+        [url, tok, usr, defs] = await Promise.all([getApiBaseUrl(), getToken(), getUser(), getDefaults()]);
+        setApiBaseUrl(url);
+        setSignedIn(!!tok);
+        setUser(usr);
+        setDefaults(defs);
+      } catch (e) {
+        setError(friendly(e));
+      } finally {
+        // Never leave the popup on its spinner.
+        setBooted(true);
+      }
+      if (tok) {
+        void loadApply();
+        return;
+      }
+      try {
         // Find the server quietly so sign-in is just email + password.
         const lanBases = await discoverLanApiBases();
         const probe = await send<{ apiBaseUrl?: string }>({ type: 'PROBE_API', apiBaseUrl: url, lanBases }, 12000).catch(() => null);
         if (probe?.apiBaseUrl) setApiBaseUrl(probe.apiBaseUrl);
         else setShowServer(true);
+      } catch {
+        setShowServer(true);
       }
     })();
     void chrome.commands.getAll().then(setShortcuts).catch(() => undefined);
@@ -370,7 +374,7 @@ export function Popup() {
       if (res.apiBaseUrl) setApiBaseUrl(res.apiBaseUrl);
       setPassword('');
       setUser(res.user ?? null);
-      setToken('signed-in');
+      setSignedIn(true);
       void loadApply();
     } catch (err) {
       setError(friendly(err));
@@ -424,7 +428,7 @@ export function Popup() {
   async function signOut() {
     await clearSession();
     await send({ type: 'RESET_CAPTURE' }).catch(() => undefined);
-    setToken(null);
+    setSignedIn(false);
     setUser(null);
     setCapture(null);
     setResumes([]);
@@ -441,7 +445,7 @@ export function Popup() {
     );
   }
 
-  if (!token) {
+  if (!signedIn) {
     return (
       <form className="wrap" onSubmit={signIn}>
         <header className="top">

@@ -223,7 +223,7 @@ export class UsersService {
     user.resumeSettings = resolveResumeSettings({
       ...(user.resumeSettings ? { ...user.resumeSettings } : {}),
       ...resumeSettings,
-    } as Partial<ResumeSettings>) as UserDocument['resumeSettings'];
+    } as Partial<ResumeSettings>);
   }
 
   async getApiKeysForUser(userId: string): Promise<{
@@ -314,6 +314,14 @@ export class UsersService {
     const user = await this.userModel.findByIdAndDelete(id).exec();
     if (!user) {
       throw new NotFoundException(`User with ID ${id} not found`);
+    }
+    // The user's own data goes with them (models registered by the resumes,
+    // jobs and usage modules on the same connection).
+    for (const name of ['Resume', 'JobApplication', 'AiUsage']) {
+      const model = this.userModel.db.models[name] as
+        | Model<unknown>
+        | undefined;
+      await model?.deleteMany({ userId: id }).exec();
     }
     return { message: `User with ID ${id} has been deleted` };
   }

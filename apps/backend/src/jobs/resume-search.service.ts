@@ -4,6 +4,9 @@ import { Model, Types } from 'mongoose';
 
 import { Resume } from '../resumes/schemas/resume.schema';
 import { normalizeCompany, normalizeTitle } from './match';
+
+/** Resumes scanned when the search index is unavailable. */
+const RESUME_SCAN_LIMIT = 2000;
 import {
   type TypesenseSearch,
   type TypesenseSearchResult,
@@ -283,6 +286,56 @@ export class ResumeSearchService implements OnModuleInit {
     } catch {
       return null;
     }
+  }
+
+  /**
+   * This user's resumes for the same company and job title (normalized:
+   * "Acme, Inc." = "ACME"), from the index when it answers, else from the
+   * newest RESUME_SCAN_LIMIT resumes in MongoDB. `projection` fields are
+   * returned; companyName and roleType are always included.
+   */
+  async findSameCompanyAndTitle<T extends { _id: unknown }>(
+    userId: string,
+    company: string,
+    title: string,
+    options: { projection: Record<string, number>; statuses?: string[] },
+  ): Promise<(T & { companyName?: string; roleType?: string })[]> {
+    const c = normalizeCompany(company);
+    const t = normalizeTitle(title);
+    if (!c || !t) return [];
+    const statusFilter = options.statuses
+      ? { status: { $in: options.statuses } }
+      : {};
+    const projection = { ...options.projection, companyName: 1, roleType: 1 };
+    const ids = await this.sameCompanyAndTitle(userId, company, title).catch(
+      () => null,
+    );
+    type Row = T & { companyName?: string; roleType?: string };
+    const rows: Row[] = ids
+      ? ids.length
+        ? await this.resumeModel
+            .find<Row>(
+              {
+                _id: { $in: ids },
+                userId,
+                ...statusFilter,
+              },
+              projection,
+            )
+            .lean<Row[]>()
+            .exec()
+        : []
+      : await this.resumeModel
+          .find<Row>({ userId, ...statusFilter }, projection)
+          .sort({ createdAt: -1 })
+          .limit(RESUME_SCAN_LIMIT)
+          .lean<Row[]>()
+          .exec();
+    return rows.filter(
+      (r) =>
+        normalizeCompany(r.companyName ?? '') === c &&
+        normalizeTitle(r.roleType ?? '') === t,
+    );
   }
 
   /** Exact company + title matches for "applied before", or null to fall back. */

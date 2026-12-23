@@ -54,6 +54,16 @@ Auth header for protected routes: `Authorization: Bearer <access_token>`.
 | `DELETE` | `/api/resumes/bulk/delete` | JWT | Body `{ ids: string[] }` |
 | `DELETE` | `/api/resumes/:id` | JWT | Delete resume |
 
+### Errors and limits
+
+- Request bodies and `:id` params are validated: a malformed id or a wrong
+  value type is **400** (with the reason), never a 500. Unknown body fields are
+  ignored (a profile update can't change `role` or `email`).
+- Rate limits per signed-in user (or per client address before sign-in), per
+  minute: login / register 10, reveal API key 5, generate / extract job
+  posting / answer questions 30, open a job 60. Over the limit: **429** with
+  `Retry-After`.
+
 ### Generate body
 
 ```json
@@ -140,7 +150,7 @@ Connect to the Nest origin (via Vite proxy `/socket.io` in local dev). CORS foll
 
 | Direction | Event | Payload | When |
 |-----------|-------|---------|------|
-| Server → clients | `generate:progress` | `{ id, step, index?, total? }` | A generation step started (`step`, in order: `jd-requirements`, `experience`, `title` (headline), `summary`, `ats`; `index`/`total` for experience) |
+| Server → clients | `generate:progress` | `{ id, step, index?, total? }` | A generation step started (`step`, in order: `jd-requirements`, `experience`, `title` (headline), `summary` and `skills` (in parallel), `ats`; `index`/`total` for experience) |
 | Server → clients | `generate:done` | `{ id: string }` | AI resume completed |
 | Server → clients | `generate:failed` | `{ id: string, message?: string }` | AI resume failed |
 

@@ -1,4 +1,5 @@
 import * as React from "react";
+import { readRaw, writeRaw } from "../../lib/storage";
 import type { ToastPosition } from "react-toastify";
 
 export type AlertPosition = Extract<
@@ -36,7 +37,7 @@ const isAlertPosition = (value: string | null): value is AlertPosition =>
   value === "bottom-right";
 
 const getInitialPosition = (): AlertPosition => {
-  const stored = localStorage.getItem(ALERT_POSITION_STORAGE_KEY);
+  const stored = readRaw(ALERT_POSITION_STORAGE_KEY);
   return isAlertPosition(stored) ? stored : DEFAULT_ALERT_POSITION;
 };
 
@@ -48,7 +49,7 @@ const ToastPositionProvider: React.FC<React.PropsWithChildren> = ({
 
   const setPosition = React.useCallback((nextPosition: AlertPosition) => {
     setPositionState(nextPosition);
-    localStorage.setItem(ALERT_POSITION_STORAGE_KEY, nextPosition);
+    writeRaw(ALERT_POSITION_STORAGE_KEY, nextPosition);
   }, []);
 
   const value = React.useMemo(

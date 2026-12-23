@@ -1,6 +1,10 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Types, Schema as MongooseSchema } from 'mongoose';
-import { HEADLINE_MODES, type HeadlineMode } from '@resume-builder/shared';
+import {
+  HEADLINE_MODES,
+  type HeadlineMode,
+  DEFAULT_AI_VERSION,
+} from '@resume-builder/shared';
 
 // Define question schema without _id
 const QuestionSchema = new MongooseSchema(
@@ -28,7 +32,7 @@ export class Resume {
   @Prop({ required: false })
   aiModel?: string;
 
-  @Prop({ required: false, default: 'anthropic/claude-sonnet-4.6' })
+  @Prop({ required: false, default: DEFAULT_AI_VERSION })
   aiVersion?: string;
 
   @Prop({
@@ -42,8 +46,6 @@ export class Resume {
   resumeJson?: Record<string, unknown>;
 
   @Prop({ required: false })
-  conversationId?: string;
-
   @Prop({
     required: false,
     enum: ['in_progress', 'completed', 'failed'],
@@ -56,6 +58,10 @@ export class Resume {
 
   @Prop({ type: MongooseSchema.Types.Mixed, required: false })
   generationMeta?: Record<string, unknown>;
+
+  /** Set by the startup ATS backfill when a resume can't be scored. */
+  @Prop({ required: false })
+  atsUnscorable?: boolean;
 
   @Prop({ required: false })
   coverLetter?: string;
@@ -81,3 +87,7 @@ export class Resume {
 export const ResumeSchema = SchemaFactory.createForClass(Resume);
 ResumeSchema.index({ userId: 1, createdAt: -1 });
 ResumeSchema.index({ userId: 1, updatedAt: 1 });
+// In-progress counts (concurrency cap, restart recovery), reuse by status,
+// and the resumes of a board job — all scoped to one user.
+ResumeSchema.index({ userId: 1, status: 1 });
+ResumeSchema.index({ userId: 1, jobId: 1, status: 1 });

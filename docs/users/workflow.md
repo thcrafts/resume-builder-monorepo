@@ -88,7 +88,7 @@ sequenceDiagram
 | `apps/backend/src/users/dto/create-user.dto.ts` | Admin create |
 | `apps/backend/src/users/dto/reveal-api-keys.dto.ts` | Password for reveal |
 | `apps/backend/src/crypto/encryption.service.ts` | AES-256-GCM + scrypt |
-| `apps/backend/src/ai/resume-settings.ts` | Defaults / skill categories |
+| `packages/shared/src/resume-settings.ts` | Defaults / skill categories |
 | `packages/shared/src/resume-settings.ts` | Shared `resolveResumeSettings` |
 | `apps/frontend/src/pages/profile/index.tsx` | Settings UI |
 | `apps/frontend/src/pages/users/index.tsx` | Admin users page |

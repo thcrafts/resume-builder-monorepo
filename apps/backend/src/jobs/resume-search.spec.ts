@@ -15,7 +15,7 @@ describe('ResumeSearchService.toDoc', () => {
       status: 'completed',
       jobId: 'job1',
       createdAt: new Date('2026-11-26T10:00:00Z'),
-    } as never);
+    });
     expect(doc).toEqual({
       id: String(_id),
       userId: String(userId),
@@ -36,7 +36,7 @@ describe('ResumeSearchService.toDoc', () => {
       companyName: 'Acme',
       roleType: 'Engineer',
       createdAt: new Date(),
-    } as never);
+    });
     expect(doc).not.toHaveProperty('status');
     expect(doc).not.toHaveProperty('jobId');
   });

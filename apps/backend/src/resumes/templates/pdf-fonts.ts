@@ -12,24 +12,40 @@ interface PdfFonts extends FontNames {
   fallback: FontNames;
 }
 
-const files: Record<FontFamily, FontNames> = {
+/**
+ * The templates are designed for Calibri, Arial and Cambria. Those are
+ * Microsoft fonts that may not be redistributed, so their metric-compatible
+ * open equivalents are bundled instead (same widths, so the layout and page
+ * breaks match): Carlito, Liberation Sans and Caladea, under the SIL Open
+ * Font License (OFL.txt in each folder).
+ */
+const bundled: Record<FontFamily, { directory: string; files: FontNames }> = {
   Calibri: {
-    regular: 'calibri-regular.ttf',
-    bold: 'calibri-bold.ttf',
-    italic: 'calibri-italic.ttf',
-    boldItalic: 'calibri-bold-italic.ttf',
+    directory: 'carlito',
+    files: {
+      regular: 'Carlito-Regular.ttf',
+      bold: 'Carlito-Bold.ttf',
+      italic: 'Carlito-Italic.ttf',
+      boldItalic: 'Carlito-BoldItalic.ttf',
+    },
   },
   Arial: {
-    regular: 'ARIAL.TTF',
-    bold: 'ARIALBD.TTF',
-    italic: 'ARIALI.TTF',
-    boldItalic: 'ARIALBI.TTF',
+    directory: 'liberation-sans',
+    files: {
+      regular: 'LiberationSans-Regular.ttf',
+      bold: 'LiberationSans-Bold.ttf',
+      italic: 'LiberationSans-Italic.ttf',
+      boldItalic: 'LiberationSans-BoldItalic.ttf',
+    },
   },
   Cambria: {
-    regular: 'Cambria.ttf',
-    bold: 'Cambria-Bold.ttf',
-    italic: 'Cambria-Italic.ttf',
-    boldItalic: 'Cambria-BoldItalic.ttf',
+    directory: 'caladea',
+    files: {
+      regular: 'Caladea-Regular.ttf',
+      bold: 'Caladea-Bold.ttf',
+      italic: 'Caladea-Italic.ttf',
+      boldItalic: 'Caladea-BoldItalic.ttf',
+    },
   },
 };
 
@@ -66,11 +82,11 @@ export function findPdfFonts(family: FontFamily): PdfFonts {
     process.cwd(),
     'assets',
     'fonts',
-    family.toLowerCase(),
+    bundled[family].directory,
   );
   if (existsSync(directory)) {
     for (const style of styles) {
-      const file = join(directory, files[family][style]);
+      const file = join(directory, bundled[family].files[style]);
       if (existsSync(file)) {
         fonts.paths[style] = file;
         fonts[style] = fontNames[style];

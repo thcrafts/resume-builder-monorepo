@@ -56,15 +56,18 @@ import {
 import { sendAttachment } from '../common/download-headers';
 import { formatAiProviderError } from '../ai/format-ai-error';
 import {
-  coverLetterFileName,
-  coverLetterUploadName,
-  resumeFileName,
+  downloadFileName,
+  messageFromBody,
   resolveHeadlineMode,
   uploadFileName,
 } from '@resume-builder/shared';
 import { isLocalRequest } from '../common/local-request';
 import { ResumeFolderService } from './resume-folder.service';
+import { ParseObjectIdPipe } from '../common/object-id.pipe';
+import { AiSpendLimit, RequestThrottlerGuard } from '../common/throttle';
+import { folderCheckSchema } from './dto/folder-check.dto';
 import { JobApplicationsService } from '../jobs/job-applications.service';
+import { sanitizeResumeJson, sendSseOnce } from './resume-json';
 
 @Controller('resumes')
 export class ResumesController {
@@ -100,13 +103,14 @@ export class ResumesController {
   @Post('folder/check')
   async checkFolder(
     @Request() req: AuthedRequest,
-    @Body() body: { path?: string; create?: boolean },
+    @Body(new ZodValidationPipe(folderCheckSchema))
+    body: { path?: string; create?: boolean },
   ) {
     this.assertLocal(req);
     return this.resumeFolder.check(
       req.user._id,
-      typeof body?.path === 'string' ? body.path : undefined,
-      body?.create === true,
+      body.path,
+      body.create === true,
     );
   }
 
@@ -159,7 +163,8 @@ export class ResumesController {
     sendAttachment(res, 'application/pdf', filename, pdfBuffer);
   }
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RequestThrottlerGuard)
+  @AiSpendLimit()
   @Post('generate')
   @UsePipes(new ZodValidationPipe(generateResumeSchema))
   async generate(
@@ -203,20 +208,20 @@ export class ResumesController {
           await this.resumesService.retryResume(
             existing.resumeId,
             req.user._id,
-            req.user.name,
-            req.user.template,
           );
-          res.write(
-            `data: ${JSON.stringify({ type: 'started', resumeId: existing.resumeId, retried: true })}\n\n`,
-          );
-          res.end();
+          sendSseOnce(res, {
+            type: 'started',
+            resumeId: existing.resumeId,
+            retried: true,
+          });
           return;
         }
         if (existing) {
-          res.write(
-            `data: ${JSON.stringify({ type: 'existing', resumeId: existing.resumeId, status: existing.status })}\n\n`,
-          );
-          res.end();
+          sendSseOnce(res, {
+            type: 'existing',
+            resumeId: existing.resumeId,
+            status: existing.status,
+          });
           return;
         }
       }
@@ -239,23 +244,15 @@ export class ResumesController {
       // The job is marked applied when generation completes (ResumeGenerationService).
 
       // Send resume ID immediately so frontend can redirect
-      res.write(
-        `data: ${JSON.stringify({
-          type: 'started',
-          resumeId: resumeRecord._id.toString(),
-        })}\n\n`,
-      );
-      res.end();
+      sendSseOnce(res, {
+        type: 'started',
+        resumeId: resumeRecord._id.toString(),
+      });
 
       // Generate in the background; the record is updated when done and the
       // client hears about it over the socket (PDFs are rendered on download).
       this.resumeGenerationService
-        .generateResume(
-          resumeRecord._id.toString(),
-          req.user._id,
-          req.user.name,
-          req.user.template,
-        )
+        .generateResume(resumeRecord._id.toString(), req.user._id)
         .catch((error) => {
           // generateResume already marked the resume failed.
           this.logger.error(
@@ -268,29 +265,18 @@ export class ResumesController {
         | { getResponse?: () => unknown; message?: string }
         | null
         | undefined;
-      const response =
+      const body =
         typeof err?.getResponse === 'function' ? err.getResponse() : undefined;
-      const rawMessage =
-        (typeof response === 'object' &&
-        response !== null &&
-        'message' in response
-          ? (response as { message?: string | string[] }).message
-          : undefined) || err?.message;
-      const message = Array.isArray(rawMessage)
-        ? rawMessage.join(', ')
-        : rawMessage || 'Failed to generate resume';
-
-      res.write(
-        `data: ${JSON.stringify({
-          type: 'error',
-          message,
-        })}\n\n`,
-      );
-      res.end();
+      sendSseOnce(res, {
+        type: 'error',
+        message:
+          messageFromBody(body) || err?.message || 'Failed to generate resume',
+      });
     }
   }
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RequestThrottlerGuard)
+  @AiSpendLimit()
   @Post('extract-job-posting')
   @UsePipes(new ZodValidationPipe(extractJobPostingSchema))
   async extractJobPosting(
@@ -312,16 +298,7 @@ export class ResumesController {
     @Body() fromJsonDto: FromJsonDto,
     @Res() res: Response,
   ) {
-    const json = { ...fromJsonDto.jsonContent };
-    if (json.cover_letter) {
-      delete json.cover_letter;
-    }
-
-    if (json.contact?.email?.includes('](mailto:')) {
-      json.contact.email =
-        json.contact.email.match(/\[([^\]]+)\]\(mailto:[^)]+\)/)?.[1] ??
-        json.contact.email;
-    }
+    const json = sanitizeResumeJson(fromJsonDto.jsonContent);
 
     const application =
       !fromJsonDto.resumeId && fromJsonDto.jobId
@@ -362,7 +339,6 @@ export class ResumesController {
           fromJsonDto.jobDescription,
           json,
           req.user.template,
-          undefined,
           'completed',
           fromJsonDto.aiModel,
           fromJsonDto.aiVersion,
@@ -385,7 +361,8 @@ export class ResumesController {
     sendAttachment(res, 'application/pdf', filename, pdfBuffer);
   }
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RequestThrottlerGuard)
+  @AiSpendLimit()
   @Post('answer-questions')
   @UsePipes(new ZodValidationPipe(answerQuestionsSchema))
   async answerQuestions(
@@ -460,7 +437,7 @@ export class ResumesController {
   @Get(':id/download')
   async downloadResume(
     @Request() req: AuthedRequest,
-    @Param('id') id: string,
+    @Param('id', ParseObjectIdPipe) id: string,
     @Query('name') name: string | undefined,
     @Res() res: Response,
   ) {
@@ -474,10 +451,11 @@ export class ResumesController {
     );
     // The web app's files are just the account name ("Eric Wang.pdf");
     // `?name=full` (the extension's saved copies) adds role and company.
-    const filename =
-      name === 'full'
-        ? resumeFileName(req.user.name, roleType, companyName)
-        : uploadFileName(req.user.name);
+    const filename = downloadFileName(
+      'resume',
+      req.user.name,
+      name === 'full' ? { role: roleType, company: companyName } : null,
+    );
     sendAttachment(res, 'application/pdf', filename, pdfBuffer);
   }
 
@@ -490,7 +468,7 @@ export class ResumesController {
   @Post(':id/save-to-folder')
   async saveToFolder(
     @Request() req: AuthedRequest,
-    @Param('id') id: string,
+    @Param('id', ParseObjectIdPipe) id: string,
     @Query('kind') kind: string | undefined,
     @Query('name') name: string | undefined,
   ) {
@@ -506,13 +484,11 @@ export class ResumesController {
 
   @UseGuards(JwtAuthGuard)
   @Post(':id/retry')
-  async retry(@Request() req: AuthedRequest, @Param('id') id: string) {
-    await this.resumesService.retryResume(
-      id,
-      req.user._id,
-      req.user.name,
-      req.user.template,
-    );
+  async retry(
+    @Request() req: AuthedRequest,
+    @Param('id', ParseObjectIdPipe) id: string,
+  ) {
+    await this.resumesService.retryResume(id, req.user._id);
 
     return { message: 'Resume generation restarted' };
   }
@@ -522,21 +498,15 @@ export class ResumesController {
   @UsePipes(new ZodValidationPipe(regenerateResumeSchema))
   async regenerate(
     @Request() req: AuthedRequest,
-    @Param('id') id: string,
+    @Param('id', ParseObjectIdPipe) id: string,
     @Body() regenerateDto: RegenerateResumeDto,
   ) {
     // Model options apply to this run. Headline tailoring is saved on the resume.
-    await this.resumesService.retryResume(
-      id,
-      req.user._id,
-      req.user.name,
-      req.user.template,
-      {
-        mode: regenerateDto.mode,
-        model: regenerateDto.model,
-        headlineMode: regenerateDto.headlineMode,
-      },
-    );
+    await this.resumesService.retryResume(id, req.user._id, {
+      mode: regenerateDto.mode,
+      model: regenerateDto.model,
+      headlineMode: regenerateDto.headlineMode,
+    });
 
     return { message: 'Resume regeneration started' };
   }
@@ -545,7 +515,7 @@ export class ResumesController {
   @Get(':id/download-cover-letter')
   async downloadCoverLetter(
     @Request() req: AuthedRequest,
-    @Param('id') id: string,
+    @Param('id', ParseObjectIdPipe) id: string,
     @Query('format') format: string | undefined,
     @Query('name') name: string | undefined,
     @Res() res: Response,
@@ -556,9 +526,12 @@ export class ResumesController {
       req.user._id,
     );
     const fileName = (userName: string, extension: string) =>
-      name === 'full'
-        ? coverLetterFileName(userName, roleType, companyName, extension)
-        : coverLetterUploadName(userName, extension);
+      downloadFileName(
+        'cover-letter',
+        userName,
+        name === 'full' ? { role: roleType, company: companyName } : null,
+        extension,
+      );
 
     if (normalizedFormat === 'txt') {
       const { coverLetterText, userName } =
@@ -614,14 +587,22 @@ export class ResumesController {
 
   @UseGuards(JwtAuthGuard)
   @Get(':id/job-description')
-  jobDescription(@Request() req: AuthedRequest, @Param('id') id: string) {
+  jobDescription(
+    @Request() req: AuthedRequest,
+    @Param('id', ParseObjectIdPipe) id: string,
+  ) {
     return this.resumesService.jobDescription(id, req.user._id);
   }
 
   @UseGuards(JwtAuthGuard)
   @Get(':id')
-  async findOne(@Request() req: AuthedRequest, @Param('id') id: string) {
-    return this.resumesService.findOne(id, req.user._id);
+  async findOne(
+    @Request() req: AuthedRequest,
+    @Param('id', ParseObjectIdPipe) id: string,
+  ) {
+    const resume = await this.resumesService.findOne(id, req.user._id);
+    if (!resume) throw new NotFoundException('Resume not found');
+    return resume;
   }
 
   @UseGuards(JwtAuthGuard)
@@ -629,7 +610,7 @@ export class ResumesController {
   @UsePipes(new ZodValidationPipe(updateResumeSchema))
   async update(
     @Request() req: AuthedRequest,
-    @Param('id') id: string,
+    @Param('id', ParseObjectIdPipe) id: string,
     @Body() updateResumeDto: UpdateResumeDto,
   ) {
     return this.resumesService.updateResumeMetadata(
@@ -655,7 +636,10 @@ export class ResumesController {
 
   @UseGuards(JwtAuthGuard)
   @Delete(':id')
-  async delete(@Request() req: AuthedRequest, @Param('id') id: string) {
+  async delete(
+    @Request() req: AuthedRequest,
+    @Param('id', ParseObjectIdPipe) id: string,
+  ) {
     await this.resumesService.delete(id, req.user._id);
     return { message: 'Resume deleted successfully' };
   }

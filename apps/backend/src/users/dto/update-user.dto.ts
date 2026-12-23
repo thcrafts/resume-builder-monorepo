@@ -1,3 +1,4 @@
+import type { ResumeTemplateId } from '@resume-builder/shared';
 import type { HeadlineMode, ResumeSettings } from '@resume-builder/shared';
 import type {
   CandidateProfileData,
@@ -10,7 +11,7 @@ export class UpdateUserDto {
   name?: string;
   password?: string;
   role?: 'user' | 'admin';
-  template?: 'template1';
+  template?: ResumeTemplateId;
   instructions?: string;
   questionsPrompt?: string;
   coverLetterPrompt?: string;

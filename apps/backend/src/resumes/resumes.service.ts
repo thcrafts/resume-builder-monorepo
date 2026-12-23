@@ -23,18 +23,12 @@ import {
 import { computeStoredResumeAts } from './resume-ats.service';
 import type { FromJsonDto } from './dto/from-json.dto';
 import { ResumeSearchService } from '../jobs/resume-search.service';
-import { normalizeCompany, normalizeTitle } from '../jobs/match';
 import { withAiUsage } from '../openrouter/usage-context';
 
 /** Resume list row: heavy fields are loaded on demand. */
 type ResumeListItem = Omit<
   Resume,
-  | 'resumeJson'
-  | 'jobDescription'
-  | 'coverLetter'
-  | 'answers'
-  | 'generationMeta'
-  | 'conversationId'
+  'resumeJson' | 'jobDescription' | 'coverLetter' | 'answers' | 'generationMeta'
 > & {
   _id: Types.ObjectId;
   hasCoverLetter: boolean;
@@ -59,7 +53,10 @@ import {
 } from './templates';
 import { AiService } from '../ai/ai.service';
 import { UsersService } from '../users/users.service';
-import { getResumePdfSettings } from '@resume-builder/shared';
+import {
+  getResumePdfSettings,
+  DEFAULT_AI_VERSION,
+} from '@resume-builder/shared';
 import { formatAiProviderError } from '../ai/format-ai-error';
 import { CoverLetterPdfService } from './cover-letter-pdf.service';
 import {
@@ -68,11 +65,13 @@ import {
 } from './resume-generation.service';
 import {
   isValidTemplate,
+  type ResumeTemplateId,
   MISSING_OPENROUTER_KEY_MESSAGE,
   MAX_CONCURRENT_RESUME_GENERATIONS,
   resolveHeadlineMode,
   type HeadlineMode,
 } from '@resume-builder/shared';
+import { sanitizeResumeJson } from './resume-json';
 
 const SAMPLE_RESUME_JSON_PATH = join(
   process.cwd(),
@@ -83,6 +82,17 @@ const SAMPLE_RESUME_JSON_PATH = join(
 
 export const INTERRUPTED_BY_RESTART_MESSAGE =
   'Generation was interrupted by a server restart. Retry it.';
+
+/** Resume PDF templates by the id users choose in Settings. */
+const PDF_TEMPLATES = {
+  template1: ResumePDFTemplate1,
+  template2: ResumePDFTemplate2,
+  template3: ResumePDFTemplate3,
+  template4: ResumePDFTemplate4,
+  template5: ResumePDFTemplate5,
+  template6: ResumePDFTemplate6,
+  template7: ResumePDFTemplate7,
+} satisfies Record<ResumeTemplateId, unknown>;
 
 @Injectable()
 export class ResumesService implements OnApplicationBootstrap {
@@ -194,8 +204,6 @@ export class ResumesService implements OnApplicationBootstrap {
   async retryResume(
     resumeId: string,
     userId: string,
-    userName: string,
-    userTemplate?: string,
     overrides?: GenerationOverrides,
   ): Promise<void> {
     const resume = await this.resumeModel
@@ -238,7 +246,7 @@ export class ResumesService implements OnApplicationBootstrap {
     }
 
     this.resumeGenerationService
-      .generateResume(resumeId, userId, userName, userTemplate, overrides)
+      .generateResume(resumeId, userId, overrides)
       .catch((error) => {
         // generateResume already marked the resume failed.
         this.logger.error(
@@ -255,7 +263,6 @@ export class ResumesService implements OnApplicationBootstrap {
     jobDescription: string,
     json: ResumeData,
     userTemplate?: string,
-    conversationId?: string,
     status: string = 'completed',
     aiModel?: string,
     aiVersion?: string,
@@ -275,7 +282,6 @@ export class ResumesService implements OnApplicationBootstrap {
       roleType,
       jobDescription,
       resumeJson: json,
-      conversationId: conversationId,
       status: status,
       aiModel,
       aiVersion,
@@ -457,44 +463,19 @@ export class ResumesService implements OnApplicationBootstrap {
   }
 
   /**
-   * Update resume with generated data and mark as completed
+   * Save generated data and mark the resume completed. PDFs are rendered on
+   * download, from the stored JSON and the user's current template.
    */
   async updateResumeWithGeneratedData(
     resumeId: string,
     userId: string,
-    userName: string,
     json: ResumeData,
-    userTemplate?: string,
-    conversationId?: string,
     aiModel?: string,
     aiVersion?: string,
     generationMeta?: Record<string, unknown>,
-    coverLetter?: string,
   ) {
-    const pdfSettings = await this.getResumePdfSettingsForUser(userId);
-    const pdfBuffer = await this.generatePDF(
-      json,
-      userTemplate || 'template1',
-      pdfSettings,
-    );
-
-    // Prepare cover letter if provided
-    let coverLetterText: string | undefined;
-
-    if (coverLetter) {
-      // Ensure it's a string and format newlines
-      coverLetterText = coverLetter;
-      if (typeof coverLetterText !== 'string') {
-        coverLetterText = String(coverLetterText);
-      }
-      // Replace escaped newlines with actual newlines if they exist
-      coverLetterText = coverLetterText.replace(/\\n/g, '\n');
-    }
-
-    // Update the resume record
     const updateData: Record<string, unknown> = {
       resumeJson: json,
-      conversationId: conversationId,
       status: 'completed',
     };
 
@@ -506,11 +487,6 @@ export class ResumesService implements OnApplicationBootstrap {
     }
     if (generationMeta) {
       updateData.generationMeta = generationMeta;
-    }
-
-    // Only update coverLetter if provided
-    if (coverLetterText) {
-      updateData.coverLetter = coverLetterText;
     }
 
     const resume = await this.resumeModel
@@ -525,7 +501,7 @@ export class ResumesService implements OnApplicationBootstrap {
       throw new NotFoundException('Resume not found');
     }
 
-    return { resume, pdfBuffer, userName };
+    return resume;
   }
 
   /**
@@ -560,7 +536,7 @@ export class ResumesService implements OnApplicationBootstrap {
         jobDescription,
         questionsPrompt,
         aiModel || 'anthropic',
-        aiVersion || 'anthropic/claude-sonnet-4.6',
+        aiVersion || DEFAULT_AI_VERSION,
         apiKeys,
       ),
     );
@@ -618,8 +594,21 @@ export class ResumesService implements OnApplicationBootstrap {
     }
   }
 
-  extractEmail(str: string) {
-    return str.match(/\[([^\]]+)\]\(mailto:[^)]+\)/)?.[1] ?? str;
+  /** The bundled sample resume, read once (each preview used to re-read it). */
+  private sample?: ResumeData;
+  private sampleResume(): ResumeData {
+    if (this.sample) return this.sample;
+    if (!existsSync(SAMPLE_RESUME_JSON_PATH)) {
+      throw new NotFoundException('Sample resume JSON not found');
+    }
+    try {
+      this.sample = JSON.parse(
+        readFileSync(SAMPLE_RESUME_JSON_PATH, 'utf-8'),
+      ) as ResumeData;
+    } catch {
+      throw new BadRequestException('Failed to parse sample resume JSON');
+    }
+    return this.sample;
   }
 
   async generateTemplatePreviewPdf(
@@ -630,21 +619,9 @@ export class ResumesService implements OnApplicationBootstrap {
       throw new BadRequestException('Invalid template');
     }
 
-    if (!existsSync(SAMPLE_RESUME_JSON_PATH)) {
-      throw new NotFoundException('Sample resume JSON not found');
-    }
-
-    let sampleJson: ResumeData;
-    try {
-      sampleJson = JSON.parse(
-        readFileSync(SAMPLE_RESUME_JSON_PATH, 'utf-8'),
-      ) as ResumeData;
-    } catch {
-      throw new BadRequestException('Failed to parse sample resume JSON');
-    }
-
     const pdfBuffer = await this.generatePdfFromJson(
-      sampleJson,
+      // A copy: rendering must never change the cached sample.
+      structuredClone(this.sampleResume()),
       template,
       userId,
     );
@@ -658,20 +635,18 @@ export class ResumesService implements OnApplicationBootstrap {
     json: ResumeData,
     userTemplate?: string,
     userId?: string,
+    /** Already loaded by the caller; else read for `userId`. */
+    loadedPdfSettings?: ResumePdfSettings,
   ): Promise<Buffer> {
-    const resumeData: ResumeData = {
+    const resumeData: ResumeData = sanitizeResumeJson({
       ...json,
       skills: Array.isArray(json.skills) ? json.skills : [],
-    };
-    if (resumeData.cover_letter) {
-      delete resumeData.cover_letter;
-    }
-    if (resumeData.contact?.email?.includes('](mailto:')) {
-      resumeData.contact.email = this.extractEmail(resumeData.contact.email);
-    }
-    const pdfSettings = userId
-      ? await this.getResumePdfSettingsForUser(userId)
-      : DEFAULT_RESUME_PDF_SETTINGS;
+    });
+    const pdfSettings =
+      loadedPdfSettings ??
+      (userId
+        ? await this.getResumePdfSettingsForUser(userId)
+        : DEFAULT_RESUME_PDF_SETTINGS);
     return this.generatePDF(
       resumeData,
       userTemplate || 'template1',
@@ -691,34 +666,11 @@ export class ResumesService implements OnApplicationBootstrap {
     templateName: string = 'template1',
     pdfSettings: ResumePdfSettings = DEFAULT_RESUME_PDF_SETTINGS,
   ): Promise<Buffer> {
-    // Select template based on templateName
-    // For now, only template1 is available, but this structure allows for easy expansion
-    if (templateName === 'template1') {
-      const template = new ResumePDFTemplate1(data, pdfSettings);
-      return template.generate();
-    } else if (templateName === 'template2') {
-      const template = new ResumePDFTemplate2(data, pdfSettings);
-      return template.generate();
-    } else if (templateName === 'template3') {
-      const template = new ResumePDFTemplate3(data, pdfSettings);
-      return template.generate();
-    } else if (templateName === 'template4') {
-      const template = new ResumePDFTemplate4(data, pdfSettings);
-      return template.generate();
-    } else if (templateName === 'template5') {
-      const template = new ResumePDFTemplate5(data, pdfSettings);
-      return template.generate();
-    } else if (templateName === 'template6') {
-      const template = new ResumePDFTemplate6(data, pdfSettings);
-      return template.generate();
-    } else if (templateName === 'template7') {
-      const template = new ResumePDFTemplate7(data, pdfSettings);
-      return template.generate();
-    }
-
-    // Default to template1 if template not found
-    const template = new ResumePDFTemplate1(data, pdfSettings);
-    return template.generate();
+    // Unknown names (e.g. an old saved value) render with template 1.
+    const Template =
+      PDF_TEMPLATES[templateName as keyof typeof PDF_TEMPLATES] ??
+      ResumePDFTemplate1;
+    return new Template(data, pdfSettings).generate();
   }
 
   /**
@@ -792,7 +744,6 @@ export class ResumesService implements OnApplicationBootstrap {
             coverLetter: 0,
             answers: 0,
             generationMeta: 0,
-            conversationId: 0,
           },
         },
       ])
@@ -857,32 +808,11 @@ export class ResumesService implements OnApplicationBootstrap {
         .exec();
     }
     if (!rows.length) {
-      const c = normalizeCompany(company);
-      const t = normalizeTitle(title);
-      if (!c || !t) return null;
-      const ids = await this.resumeSearch
-        .sameCompanyAndTitle(userId, company, title)
-        .catch(() => null);
-      const candidates: Row[] = ids
-        ? ids.length
-          ? await this.resumeModel
-              .find(
-                { _id: { $in: ids }, userId, status: { $in: statuses } },
-                projection,
-              )
-              .lean()
-              .exec()
-          : []
-        : await this.resumeModel
-            .find({ userId, status: { $in: statuses } }, projection)
-            .sort({ updatedAt: -1 })
-            .limit(2000)
-            .lean()
-            .exec();
-      rows = candidates.filter(
-        (r) =>
-          normalizeCompany(r.companyName ?? '') === c &&
-          normalizeTitle(r.roleType ?? '') === t,
+      rows = await this.resumeSearch.findSameCompanyAndTitle<Row>(
+        userId,
+        company,
+        title,
+        { projection, statuses },
       );
     }
     const rank = (s?: string) =>
@@ -1008,7 +938,7 @@ export class ResumesService implements OnApplicationBootstrap {
             resume.jobDescription,
             resumeJson as unknown as Record<string, unknown>,
             aiModel,
-            resume.aiVersion || 'anthropic/claude-sonnet-4.6',
+            resume.aiVersion || DEFAULT_AI_VERSION,
             apiKeys,
             user.coverLetterPrompt,
           ),
@@ -1066,28 +996,31 @@ export class ResumesService implements OnApplicationBootstrap {
   }
 
   async downloadResumePDF(id: string, userId: string): Promise<Buffer> {
-    const resume = await this.resumeModel.findOne({ _id: id, userId }).exec();
+    // The resume and the user's template + PDF settings, in parallel.
+    const [resume, template, pdfSettings] = await Promise.all([
+      this.resumeModel.findOne({ _id: id, userId }).exec(),
+      this.usersService.findById(String(userId)).then((user) => user.template),
+      this.getResumePdfSettingsForUser(String(userId)),
+    ]);
 
     if (!resume) throw new NotFoundException(`Resume with id ${id} not found`);
 
-    const user = await this.usersService.findById(String(userId));
-    const jsonData = this.getStoredResumeJson(resume);
-
     return this.generatePdfFromJson(
-      jsonData,
-      user.template || 'template1',
+      this.getStoredResumeJson(resume),
+      template || 'template1',
       String(userId),
+      pdfSettings,
     );
   }
 
   async delete(id: string, userId: string): Promise<void> {
-    const resume = await this.resumeModel.findOne({ _id: id, userId }).exec();
-
-    if (!resume) {
+    // One scoped query: someone else's id is simply "not found".
+    const { deletedCount } = await this.resumeModel
+      .deleteOne({ _id: id, userId })
+      .exec();
+    if (!deletedCount) {
       throw new NotFoundException(`Resume with id ${id} not found`);
     }
-
-    await this.resumeModel.findByIdAndDelete(id).exec();
     await this.resumeSearch.remove([String(id)]);
   }
 
@@ -1095,30 +1028,17 @@ export class ResumesService implements OnApplicationBootstrap {
     ids: string[],
     userId: string,
   ): Promise<{ deleted: number; failed: string[] }> {
-    const failed: string[] = [];
-    let deleted = 0;
-
-    const resumes = await this.resumeModel
-      .find({ _id: { $in: ids }, userId })
+    const owned = await this.resumeModel
+      .find({ _id: { $in: ids }, userId }, { _id: 1 })
+      .lean()
       .exec();
-
-    const removed: string[] = [];
-    for (const resume of resumes) {
-      try {
-        await this.resumeModel.findByIdAndDelete(resume._id).exec();
-        removed.push(resume._id.toString());
-        deleted++;
-      } catch (error) {
-        failed.push(resume._id.toString());
-        this.logger.error(
-          `Failed to delete resume ${resume._id.toString()}: ${
-            error instanceof Error ? error.message : String(error)
-          }`,
-        );
-      }
-    }
+    const removed = owned.map(({ _id }) => String(_id));
+    if (!removed.length) return { deleted: 0, failed: [] };
+    const { deletedCount } = await this.resumeModel
+      .deleteMany({ _id: { $in: removed }, userId })
+      .exec();
     await this.resumeSearch.remove(removed);
-
-    return { deleted, failed };
+    // A row deleted between the two queries (another tab) counts as done.
+    return { deleted: deletedCount, failed: [] };
   }
 }

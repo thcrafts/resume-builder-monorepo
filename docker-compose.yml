@@ -4,6 +4,11 @@
 #   npm run infra:up            # Typesense only
 #   npm run infra:up -- --mongo # Typesense + MongoDB (fresh machines without Mongo)
 #   npm run infra:down
+#
+# Ports are published on 127.0.0.1 only (MongoDB has no password): other
+# computers on the network can't reach them. The scripts set INFRA_BIND to
+# 0.0.0.0 when Docker runs inside WSL for a Windows-side backend; set it
+# yourself only if another machine must reach them.
 name: resume-builder
 
 services:
@@ -13,7 +18,7 @@ services:
     # Host port defaults to 8118 so it does not collide with other Typesense
     # instances that commonly sit on 8108.
     ports:
-      - "${TYPESENSE_PORT:-8118}:8108"
+      - "${INFRA_BIND:-127.0.0.1}:${TYPESENSE_PORT:-8118}:8108"
     volumes:
       - typesense-data:/data
     command:
@@ -27,13 +32,18 @@ services:
       retries: 20
 
   mongo:
-    image: mongo:7
+    image: mongo:7.0
     profiles: ["mongo"]
     restart: unless-stopped
     ports:
-      - "${MONGO_PORT:-27017}:27017"
+      - "${INFRA_BIND:-127.0.0.1}:${MONGO_PORT:-27017}:27017"
     volumes:
       - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
 
 volumes:
   typesense-data:

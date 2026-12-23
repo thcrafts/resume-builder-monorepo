@@ -13,6 +13,9 @@ const KEY_SALT = 'resume-builder-api-key-encryption';
 
 @Injectable()
 export class EncryptionService {
+  /** scrypt is deliberately slow (~25 ms, blocking): derive once per secret. */
+  private derived?: { secret: string; key: Buffer };
+
   constructor(private readonly configService: ConfigService) {}
 
   private getKey(): Buffer {
@@ -20,7 +23,9 @@ export class EncryptionService {
     if (!secret) {
       throw new Error('ENCRYPTION_KEY is not configured');
     }
-    return scryptSync(secret, KEY_SALT, 32);
+    if (this.derived?.secret !== secret)
+      this.derived = { secret, key: scryptSync(secret, KEY_SALT, 32) };
+    return this.derived.key;
   }
 
   encrypt(plaintext: string): string {

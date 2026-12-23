@@ -13,6 +13,7 @@ import {
   getJob,
   getProfile,
   getResume,
+  linkResumeToJob,
   matchJob,
   saveResumeCopy,
   startResumeGeneration,
@@ -226,12 +227,23 @@ async function adoptExistingResume(
   );
 }
 
-async function safeMatch(page: PageCapture): Promise<JobMatch | null> {
-  try {
-    return await matchJob({ url: page.pageUrl, company: page.companyGuess, title: page.roleGuess });
-  } catch {
-    return null; // older server or offline: fall back to reading the page
+/**
+ * The board job for this tab. The tab's own URL first (what the popup shows),
+ * then the frame the posting was read from (e.g. an embedded Greenhouse form).
+ */
+export async function safeMatch(page: PageCapture, tabUrl?: string): Promise<JobMatch | null> {
+  const urls = [...new Set([tabUrl, page.pageUrl].filter((u): u is string => !!u))];
+  let first: JobMatch | null = null;
+  for (const url of urls) {
+    try {
+      const match = await matchJob({ url, company: page.companyGuess, title: page.roleGuess });
+      if (match.job) return match;
+      first ??= match;
+    } catch {
+      // older server or offline: fall back to reading the page
+    }
   }
+  return first;
 }
 
 /**
@@ -248,9 +260,14 @@ async function tailorResume(tab: chrome.tabs.Tab): Promise<void> {
   await stage(tabId, { status: 'extracting', stage: 'Reading the job posting…', resumeId: null, questions: [], answers: [], failureMessage: undefined });
 
   const page = await scrapeJob(tabId);
-  const match = await safeMatch(page);
+  const match = await safeMatch(page, tab.url);
   const known = await existingResumeFor(match);
   if (known) {
+    // A resume made for the same company + role (e.g. in the web app): this
+    // board job was applied to with it, so it shows Applied too.
+    if (match?.job && match.job.application?.resumeId !== known.id) {
+      await linkResumeToJob(known.id, match.job.id).catch(() => undefined);
+    }
     await stage(tabId, {
       sourceUrl: page.pageUrl,
       jobId: match?.job?.id ?? null,

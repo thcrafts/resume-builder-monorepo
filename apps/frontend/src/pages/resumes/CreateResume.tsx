@@ -35,6 +35,7 @@ import { useJobBoard } from "../../components/jobs/JobBoardContext";
 import { JobPrefillCard } from "./JobPrefillCard";
 import { fallbackAnchorDownload, getFilenameFromContentDisposition } from "../../utils/downloadPdfWithOverwrite";
 import { markForAutoSave, saveResumeFile } from "../../utils/saveResumeFile";
+import { errorMessage } from "../../lib/apiError";
 
 const aiGenerateSchema = yup
   .object({
@@ -372,16 +373,9 @@ const CreateResume: React.FC = () => {
       setSubmitError("Failed to start resume generation");
       setIsSubmitting(false);
     } catch (error: unknown) {
-      const err = error as {
-        response?: { data?: { message?: string } };
-        message?: string;
-      };
-      const errorMessage =
-        err.response?.data?.message ||
-        err.message ||
-        "Failed to generate resume";
-      setSubmitError(errorMessage);
-      toast.error(errorMessage);
+      const message = errorMessage(error, "Failed to generate resume");
+      setSubmitError(message);
+      toast.error(message);
       setIsSubmitting(false);
     }
   };
@@ -414,24 +408,8 @@ const CreateResume: React.FC = () => {
       if (jobId || editingResumeId) refreshJobBoard();
       navigate("/resumes");
     } catch (error: unknown) {
-      const err = error as { response?: { data?: Blob }; message?: string };
-      let message = "Failed to generate PDF from JSON";
-
-      if (err.response?.data instanceof Blob) {
-        try {
-          const text = await err.response.data.text();
-          const parsed = JSON.parse(text) as { message?: string | string[] };
-          if (parsed.message) {
-            message = Array.isArray(parsed.message)
-              ? parsed.message.join(", ")
-              : parsed.message;
-          }
-        } catch {
-          // use default
-        }
-      } else if (err.message) {
-        message = err.message;
-      }
+      // fetchBlobPost already turned the server's reason into the message.
+      const message = errorMessage(error, "Failed to generate PDF from JSON");
 
       setSubmitError(message);
       toast.error(message);

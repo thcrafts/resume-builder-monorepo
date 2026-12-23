@@ -6,7 +6,6 @@
  * Deterministic and AI-free, so it can score old resumes, run in the
  * frontend, and act as the feedback loop after generation.
  */
-import { normalizeJobTitleFamily } from './job-title-family';
 
 // ---------------------------------------------------------------------------
 // Vocabulary

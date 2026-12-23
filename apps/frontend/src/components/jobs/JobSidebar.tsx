@@ -34,6 +34,7 @@ import { useJobBoard } from "./JobBoardContext";
 import { JobFiltersPanel } from "./JobFiltersPanel";
 import { JobRow } from "./JobRow";
 import { useJobList, type JobFilters } from "./useJobList";
+import { errorMessage } from "../../lib/apiError";
 
 const FILTERS_KEY = "jobBoard.filters.v1";
 const APPLIED_OPEN_KEY = "jobBoard.appliedOpen";
@@ -347,8 +348,7 @@ export function JobSidebar({ onNavigate, onClose, accountId }: {
           markForAutoSave(job.generation.resumeId);
           refresh(); // the job moves to Generating
         } catch (e) {
-          const err = e as { response?: { data?: { message?: string } } };
-          toast.error(err.response?.data?.message || "Could not retry the resume");
+          toast.error(errorMessage(e, "Could not retry the resume"));
         }
       }),
     [withBusy, refresh],

@@ -71,6 +71,7 @@ import { ContactsEditor } from "./ContactsEditor";
 import { CompaniesEditor } from "./CompaniesEditor";
 import { CandidateProfileSection } from "./CandidateProfileSection";
 import { useAutosave } from "../../lib/useAutosave";
+import { errorMessage } from "../../lib/apiError";
 
 type ProfileSection =
   | "general"
@@ -216,11 +217,8 @@ const Profile: React.FC = () => {
   }, [catalog]);
 
   const autosaveEnabled = !loading && !!user?._id;
-  const saveError = (fallback: string) => (error: unknown) => {
-    const data = (error as { response?: { data?: { message?: string | string[] } } })?.response?.data;
-    const message = Array.isArray(data?.message) ? data.message.join(", ") : data?.message;
-    toast.error(message || fallback);
-  };
+  const saveError = (fallback: string) => (error: unknown) =>
+    toast.error(errorMessage(error, fallback));
 
   useAutosave(formData.name, (name) => persistProfile({ name }), {
     enabled: autosaveEnabled,
@@ -927,9 +925,7 @@ const Profile: React.FC = () => {
                     }));
                     toast.success("Password updated");
                   } catch (error: unknown) {
-                    const message =
-                      (error as { response?: { data?: { message?: string } } })
-                        ?.response?.data?.message || "Failed to update password";
+                    const message = errorMessage(error, "Failed to update password");
                     setSecurityError(message);
                   } finally {
                     setChangingPassword(false);

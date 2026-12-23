@@ -61,6 +61,7 @@ import { cn } from "../../lib/utils";
 import { readStored, writeStored } from "../../lib/storage";
 import { localDayString, setJobFailed } from "../../services/jobService";
 import { useJobBoard } from "../../components/jobs/JobBoardContext";
+import { errorMessage } from "../../lib/apiError";
 
 const SORT_KEY = "resumes.sort";
 const ROW_HEIGHT = 69;
@@ -68,11 +69,6 @@ const DAY_HEIGHT = 40;
 
 type MenuState = { kind: "cover" | "more"; resume: ResumeResponse; top: number; left: number } | null;
 
-function apiMessage(error: unknown, fallback: string): string {
-  const err = error as { response?: { data?: { message?: string | string[] } }; message?: string };
-  const raw = err.response?.data?.message ?? err.message;
-  return Array.isArray(raw) ? raw.join(", ") : raw || fallback;
-}
 
 const Resumes: React.FC = () => {
   const { catalog } = useAiModels();
@@ -335,17 +331,7 @@ const Resumes: React.FC = () => {
       setResumes((prev) => prev.map((r) => (r._id === resume._id ? { ...r, hasCoverLetter: true } : r)));
     } catch (error: unknown) {
       if (error instanceof DOMException && error.name === "AbortError") return void toast.info("Download cancelled");
-      let message = "Failed to download cover letter";
-      const data = (error as { response?: { data?: Blob } }).response?.data;
-      if (data instanceof Blob) {
-        try {
-          const parsed = JSON.parse(await data.text()) as { message?: string | string[] };
-          if (parsed.message) message = Array.isArray(parsed.message) ? parsed.message.join(", ") : parsed.message;
-        } catch {
-          // keep the default
-        }
-      } else message = apiMessage(error, message);
-      toast.error(message);
+      toast.error(errorMessage(error, "Failed to download cover letter"));
     } finally {
       toggleIn(setCoverBusy, resume._id, false);
     }
@@ -367,7 +353,7 @@ const Resumes: React.FC = () => {
       );
       toast.success(mode === "regenerate" ? "Regenerating the resume" : "Generation restarted");
     } catch (error) {
-      toast.error(apiMessage(error, mode === "regenerate" ? "Failed to regenerate" : "Failed to retry"));
+      toast.error(errorMessage(error, mode === "regenerate" ? "Failed to regenerate" : "Failed to retry"));
     } finally {
       setRetryingId(null);
     }
@@ -414,7 +400,7 @@ const Resumes: React.FC = () => {
       toast.success("Company and role updated");
       setMetaResume(null);
     } catch (error) {
-      toast.error(apiMessage(error, "Failed to update resume"));
+      toast.error(errorMessage(error, "Failed to update resume"));
     } finally {
       setSavingMeta(false);
     }

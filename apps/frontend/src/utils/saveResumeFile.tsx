@@ -1,5 +1,6 @@
 import { toast } from "react-toastify";
 import { readStored, writeStored } from "../lib/storage";
+import { errorData, errorMessage } from "../lib/apiError";
 import { ActionToast } from "../components/common/ActionToast";
 import {
   checkResumeFolder,
@@ -92,14 +93,6 @@ async function hasWriteAccess(folder: BrowserFolder, mayAsk: boolean): Promise<b
   return (await folder.requestPermission(opts)) === "granted";
 }
 
-function errorData(error: unknown): { code?: string; message?: string; folder?: string } {
-  const data = (error as { response?: { data?: unknown } })?.response?.data;
-  if (data && typeof data === "object") {
-    const d = data as { code?: string; message?: string | string[]; folder?: string };
-    return { ...d, message: Array.isArray(d.message) ? d.message.join(", ") : d.message };
-  }
-  return { message: error instanceof Error ? error.message : undefined };
-}
 
 // ---- saving ------------------------------------------------------------------
 
@@ -131,14 +124,14 @@ async function saveThroughApp(id: string, kind: FolderFileKind, options: SaveOpt
             toast.dismiss(toastId);
             void checkResumeFolder(data.folder, true)
               .then(() => saveThroughApp(id, kind, options))
-              .catch((e: unknown) => toast.error(errorData(e).message || "Could not create the folder"));
+              .catch((e: unknown) => toast.error(errorMessage(e, "Could not create the folder")));
           }}
         />,
         { autoClose: false },
       );
       return { mode: "failed" };
     }
-    toast.error(data.message || "Could not save the resume to its folder");
+    toast.error(errorMessage(error, "Could not save the resume to its folder"));
     return { mode: "failed" };
   }
 }

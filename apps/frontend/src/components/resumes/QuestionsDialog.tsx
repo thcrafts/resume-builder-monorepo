@@ -12,6 +12,7 @@ import { Dialog } from "../ui/dialog";
 import { Label } from "../ui/label";
 import { Textarea } from "../ui/textarea";
 import { Badge, Spinner } from "../ui/misc";
+import { errorMessage } from "../../lib/apiError";
 
 interface QuestionsDialogProps {
   open: boolean;
@@ -83,12 +84,7 @@ const QuestionsDialog: React.FC<QuestionsDialogProps> = ({
       setQuestions("");
       toast.success("Answers generated successfully!");
     } catch (error: unknown) {
-      const err = error as { response?: { data?: { message?: string } }; message?: string };
-      const errorMessage =
-        err.response?.data?.message ||
-        err.message ||
-        "Failed to generate answers";
-      toast.error(errorMessage);
+      toast.error(errorMessage(error, "Failed to generate answers"));
     } finally {
       setIsGenerating(false);
     }

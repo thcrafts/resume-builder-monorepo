@@ -13,12 +13,8 @@ import {
   getBrowserFolder,
   resumeFolderStatus,
 } from "../../utils/saveResumeFile";
+import { errorMessage } from "../../lib/apiError";
 
-function errorMessage(error: unknown, fallback: string): string {
-  const data = (error as { response?: { data?: { message?: string | string[] } } })?.response?.data;
-  const message = Array.isArray(data?.message) ? data?.message.join(", ") : data?.message;
-  return message || fallback;
-}
 
 /**
  * Settings → Resume settings: the folder this app saves resume PDFs into

@@ -68,3 +68,24 @@ export function coverLetterUploadName(
     extension,
   );
 }
+
+/**
+ * File name from a Content-Disposition header, or null. Prefers the UTF-8
+ * `filename*=UTF-8''…` form (spaces, accents, non-Latin letters), then the
+ * plain `filename="…"` or unquoted `filename=…`.
+ */
+export function filenameFromContentDisposition(
+  header: string | null | undefined,
+): string | null {
+  if (!header) return null;
+  const extended = /filename\*\s*=\s*([^']*)'[^']*'([^;]+)/i.exec(header);
+  if (extended?.[2]) {
+    try {
+      return decodeURIComponent(extended[2].trim());
+    } catch {
+      // fall through to the plain form
+    }
+  }
+  const plain = /filename\s*=\s*("([^"]*)"|[^;\n]*)/i.exec(header);
+  return (plain?.[2] ?? plain?.[1] ?? '').trim() || null;
+}

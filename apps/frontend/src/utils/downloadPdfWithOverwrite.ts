@@ -1,3 +1,5 @@
+import { filenameFromContentDisposition } from "@resume-builder/shared";
+
 const DB_NAME = "resume-builder-pdf-handles";
 const STORE_NAME = "file-handles";
 const DB_VERSION = 1;
@@ -31,31 +33,12 @@ type FileSystemFileHandleWithPermission = FileSystemFileHandle & {
   }) => Promise<PermissionState>;
 };
 
-/**
- * File name from a Content-Disposition header. Prefers the UTF-8
- * `filename*=UTF-8''…` form (names with spaces, accents, non-Latin letters),
- * then the plain `filename="…"`.
- */
+/** File name from a Content-Disposition header, else `fallback`. */
 export function getFilenameFromContentDisposition(
   contentDisposition: string | undefined,
   fallback: string,
 ): string {
-  if (!contentDisposition) {
-    return fallback;
-  }
-
-  const extended = contentDisposition.match(/filename\*\s*=\s*([^']*)'[^']*'([^;]+)/i);
-  if (extended?.[2]) {
-    try {
-      return decodeURIComponent(extended[2].trim());
-    } catch {
-      // fall through to the plain form
-    }
-  }
-
-  const filenameMatch = contentDisposition.match(/filename\s*=\s*("([^"]*)"|[^;\n]*)/i);
-  const plain = (filenameMatch?.[2] ?? filenameMatch?.[1] ?? "").trim();
-  return plain || fallback;
+  return filenameFromContentDisposition(contentDisposition) ?? fallback;
 }
 
 export function supportsSaveFilePicker(): boolean {

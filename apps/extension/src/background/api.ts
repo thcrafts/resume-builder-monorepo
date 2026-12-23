@@ -1,3 +1,4 @@
+import { filenameFromContentDisposition, messageFromBody } from '@resume-builder/shared';
 import {
   NEST_UNREACHABLE_HINT,
   isViteDevProxyUrl,
@@ -77,9 +78,8 @@ async function authHeaders(extra?: HeadersInit): Promise<HeadersInit> {
 async function readError(res: Response): Promise<string> {
   const text = await res.text();
   try {
-    const json = JSON.parse(text) as { message?: string | string[] };
-    if (Array.isArray(json.message)) return json.message.join(', ');
-    if (json.message) return json.message;
+    const fromServer = messageFromBody(JSON.parse(text));
+    if (fromServer) return fromServer;
   } catch {
     /* not JSON */
   }
@@ -187,18 +187,7 @@ export async function saveResumeCopy(id: string): Promise<string | null> {
   }
 }
 
-function filenameFrom(header: string | null): string | null {
-  if (!header) return null;
-  const extended = header.match(/filename\*\s*=\s*[^']*'[^']*'([^;]+)/i);
-  if (extended?.[1]) {
-    try {
-      return decodeURIComponent(extended[1].trim());
-    } catch {
-      /* fall back to the plain name */
-    }
-  }
-  return header.match(/filename\s*=\s*"([^"]*)"/i)?.[1] ?? null;
-}
+const filenameFrom = filenameFromContentDisposition;
 
 export async function tryDownloadCoverLetterPdf(
   id: string,

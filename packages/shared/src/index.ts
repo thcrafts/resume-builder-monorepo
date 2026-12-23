@@ -12,3 +12,4 @@ export * from './constants/messages';
 export * from './sanitize-filename';
 export * from './ats-score';
 export * from './headline-mode';
+export * from './api-error';

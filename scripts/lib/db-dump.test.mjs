@@ -60,6 +60,16 @@ describe('database export / import', { skip: !mongoUp && 'MongoDB is not running
     await src.collection('resumes').createIndex({ userId: 1, n: -1 });
     await src.collection('resumes').createIndex({ title: 'text' }, { weights: { title: 3 }, name: 'title_text' });
     await src.createCollection('empty');
+    const day = 24 * 60 * 60 * 1000;
+    await src.collection('jobs').insertMany([
+      { _id: 'recent', postedAt: new Date(Date.now() - 2 * day), duplicateOf: null, indexed: true },
+      { _id: 'old', postedAt: new Date(Date.now() - 100 * day), duplicateOf: null, indexed: true },
+      { _id: 'dupe', postedAt: new Date(Date.now() - 2 * day), duplicateOf: 'recent', indexed: true },
+    ]);
+    await src.collection('collector_state').insertMany([
+      { _id: 'lease', owner: 'old-pc:1234', expiresAt: new Date(Date.now() + 60_000) },
+      { _id: 'himalayas_backfill', value: null },
+    ]);
   });
 
   after(async () => {
@@ -75,7 +85,7 @@ describe('database export / import', { skip: !mongoUp && 'MongoDB is not running
   test('round trip keeps every document, BSON type and index', async () => {
     const file = join(dir, 'roundtrip.ndjson.gz');
     const counts = await exportDatabase(client.db(SRC), file, { encryptionKey: 'k1' });
-    assert.deepEqual(counts, { empty: 0, resumes: 2500, users: 2 });
+    assert.deepEqual(counts, { collector_state: 2, empty: 0, jobs: 3, resumes: 2500, users: 2 });
 
     const { header } = await verifyDump(file);
     assert.equal(header.db, SRC);
@@ -85,7 +95,7 @@ describe('database export / import', { skip: !mongoUp && 'MongoDB is not running
     assert.deepEqual(result.counts, counts);
 
     const canonical = (list) => list.map((d) => EJSON.stringify(d, { relaxed: false })).sort();
-    for (const name of ['users', 'resumes']) {
+    for (const name of ['users', 'resumes', 'jobs', 'collector_state']) {
       const [a, b] = await Promise.all(
         [SRC, DST].map((db) => client.db(db).collection(name).find().toArray()),
       );
@@ -171,12 +181,21 @@ describe('database export / import', { skip: !mongoUp && 'MongoDB is not running
       }
     });
 
-    test('and with --replace backs up, then imports', () => {
+    test('and with --replace backs up, then imports', async () => {
       const r = cli(['import', file, '--replace']);
       assert.equal(r.status, 0, r.stderr);
       assert.match(r.stdout, /backing up the current/);
-      assert.match(r.stdout, /done: 2502 documents/);
+      assert.match(r.stdout, /done: 2507 documents/);
       assert.ok(readdirSync(resolve(ROOT, '.dev', 'backups')).some((f) => f.includes(`${DST}-before-import`)));
+      // Data from another computer: recent jobs go back into search, its collector lock is dropped.
+      assert.match(r.stdout, /1 recent jobs queued for job search/);
+      assert.match(r.stdout, /cleared the other computer's collector lock/);
+      const indexed = Object.fromEntries(
+        (await client.db(DST).collection('jobs').find().toArray()).map((j) => [j._id, j.indexed]),
+      );
+      assert.deepEqual(indexed, { recent: false, old: true, dupe: true });
+      const state = await client.db(DST).collection('collector_state').find().toArray();
+      assert.deepEqual(state.map((d) => d._id), ['himalayas_backfill']);
     });
   });
 });

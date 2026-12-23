@@ -120,6 +120,30 @@ async function runExport({ values }) {
   }
 }
 
+/** Days of jobs the collector indexes when it builds a new search index (store.py). */
+const REINDEX_DAYS = 45;
+
+/**
+ * The imported data comes from another computer:
+ * - its jobs say "already in search", but this computer's Typesense may not
+ *   have them (e.g. npm run dev ran before the import and created an empty
+ *   index): flag recent jobs so the collector pushes them again;
+ * - the other computer's collector lease would make this one wait.
+ */
+async function afterImport(db, counts) {
+  if ('jobs' in counts) {
+    const since = new Date(Date.now() - REINDEX_DAYS * 24 * 60 * 60 * 1000);
+    const { modifiedCount } = await db
+      .collection('jobs')
+      .updateMany({ postedAt: { $gte: since }, duplicateOf: null }, { $set: { indexed: false } });
+    if (modifiedCount) console.log(`  ✔ ${modifiedCount} recent jobs queued for job search (the collector adds them)`);
+  }
+  if ('collector_state' in counts) {
+    const { deletedCount } = await db.collection('collector_state').deleteOne({ _id: 'lease' });
+    if (deletedCount) console.log("  ✔ cleared the other computer's collector lock");
+  }
+}
+
 async function runImport({ flags, values, positional }) {
   const [input] = positional;
   if (!input) fail('Usage: npm run db:import -- <export file> [--replace] [--ignore-key]');
@@ -177,6 +201,7 @@ async function runImport({ flags, values, positional }) {
     const result = await importDatabase(db, file, {
       onCollection: (collection, n) => console.log(`  ✔ ${collection} (${n})`),
     });
+    await afterImport(db, result.counts);
     console.log(
       `\n[db] done: ${Object.values(result.counts).reduce((a, b) => a + b, 0)} documents.` +
         '\n     Start the app (npm run dev) and sign in with your existing account; search catches up on its own.' +

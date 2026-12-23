@@ -1059,3 +1059,26 @@ export type Domain = (typeof DOMAINS)[number];
 export function getSpecialty(id: string): Specialty | undefined {
   return SPECIALTIES.find((entry) => entry.id === id);
 }
+
+/**
+ * A headline led by one of these specialties may name a second, supporting
+ * one the experience also shows ("AI Backend Engineer", "Mobile Frontend …").
+ */
+export const LEADS_TWO_PART_HEADLINE: ReadonlySet<string> = new Set([
+  'ai',
+  'web3',
+  'blockchain',
+  'mobile',
+  'cloud',
+  'backend',
+  'game',
+]);
+
+/** Specialties that can be the second part of such a headline. */
+export const SECOND_PART_SPECIALTIES: ReadonlySet<string> = new Set([
+  'frontend',
+  'backend',
+  'platform',
+  'infrastructure',
+  'integration',
+]);

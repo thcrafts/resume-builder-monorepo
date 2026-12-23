@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import {
   resolveHeadlineMode,
   textHasKeyword,
@@ -8,6 +9,8 @@ import {
   getSpecialty,
   type Specialty,
   type Technology,
+  LEADS_TWO_PART_HEADLINE,
+  SECOND_PART_SPECIALTIES,
 } from './headline/catalog';
 import {
   applySemanticEvidence,
@@ -472,20 +475,11 @@ function selectKnownHeadline(
     }
   }
   const secondary =
-    selected &&
-    ['ai', 'web3', 'blockchain', 'mobile', 'cloud', 'backend', 'game'].includes(
-      selected.id,
-    )
+    selected && LEADS_TWO_PART_HEADLINE.has(selected.id)
       ? target.specialties.find(
           (item) =>
             item.id !== selected.id &&
-            [
-              'frontend',
-              'backend',
-              'platform',
-              'infrastructure',
-              'integration',
-            ].includes(item.id) &&
+            SECOND_PART_SPECIALTIES.has(item.id) &&
             specialtySupport(item, evidence).supported,
         )
       : undefined;
@@ -742,10 +736,20 @@ function usesSpecializedPolicy(role?: Role): boolean {
   );
 }
 
+let catalogFailureLogged = false;
+
 function exactCandidates(title: string): TitleCandidate[] {
   try {
     return exactOccupationCandidates(title);
-  } catch {
+  } catch (error) {
+    // Without the occupation catalog, titles fall back to the built-in
+    // rules: say so once instead of on every resume.
+    if (!catalogFailureLogged) {
+      catalogFailureLogged = true;
+      new Logger('Headline').warn(
+        `Occupation catalog unavailable: ${(error as Error).message}`,
+      );
+    }
     return [];
   }
 }

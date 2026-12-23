@@ -9,6 +9,7 @@ import { resolveHeadlineMode, validateCandidateProfile, type HeadlineMode } from
 import {
   generatePdfFromJson,
   generateResumeStream,
+  getResume,
   type GenerateResumeDto,
 } from "../../services/resumeService";
 import { getProfile, updateProfile, type UserResponse } from "../../services/userService";
@@ -22,10 +23,6 @@ import {
   resolveModelSelectionInCatalog,
 } from "../../constants/aiModels";
 import { useAiModels } from "../../components/common/AiModelsContext";
-import {
-  clearDuplicateResumeDraft,
-  loadDuplicateResumeDraft,
-} from "../../constants/duplicateResumeDraft";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Textarea } from "../../components/ui/textarea";
@@ -83,6 +80,11 @@ const CreateResume: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const fromJsonParam = searchParams.get("fromJson");
   const jobId = searchParams.get("jobId");
+  const editingResumeId = searchParams.get("resumeId");
+  const [loadedResumeId, setLoadedResumeId] = React.useState<string | null>(null);
+  const [resumeUpdatedAt, setResumeUpdatedAt] = React.useState<string>();
+  const catalogRef = React.useRef(catalog);
+  catalogRef.current = catalog;
   const { refresh: refreshJobBoard } = useJobBoard();
   const [job, setJob] = React.useState<JobDetail | null>(null);
   const [jobLoading, setJobLoading] = React.useState(false);
@@ -91,7 +93,7 @@ const CreateResume: React.FC = () => {
   /** Field values last written by a job prefill; edits are anything that differs. */
   const lastPrefillRef = React.useRef<JobFields>(EMPTY_FIELDS);
   const [generateFromJson, setGenerateFromJson] = React.useState(
-    () => fromJsonParam === "1" || !!loadDuplicateResumeDraft(),
+    () => fromJsonParam === "1" || !!editingResumeId,
   );
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [aiModel, setAiModel] = React.useState("anthropic");
@@ -198,54 +200,47 @@ const CreateResume: React.FC = () => {
     setSearchParams(next, { replace: true });
   };
 
-  const duplicateDraftAppliedRef = React.useRef(false);
+  React.useEffect(() => {
+    if (!editingResumeId) return;
+    let cancelled = false;
+    setGenerateFromJson(true);
+    setLoadedResumeId(null);
+    setSubmitError(null);
+    getResume(editingResumeId).then((resume) => {
+      if (cancelled) return;
+      if (resume?.status !== "completed" || !resume.resumeJson) {
+        setSubmitError("Only completed resumes with JSON can be edited.");
+        return;
+      }
+      const model = resolveModelSelectionInCatalog(resume.aiModel, resume.aiVersion, catalogRef.current);
+      setAiModel(model.aiModel);
+      setAiVersion(model.aiVersion);
+      const fields = {
+        companyName: resume.companyName,
+        roleType: resume.roleType,
+        jobDescription: resume.jobDescription,
+      };
+      jsonForm.reset({ ...fields, jsonContent: JSON.stringify(resume.resumeJson, null, 2) });
+      aiForm.reset(fields);
+      setResumeUpdatedAt(resume.updatedAt);
+      setLoadedResumeId(editingResumeId);
+    }).catch(() => {
+      if (!cancelled) setSubmitError("Failed to load resume for editing");
+    });
+    return () => { cancelled = true; };
+  }, [editingResumeId, jsonForm, aiForm]);
 
   React.useEffect(() => {
-    const duplicateDraft = loadDuplicateResumeDraft();
-
-    // Apply edit/duplicate draft immediately so Resume JSON is visible
-    // without waiting on profile. Clear only after a successful apply.
-    if (duplicateDraft && !duplicateDraftAppliedRef.current) {
-      duplicateDraftAppliedRef.current = true;
-      const resolved = resolveModelSelectionInCatalog(
-        duplicateDraft.aiModel,
-        duplicateDraft.aiVersion,
-        catalog,
-      );
-      setGenerateFromJson(true);
-      setAiModel(resolved.aiModel);
-      setAiVersion(resolved.aiVersion);
-      jsonForm.reset({
-        companyName: duplicateDraft.companyName,
-        roleType: duplicateDraft.roleType,
-        jobDescription: duplicateDraft.jobDescription,
-        jsonContent: duplicateDraft.jsonContent,
-      });
-      aiForm.reset({
-        companyName: duplicateDraft.companyName,
-        roleType: duplicateDraft.roleType,
-        jobDescription: duplicateDraft.jobDescription,
-      });
-      clearDuplicateResumeDraft();
-    }
-
     getProfile()
       .then((loadedProfile) => {
         setProfile(loadedProfile);
-
-        if (duplicateDraftAppliedRef.current) {
-          return;
-        }
-
-        const useFromJson =
-          fromJsonParam === "1"
-            ? true
-            : fromJsonParam === "0"
-              ? false
-              : !!loadedProfile.defaultGenerateFromJson;
-
+        if (editingResumeId) return;
+        const useFromJson = fromJsonParam === "1"
+          ? true
+          : fromJsonParam === "0"
+            ? false
+            : !!loadedProfile.defaultGenerateFromJson;
         setGenerateFromJson(useFromJson);
-
         const defaults = useFromJson
           ? resolveUserDefaultFromJsonAi(loadedProfile, catalog)
           : resolveUserDefaultAi(loadedProfile, catalog);
@@ -255,9 +250,7 @@ const CreateResume: React.FC = () => {
       .catch(() => {
         // optional
       });
-    // Forms are stable from useForm; intentionally omit from deps.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fromJsonParam, catalog]);
+  }, [fromJsonParam, catalog, editingResumeId]);
 
   const handleGenerateFromJsonChange = (checked: boolean) => {
     if (checked) {
@@ -350,6 +343,7 @@ const CreateResume: React.FC = () => {
   };
 
   const onJsonSubmit = async (data: FromJsonFormData) => {
+    if (editingResumeId && loadedResumeId !== editingResumeId) return;
     setIsSubmitting(true);
     setSubmitError(null);
 
@@ -359,6 +353,7 @@ const CreateResume: React.FC = () => {
         roleType: data.roleType,
         jobDescription: data.jobDescription,
         jsonContent: data.jsonContent,
+        ...(editingResumeId ? { resumeId: editingResumeId, resumeUpdatedAt } : {}),
         aiModel,
         aiVersion,
         ...(jobId ? { jobId } : {}),
@@ -372,7 +367,7 @@ const CreateResume: React.FC = () => {
         fallbackAnchorDownload(response.data, filename);
         toast.success(`Resume saved and downloaded as ${filename}`);
       }
-      if (jobId) refreshJobBoard();
+      if (jobId || editingResumeId) refreshJobBoard();
       navigate("/resumes");
     } catch (error: unknown) {
       const err = error as { response?: { data?: Blob }; message?: string };
@@ -404,7 +399,7 @@ const CreateResume: React.FC = () => {
   return (
     <Card className="mx-auto max-w-4xl">
       <CardHeader className="flex flex-row items-center justify-between">
-        <CardTitle>Generate Resume</CardTitle>
+        <CardTitle>{editingResumeId ? "Edit Resume JSON" : "Generate Resume"}</CardTitle>
         <Link
           to="/resumes"
           className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
@@ -421,6 +416,7 @@ const CreateResume: React.FC = () => {
         <label className="flex items-center gap-2 text-sm">
           <Checkbox
             checked={generateFromJson}
+            disabled={!!editingResumeId}
             onCheckedChange={handleGenerateFromJsonChange}
           />
           Generate from JSON
@@ -436,10 +432,11 @@ const CreateResume: React.FC = () => {
           </Alert>
         ) : null}
 
-        <Alert variant="default">
-          You can start multiple AI resume jobs. After you submit, you&apos;ll
-          return to Resumes where each job shows its own progress.
-        </Alert>
+        {editingResumeId ? (
+          <Alert variant="default">Saving replaces the existing resume and preserves its application link.</Alert>
+        ) : !generateFromJson ? (
+          <Alert variant="default">You can start multiple AI resume jobs. Track their progress on the Resumes page.</Alert>
+        ) : null}
 
         {submitError ? <Alert variant="destructive">{submitError}</Alert> : null}
 
@@ -472,14 +469,14 @@ const CreateResume: React.FC = () => {
                 setAiVersion(version);
               }}
             />
-            <Button type="submit" disabled={isSubmitting} className="w-full">
+            <Button type="submit" disabled={isSubmitting || (!!editingResumeId && loadedResumeId !== editingResumeId)} className="w-full">
               {isSubmitting ? (
                 <span className="inline-flex items-center gap-2">
                   <GeneratingSpinner className="h-5 w-5" />
                   Generating…
                 </span>
               ) : (
-                "Generate from JSON"
+                editingResumeId ? "Replace Resume" : "Generate from JSON"
               )}
             </Button>
           </form>

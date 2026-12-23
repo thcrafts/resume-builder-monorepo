@@ -3,6 +3,11 @@ import { z } from 'zod';
 import type { ResumeData } from '../templates';
 
 export const fromJsonSchema = z.object({
+  resumeId: z
+    .string()
+    .regex(/^[a-f0-9]{24}$/i)
+    .optional(),
+  resumeUpdatedAt: z.iso.datetime().optional(),
   companyName: z.string().min(1, 'Company name is required'),
   roleType: z.string().min(1, 'Job title is required'),
   jobDescription: z.string().min(1, 'Job description is required'),

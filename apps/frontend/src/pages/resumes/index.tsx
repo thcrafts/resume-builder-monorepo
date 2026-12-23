@@ -17,7 +17,6 @@ import { Link, useNavigate } from "react-router";
 import { toast } from "react-toastify";
 import {
   getResumes,
-  getResume,
   getResumeGenerationStatuses,
   getResumeJobDescription,
   deleteResume,
@@ -34,8 +33,6 @@ import {
 import QuestionsDialog from "../../components/resumes/QuestionsDialog";
 import RegenerateDialog from "../../components/resumes/RegenerateDialog";
 import { useAiModels } from "../../components/common/AiModelsContext";
-import { resolveModelSelectionInCatalog } from "../../constants/aiModels";
-import { saveDuplicateResumeDraft } from "../../constants/duplicateResumeDraft";
 import { loadDownloadedResumePdfIds, markResumePdfDownloaded } from "../../constants/downloadedResumePdfs";
 import { getAxiosErrorStatus } from "../../utils/authSession";
 import { fallbackAnchorDownload, getFilenameFromContentDisposition } from "../../utils/downloadPdfWithOverwrite";
@@ -409,25 +406,10 @@ const Resumes: React.FC = () => {
     }
   };
 
-  const editAsJson = async (resume: ResumeResponse) => {
+  const editAsJson = (resume: ResumeResponse) => {
     setMenu(null);
     if (resume.status !== "completed") return void toast.warning("Only completed resumes can be edited");
-    try {
-      const full = resume.resumeJson ? resume : await getResume(resume._id);
-      if (!full.resumeJson || typeof full.resumeJson !== "object") return void toast.error("Resume JSON is not available");
-      const model = resolveModelSelectionInCatalog(resume.aiModel, resume.aiVersion, catalog);
-      saveDuplicateResumeDraft({
-        companyName: resume.companyName,
-        roleType: resume.roleType,
-        jobDescription: full.jobDescription,
-        aiModel: model.aiModel,
-        aiVersion: model.aiVersion,
-        jsonContent: JSON.stringify(full.resumeJson, null, 2),
-      });
-      navigate("/resumes/new?fromJson=1");
-    } catch {
-      toast.error("Failed to load resume for editing");
-    }
+    navigate(`/resumes/new?fromJson=1&resumeId=${encodeURIComponent(resume._id)}`);
   };
 
   const closeJd = () => {

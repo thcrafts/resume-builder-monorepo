@@ -57,7 +57,6 @@ import {
   MAX_EXPERIENCE_BULLETS_PER_ROLE,
   getSkillCategoryLabel,
   resolveResumeSettings,
-  resumeSettingsEqual,
   type ResumeSettings,
   type SkillCategory,
 } from "../../constants/resumeSettings";
@@ -71,6 +70,7 @@ import { Alert, Checkbox, Select, Spinner } from "../../components/ui/misc";
 import { ContactsEditor } from "./ContactsEditor";
 import { CompaniesEditor } from "./CompaniesEditor";
 import { CandidateProfileSection } from "./CandidateProfileSection";
+import { useAutosave } from "../../lib/useAutosave";
 
 type ProfileSection =
   | "general"
@@ -80,7 +80,6 @@ type ProfileSection =
   | "api-keys"
   | "security";
 
-const AUTO_SAVE_DELAY_MS = 800;
 
 const emptyCandidateProfile = (): CandidateProfileData => ({
   professionalTitle: "",
@@ -93,7 +92,6 @@ const Profile: React.FC = () => {
   const { catalog } = useAiModels();
   const { mode, setMode } = useThemeMode();
   const { position, setPosition } = useToastPosition();
-  const skipAutoSaveRef = React.useRef(true);
   const [activeSection, setActiveSection] =
     React.useState<ProfileSection>("general");
   const [loading, setLoading] = React.useState(true);
@@ -125,7 +123,6 @@ const Profile: React.FC = () => {
   const [companies, setCompanies] = React.useState<CompanyEntry[]>([]);
   const [resumeSettingsForm, setResumeSettingsForm] =
     React.useState<ResumeSettings>(DEFAULT_RESUME_SETTINGS);
-  const [clearOpenrouterApiKey, setClearOpenrouterApiKey] = React.useState(false);
   const [verifyPassword, setVerifyPassword] = React.useState("");
   const [keysRevealed, setKeysRevealed] = React.useState(false);
   const [revealingKeys, setRevealingKeys] = React.useState(false);
@@ -136,161 +133,144 @@ const Profile: React.FC = () => {
   const [securityError, setSecurityError] = React.useState<string | null>(null);
   const [changingPassword, setChangingPassword] = React.useState(false);
 
-  const persistProfile = React.useCallback(async (updateData: UpdateProfileDto) => {
-    const updated = await updateProfile(updateData);
-    setUser(updated);
-    return updated;
+  // Saves run one after another, so an older response never overwrites the
+  // user state of a newer one.
+  const saveQueueRef = React.useRef<Promise<unknown>>(Promise.resolve());
+  const persistProfile = React.useCallback((updateData: UpdateProfileDto) => {
+    const run = saveQueueRef.current
+      .catch(() => undefined)
+      .then(() => updateProfile(updateData));
+    saveQueueRef.current = run;
+    return run.then((updated) => {
+      setUser(updated);
+      return updated;
+    });
   }, []);
 
-  const loadProfile = React.useCallback(async () => {
-    try {
-      skipAutoSaveRef.current = true;
-      setLoading(true);
-      const profile = await getProfile();
-      const defaultAi = resolveUserDefaultAi(profile, catalog);
-      const defaultFromJsonAi = resolveUserDefaultFromJsonAi(profile, catalog);
-      setUser(profile);
-      setResumeSettingsForm(resolveResumeSettings(profile.resumeSettings));
-      setContacts(profile.contacts ?? []);
-      setCandidateProfile(profile.candidateProfile ?? emptyCandidateProfile());
-      setSummaryExperienceYears(
-        typeof profile.summaryExperienceYears === "number"
-          ? profile.summaryExperienceYears
-          : "",
-      );
-      setCompanies(profile.companies ?? []);
-      setFormData({
-        name: profile.name || "",
-        template: profile.template || "template1",
-        instructions: profile.instructions || "",
-        coverLetterPrompt: profile.coverLetterPrompt || "",
-        questionsPrompt: profile.questionsPrompt || "",
-        experiencePrompt: profile.experiencePrompt || "",
-        defaultAiModel: defaultAi.aiModel,
-        defaultAiVersion: defaultAi.aiVersion,
-        defaultFromJsonAiModel: defaultFromJsonAi.aiModel,
-        defaultFromJsonAiVersion: defaultFromJsonAi.aiVersion,
-        defaultGenerateFromJson: profile.defaultGenerateFromJson ?? false,
-        openrouterApiKey: "",
-        currentPassword: "",
-        newPassword: "",
-        confirmPassword: "",
-      });
-    } catch {
-      toast.error("Failed to load profile");
-    } finally {
-      setLoading(false);
-      window.setTimeout(() => {
-        skipAutoSaveRef.current = false;
-      }, 0);
-    }
+  // The model catalog arrives after the first render; reading it through a
+  // ref keeps that from reloading the profile (and wiping unsaved edits).
+  const catalogRef = React.useRef(catalog);
+  catalogRef.current = catalog;
+
+  React.useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const profile = await getProfile();
+        if (cancelled) return;
+        const defaultAi = resolveUserDefaultAi(profile, catalogRef.current);
+        const defaultFromJsonAi = resolveUserDefaultFromJsonAi(profile, catalogRef.current);
+        setUser(profile);
+        setResumeSettingsForm(resolveResumeSettings(profile.resumeSettings));
+        setContacts(profile.contacts ?? []);
+        setCandidateProfile(profile.candidateProfile ?? emptyCandidateProfile());
+        setSummaryExperienceYears(
+          typeof profile.summaryExperienceYears === "number"
+            ? profile.summaryExperienceYears
+            : "",
+        );
+        setCompanies(profile.companies ?? []);
+        setFormData({
+          name: profile.name || "",
+          template: profile.template || "template1",
+          instructions: profile.instructions || "",
+          coverLetterPrompt: profile.coverLetterPrompt || "",
+          questionsPrompt: profile.questionsPrompt || "",
+          experiencePrompt: profile.experiencePrompt || "",
+          defaultAiModel: defaultAi.aiModel,
+          defaultAiVersion: defaultAi.aiVersion,
+          defaultFromJsonAiModel: defaultFromJsonAi.aiModel,
+          defaultFromJsonAiVersion: defaultFromJsonAi.aiVersion,
+          defaultGenerateFromJson: profile.defaultGenerateFromJson ?? false,
+          openrouterApiKey: "",
+          currentPassword: "",
+          newPassword: "",
+          confirmPassword: "",
+        });
+      } catch {
+        if (!cancelled) toast.error("Failed to load profile");
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // When the catalog arrives, resolve only the saved model choices again.
+  const savedProfile = user;
+  React.useEffect(() => {
+    if (!savedProfile) return;
+    const defaultAi = resolveUserDefaultAi(savedProfile, catalog);
+    const defaultFromJsonAi = resolveUserDefaultFromJsonAi(savedProfile, catalog);
+    setFormData((prev) => ({
+      ...prev,
+      defaultAiModel: defaultAi.aiModel,
+      defaultAiVersion: defaultAi.aiVersion,
+      defaultFromJsonAiModel: defaultFromJsonAi.aiModel,
+      defaultFromJsonAiVersion: defaultFromJsonAi.aiVersion,
+    }));
+    // Only on catalog changes: saving a model updates `user` with the same values.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [catalog]);
 
-  const userId = user?._id;
+  const autosaveEnabled = !loading && !!user?._id;
+  const saveError = (fallback: string) => (error: unknown) => {
+    const data = (error as { response?: { data?: { message?: string | string[] } } })?.response?.data;
+    const message = Array.isArray(data?.message) ? data.message.join(", ") : data?.message;
+    toast.error(message || fallback);
+  };
 
-  React.useEffect(() => {
-    void loadProfile();
-  }, [loadProfile]);
-
-  React.useEffect(() => {
-    if (skipAutoSaveRef.current || !userId) return;
-    const timer = window.setTimeout(() => {
-      void persistProfile({ name: formData.name }).catch(() =>
-        toast.error("Failed to save name"),
-      );
-    }, AUTO_SAVE_DELAY_MS);
-    return () => window.clearTimeout(timer);
-  }, [formData.name, persistProfile, userId]);
-
-  React.useEffect(() => {
-    if (skipAutoSaveRef.current || !userId) return;
-    const timer = window.setTimeout(() => {
-      void persistProfile({
-        instructions: formData.instructions,
-        coverLetterPrompt: formData.coverLetterPrompt,
-        questionsPrompt: formData.questionsPrompt,
-        experiencePrompt: formData.experiencePrompt,
-      }).catch(() => toast.error("Failed to save prompts"));
-    }, AUTO_SAVE_DELAY_MS);
-    return () => window.clearTimeout(timer);
-  }, [
-    formData.instructions,
-    formData.coverLetterPrompt,
-    formData.questionsPrompt,
-    formData.experiencePrompt,
-    persistProfile,
-    userId,
-  ]);
-
+  useAutosave(formData.name, (name) => persistProfile({ name }), {
+    enabled: autosaveEnabled,
+    onError: saveError("Failed to save name"),
+  });
+  useAutosave(
+    {
+      instructions: formData.instructions,
+      coverLetterPrompt: formData.coverLetterPrompt,
+      questionsPrompt: formData.questionsPrompt,
+      experiencePrompt: formData.experiencePrompt,
+    },
+    (prompts) => persistProfile(prompts),
+    { enabled: autosaveEnabled, onError: saveError("Failed to save prompts") },
+  );
   // Summary experience years (number-only cache / manual override).
-  React.useEffect(() => {
-    if (skipAutoSaveRef.current || !userId) return;
-    const timer = window.setTimeout(() => {
-      if (skipAutoSaveRef.current) return;
-      void persistProfile({
-        summaryExperienceYears:
-          summaryExperienceYears === "" ? null : summaryExperienceYears,
-      }).catch(() => toast.error("Failed to save experience years"));
-    }, AUTO_SAVE_DELAY_MS);
-    return () => window.clearTimeout(timer);
-  }, [summaryExperienceYears, persistProfile, userId]);
+  useAutosave(
+    summaryExperienceYears,
+    (years) => persistProfile({ summaryExperienceYears: years === "" ? null : years }),
+    { enabled: autosaveEnabled, onError: saveError("Failed to save experience years") },
+  );
+  // Contacts + candidate profile (companies are saved manually).
+  useAutosave(
+    { contacts, candidateProfile },
+    (data) => persistProfile(data),
+    { enabled: autosaveEnabled, onError: saveError("Failed to save candidate profile") },
+  );
+  useAutosave(
+    resumeSettingsForm,
+    (resumeSettings) => persistProfile({ resumeSettings }),
+    { enabled: autosaveEnabled, onError: saveError("Failed to save resume settings") },
+  );
 
-  // Contacts + candidate profile autosave (companies are saved manually).
-  React.useEffect(() => {
-    if (skipAutoSaveRef.current || !userId) return;
-    const timer = window.setTimeout(() => {
-      void persistProfile({
-        contacts,
-        candidateProfile,
-      }).catch((error: unknown) => {
-        const message =
-          (error as { response?: { data?: { message?: string } } })?.response
-            ?.data?.message || "Failed to save candidate profile";
-        toast.error(message);
-      });
-    }, AUTO_SAVE_DELAY_MS);
-    return () => window.clearTimeout(timer);
-  }, [contacts, candidateProfile, persistProfile, userId]);
-
-  React.useEffect(() => {
-    if (skipAutoSaveRef.current || !user) return;
-    const saved = resolveResumeSettings(user.resumeSettings);
-    if (resumeSettingsEqual(resumeSettingsForm, saved)) return;
-    const timer = window.setTimeout(() => {
-      void persistProfile({ resumeSettings: resumeSettingsForm }).catch(() =>
-        toast.error("Failed to save resume settings"),
-      );
-    }, AUTO_SAVE_DELAY_MS);
-    return () => window.clearTimeout(timer);
-  }, [resumeSettingsForm, persistProfile, userId, user]);
-
-  React.useEffect(() => {
-    if (skipAutoSaveRef.current || !userId) return;
-    if (!formData.openrouterApiKey && !clearOpenrouterApiKey) return;
-    const timer = window.setTimeout(() => {
-      void persistProfile({
-        openrouterApiKey: clearOpenrouterApiKey
-          ? undefined
-          : formData.openrouterApiKey || undefined,
-        clearOpenrouterApiKey: clearOpenrouterApiKey || undefined,
-      })
-        .then(() => {
-          setClearOpenrouterApiKey(false);
-          if (!keysRevealed) {
-            setFormData((prev) => ({ ...prev, openrouterApiKey: "" }));
-          }
-          toast.success("API key saved");
-        })
-        .catch(() => toast.error("Failed to save API key"));
-    }, 1000);
-    return () => window.clearTimeout(timer);
-  }, [
-    formData.openrouterApiKey,
-    clearOpenrouterApiKey,
-    keysRevealed,
-    persistProfile,
-    userId,
-  ]);
+  /** The API key is saved when the field is left (or Enter), never half-typed. */
+  const saveApiKey = React.useCallback(
+    async (clear = false) => {
+      const key = formData.openrouterApiKey.trim();
+      if (!clear && (!key || keysRevealed)) return;
+      try {
+        await persistProfile(
+          clear ? { clearOpenrouterApiKey: true } : { openrouterApiKey: key },
+        );
+        setFormData((prev) => ({ ...prev, openrouterApiKey: "" }));
+        toast.success(clear ? "API key removed" : "API key saved");
+      } catch (error) {
+        saveError("Failed to save API key")(error);
+      }
+    },
+    [formData.openrouterApiKey, keysRevealed, persistProfile],
+  );
 
   const companiesDirty = React.useMemo(() => {
     const saved = JSON.stringify(user?.companies ?? []);
@@ -300,20 +280,13 @@ const Profile: React.FC = () => {
 
   const saveCompanies = React.useCallback(
     async (nextCompanies: CompanyEntry[]) => {
-      skipAutoSaveRef.current = true;
-      try {
-        const updated = await persistProfile({ companies: nextCompanies });
-        setCompanies(updated.companies ?? nextCompanies);
-        // Only sync the number cache — never touch candidate profile fields.
-        if (typeof updated.summaryExperienceYears === "number") {
-          setSummaryExperienceYears(updated.summaryExperienceYears);
-        }
-        toast.success("Companies saved");
-      } finally {
-        window.setTimeout(() => {
-          skipAutoSaveRef.current = false;
-        }, 0);
+      const updated = await persistProfile({ companies: nextCompanies });
+      setCompanies(updated.companies ?? nextCompanies);
+      // Only sync the number cache — never touch candidate profile fields.
+      if (typeof updated.summaryExperienceYears === "number") {
+        setSummaryExperienceYears(updated.summaryExperienceYears);
       }
+      toast.success("Companies saved");
     },
     [persistProfile],
   );
@@ -809,11 +782,14 @@ const Profile: React.FC = () => {
                     user?.hasOpenrouterApiKey ? "•••••••• (saved)" : "sk-or-..."
                   }
                   onChange={(e) => {
-                    setClearOpenrouterApiKey(false);
-                    setFormData((prev) => ({
+                                setFormData((prev) => ({
                       ...prev,
                       openrouterApiKey: e.target.value,
                     }));
+                  }}
+                  onBlur={() => void saveApiKey()}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") void saveApiKey();
                   }}
                   className={
                     user?.hasOpenrouterApiKey && !formData.openrouterApiKey
@@ -826,10 +802,7 @@ const Profile: React.FC = () => {
                     type="button"
                     variant="outline"
                     size="sm"
-                    onClick={() => {
-                      setClearOpenrouterApiKey(true);
-                      setFormData((prev) => ({ ...prev, openrouterApiKey: "" }));
-                    }}
+                    onClick={() => void saveApiKey(true)}
                   >
                     Clear saved key
                   </Button>

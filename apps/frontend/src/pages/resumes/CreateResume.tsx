@@ -234,6 +234,7 @@ const CreateResume: React.FC = () => {
         return;
       }
       const model = resolveModelSelectionInCatalog(resume.aiModel, resume.aiVersion, catalogRef.current);
+      modelChosenRef.current = true;
       setAiModel(model.aiModel);
       setAiVersion(model.aiVersion);
       const fields = {
@@ -251,9 +252,15 @@ const CreateResume: React.FC = () => {
     return () => { cancelled = true; };
   }, [editingResumeId, jsonForm, aiForm]);
 
+  // The user's own model pick (or an edited resume's model) is never
+  // replaced by defaults arriving later.
+  const modelChosenRef = React.useRef(false);
+
   React.useEffect(() => {
+    let cancelled = false;
     getProfile()
       .then((loadedProfile) => {
+        if (cancelled) return;
         setProfile(loadedProfile);
         if (editingResumeId) return;
         const useFromJson = fromJsonParam === "1"
@@ -262,16 +269,32 @@ const CreateResume: React.FC = () => {
             ? false
             : !!loadedProfile.defaultGenerateFromJson;
         setGenerateFromJson(useFromJson);
+        if (modelChosenRef.current) return;
         const defaults = useFromJson
-          ? resolveUserDefaultFromJsonAi(loadedProfile, catalog)
-          : resolveUserDefaultAi(loadedProfile, catalog);
+          ? resolveUserDefaultFromJsonAi(loadedProfile, catalogRef.current)
+          : resolveUserDefaultAi(loadedProfile, catalogRef.current);
         setAiModel(defaults.aiModel);
         setAiVersion(defaults.aiVersion);
       })
       .catch(() => {
         // optional
       });
-  }, [fromJsonParam, catalog, editingResumeId]);
+    return () => {
+      cancelled = true;
+    };
+  }, [fromJsonParam, editingResumeId]);
+
+  // The model catalog arrives after the profile: resolve the defaults again
+  // against it, unless a model was already chosen.
+  React.useEffect(() => {
+    if (!profile || editingResumeId || modelChosenRef.current) return;
+    const defaults = generateFromJsonRef.current
+      ? resolveUserDefaultFromJsonAi(profile, catalog)
+      : resolveUserDefaultAi(profile, catalog);
+    setAiModel(defaults.aiModel);
+    setAiVersion(defaults.aiVersion);
+    // Only when the catalog (or the profile) changes.
+  }, [catalog, profile, editingResumeId]);
 
   const handleGenerateFromJsonChange = (checked: boolean) => {
     if (checked) {
@@ -490,6 +513,7 @@ const CreateResume: React.FC = () => {
               aiModel={aiModel}
               aiVersion={aiVersion}
               onChange={(model, version) => {
+                modelChosenRef.current = true;
                 setAiModel(model);
                 setAiVersion(version);
               }}

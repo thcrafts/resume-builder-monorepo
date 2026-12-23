@@ -65,6 +65,7 @@ import {
 } from './resume-generation.service';
 import {
   isValidTemplate,
+  type ResumeTemplateId,
   MISSING_OPENROUTER_KEY_MESSAGE,
   MAX_CONCURRENT_RESUME_GENERATIONS,
   resolveHeadlineMode,
@@ -81,6 +82,17 @@ const SAMPLE_RESUME_JSON_PATH = join(
 
 export const INTERRUPTED_BY_RESTART_MESSAGE =
   'Generation was interrupted by a server restart. Retry it.';
+
+/** Resume PDF templates by the id users choose in Settings. */
+const PDF_TEMPLATES = {
+  template1: ResumePDFTemplate1,
+  template2: ResumePDFTemplate2,
+  template3: ResumePDFTemplate3,
+  template4: ResumePDFTemplate4,
+  template5: ResumePDFTemplate5,
+  template6: ResumePDFTemplate6,
+  template7: ResumePDFTemplate7,
+} satisfies Record<ResumeTemplateId, unknown>;
 
 @Injectable()
 export class ResumesService implements OnApplicationBootstrap {
@@ -654,34 +666,11 @@ export class ResumesService implements OnApplicationBootstrap {
     templateName: string = 'template1',
     pdfSettings: ResumePdfSettings = DEFAULT_RESUME_PDF_SETTINGS,
   ): Promise<Buffer> {
-    // Select template based on templateName
-    // For now, only template1 is available, but this structure allows for easy expansion
-    if (templateName === 'template1') {
-      const template = new ResumePDFTemplate1(data, pdfSettings);
-      return template.generate();
-    } else if (templateName === 'template2') {
-      const template = new ResumePDFTemplate2(data, pdfSettings);
-      return template.generate();
-    } else if (templateName === 'template3') {
-      const template = new ResumePDFTemplate3(data, pdfSettings);
-      return template.generate();
-    } else if (templateName === 'template4') {
-      const template = new ResumePDFTemplate4(data, pdfSettings);
-      return template.generate();
-    } else if (templateName === 'template5') {
-      const template = new ResumePDFTemplate5(data, pdfSettings);
-      return template.generate();
-    } else if (templateName === 'template6') {
-      const template = new ResumePDFTemplate6(data, pdfSettings);
-      return template.generate();
-    } else if (templateName === 'template7') {
-      const template = new ResumePDFTemplate7(data, pdfSettings);
-      return template.generate();
-    }
-
-    // Default to template1 if template not found
-    const template = new ResumePDFTemplate1(data, pdfSettings);
-    return template.generate();
+    // Unknown names (e.g. an old saved value) render with template 1.
+    const Template =
+      PDF_TEMPLATES[templateName as keyof typeof PDF_TEMPLATES] ??
+      ResumePDFTemplate1;
+    return new Template(data, pdfSettings).generate();
   }
 
   /**

@@ -117,14 +117,20 @@ export class ResumeGenerationService {
       const headlineMode = resolveHeadlineMode(
         overrides.headlineMode ?? resume.headlineMode,
       );
-      const { headline, reason, semanticStatus, semanticDetail } =
-        await selectResumeHeadlineWithSemantics({
-          profileTitle: user.candidateProfile?.professionalTitle,
-          postingTitle: resume.roleType,
-          experience: resumeJson.experience,
-          summary: resumeJson.summary,
-          mode: headlineMode,
-        });
+      const {
+        headline,
+        reason,
+        titleClassification,
+        semanticStatus,
+        semanticDetail,
+      } = await selectResumeHeadlineWithSemantics({
+        profileTitle: user.candidateProfile?.professionalTitle,
+        postingTitle: resume.roleType,
+        companyName: resume.companyName,
+        experience: resumeJson.experience,
+        summary: resumeJson.summary,
+        mode: headlineMode,
+      });
 
       const {
         resume: updatedResume,
@@ -143,7 +149,7 @@ export class ResumeGenerationService {
       );
 
       this.logger.log(
-        `Resume ${resumeId} generated (headline mode: ${headlineMode}, headline: ${headline ?? resumeJson.title ?? ''}, reason: ${reason}, semantic: ${semanticStatus}${semanticDetail ? ` (${semanticDetail})` : ''})`,
+        `Resume ${resumeId} generated (headline mode: ${headlineMode}, headline: ${headline ?? resumeJson.title ?? ''}, reason: ${reason}, title classification: ${titleClassification ?? 'unknown'}, semantic evidence: ${semanticStatus}${semanticDetail ? ` (${semanticDetail})` : ''})`,
       );
 
       // Only a finished resume counts as applying to the job it was built for

@@ -28,8 +28,16 @@ export const MODEL_FILES = {
     'afdb6f1a0e45b715d0bb9b11772f032c399babd23bfc31fed1c170afc848bdb1',
 };
 
-const VECTOR_DIMENSIONS = 384;
-export type Vector = readonly number[];
+export const VECTOR_DIMENSIONS = 384;
+export type Vector = readonly number[] | Float32Array;
+
+export function cosineSimilarity(left: Vector, right: Vector): number {
+  // Embedding vectors are normalized during inference.
+  let score = 0;
+  for (let index = 0; index < left.length; index++)
+    score += left[index] * right[index];
+  return score;
+}
 export type EncodeSentences = (
   sentences: string[],
   signal?: AbortSignal,

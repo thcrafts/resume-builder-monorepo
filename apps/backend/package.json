@@ -25,7 +25,8 @@
     "prompts:eval": "ts-node -r tsconfig-paths/register --transpile-only scripts/prompts-eval.ts",
     "headline:setup": "ts-node --transpile-only scripts/setup-headline-model.ts",
     "headline:check": "npm run headline:setup -- --check",
-    "headline:evaluate": "ts-node --transpile-only scripts/evaluate-headline-semantics.ts"
+    "headline:evaluate": "ts-node --transpile-only scripts/evaluate-headline-semantics.ts",
+    "headline:evaluate:titles": "ts-node --transpile-only scripts/evaluate-occupation-headlines.ts"
   },
   "dependencies": {
     "@huggingface/transformers": "3.8.1",

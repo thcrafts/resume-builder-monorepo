@@ -7,10 +7,17 @@ import {
   MODEL_REVISION,
   REFERENCE_FILE,
   SEMANTIC_MODEL,
+  type EncodeSentences,
   createReferenceFile,
   loadSemanticEncoder,
   readReferenceVectors,
 } from '../src/resumes/headline/semantic-model';
+
+import {
+  TITLE_REFERENCE_FILE,
+  createTitleReferenceFile,
+  readTitleReferences,
+} from '../src/resumes/headline/semantic-title';
 
 const checksum = (bytes: Uint8Array) =>
   createHash('sha256').update(bytes).digest('hex');
@@ -54,21 +61,44 @@ async function setup() {
       await rm(temporary, { force: true });
     }
   }
-  try {
-    await readReferenceVectors();
-    console.log('[headline] Local model and reference embeddings ready.');
-    return;
-  } catch (error) {
-    if (checkOnly) throw error;
-    console.log('[headline] Computing reference embeddings on CPU.');
-  }
-  const encode = await loadSemanticEncoder();
-  const temporary = `${REFERENCE_FILE}.${process.pid}.tmp`;
-  try {
-    await writeFile(temporary, await createReferenceFile(encode));
-    await rename(temporary, REFERENCE_FILE);
-  } finally {
-    await rm(temporary, { force: true });
+  const indexes = [
+    {
+      label: 'technical work',
+      file: REFERENCE_FILE,
+      check: readReferenceVectors,
+      build: createReferenceFile,
+    },
+    {
+      label: 'occupation titles and work',
+      file: TITLE_REFERENCE_FILE,
+      check: readTitleReferences,
+      build: (encode: EncodeSentences) =>
+        createTitleReferenceFile(encode, (completed, total) =>
+          console.log(
+            `[headline] Prepared ${completed}/${total} occupational references.`,
+          ),
+        ),
+    },
+  ];
+  let encoder: Awaited<ReturnType<typeof loadSemanticEncoder>> | undefined;
+  for (const index of indexes) {
+    try {
+      await index.check();
+      continue;
+    } catch (error) {
+      if (checkOnly) throw error;
+      console.log(
+        `[headline] Computing ${index.label} reference embeddings on CPU (one-time setup).`,
+      );
+    }
+    encoder ??= await loadSemanticEncoder();
+    const temporary = `${index.file}.${process.pid}.tmp`;
+    try {
+      await writeFile(temporary, await index.build(encoder));
+      await rename(temporary, index.file);
+    } finally {
+      await rm(temporary, { force: true });
+    }
   }
   console.log('[headline] Local model and reference embeddings ready.');
 }

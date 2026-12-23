@@ -78,10 +78,13 @@ first re-runs the setup checks quickly (anything missing is fixed on the spot �
 so after cloning, `npm run dev` alone also works). Ctrl+C stops everything.
 
 During backend startup, the local semantic headline model and reference
-embeddings are checked automatically. Missing assets are prepared once and
-cached in `apps/backend/.dev/headline-models`. If a download fails or the
-network is offline, résumé generation continues with deterministic headline
-rules. The frontend and job collector start independently of model provisioning.
+embeddings are checked in under a second. Missing assets are downloaded
+(resuming where a download stopped) and built **in the background** while the
+backend starts; they are cached in `apps/backend/.dev/headline-models` (log:
+`setup.log` there). Until they are ready, or when offline, résumé generation
+uses the deterministic headline rules; after a failed attempt, starts skip the
+network for an hour. The frontend and job collector start independently of
+model provisioning.
 
 - App: https://localhost:5173 — accept the certificate warning once (Advanced → Proceed), register, then add your OpenRouter API key in **Settings**
 - API: http://localhost:3001/api

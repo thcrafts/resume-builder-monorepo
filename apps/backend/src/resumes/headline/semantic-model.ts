@@ -69,6 +69,11 @@ const referenceVersion = createHash('sha256')
   )
   .digest('hex');
 
+/** Changes whenever the technical reference embeddings must be rebuilt. */
+export function referenceDataVersion(): string {
+  return referenceVersion;
+}
+
 /** Only the explicitly provisioned local model is usable during generation. */
 export async function loadSemanticEncoder(): Promise<EncodeSentences> {
   const { env, pipeline } = await import('@huggingface/transformers');

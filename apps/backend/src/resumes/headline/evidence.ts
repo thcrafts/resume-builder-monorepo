@@ -4,6 +4,7 @@ import { AI_TEST_WORK, parseRole, type Role } from './title';
 import {
   COMPOSITE_SPECIALTIES,
   getSpecialty,
+  TECHNOLOGIES,
   type Domain,
   type Specialty,
   type Technology,
@@ -240,7 +241,59 @@ function roleHasSpecialty(role: Role, id: string): boolean {
   );
 }
 
-function workHasSpecialty(
+/**
+ * Frameworks and platforms that belong to one specialty: applied work naming
+ * one ("Built React dashboards") is work in that specialty. JavaScript and
+ * TypeScript are used on both ends, and names like Swift or Unity are also
+ * ordinary words, so those never count on their own.
+ */
+const SPECIALTY_TECHNOLOGIES: ReadonlySet<string> = new Set([
+  'React',
+  'Next.js',
+  'Vue',
+  'Angular',
+  'Svelte',
+  'Nuxt',
+  'HTML/CSS',
+  'CSS',
+  'Node.js',
+  'Express.js',
+  'NestJS',
+  'Django',
+  'FastAPI',
+  'Spring Boot',
+  'Laravel',
+  'Ruby on Rails',
+  'React Native',
+  'Flutter',
+  'iOS',
+  'Android',
+  'Kubernetes',
+  'Docker',
+  'AWS',
+  'Azure',
+  'Google Cloud',
+  'PostgreSQL',
+  'MongoDB',
+  'Elasticsearch',
+  'OpenSearch',
+  'PyTorch',
+  'TensorFlow',
+]);
+
+function technologyWork(specialty: Specialty, statement: string): boolean {
+  return TECHNOLOGIES.some(
+    (technology) =>
+      technology.specialty === specialty.id &&
+      SPECIALTY_TECHNOLOGIES.has(technology.label) &&
+      directWork(statement, (text) =>
+        technology.aliases.some((alias) => containsSkill(text, alias)),
+      ),
+  );
+}
+
+/** Work described in the specialty's own terms (or matched semantically). */
+function explicitWork(
   specialty: Specialty,
   statement: string,
   evidence: ResumeEvidence,
@@ -248,6 +301,17 @@ function workHasSpecialty(
   return (
     directWork(statement, (text) => specialty.work.test(text)) ||
     !!evidence.semantic?.matches.get(specialty.id)?.has(statement)
+  );
+}
+
+function workHasSpecialty(
+  specialty: Specialty,
+  statement: string,
+  evidence: ResumeEvidence,
+): boolean {
+  return (
+    explicitWork(specialty, statement, evidence) ||
+    technologyWork(specialty, statement)
   );
 }
 
@@ -291,6 +355,14 @@ export function specialtySupport(
     workHasSpecialty(specialty, statement, evidence),
   );
   const workCount = countDistinctWork(statements, evidence);
+  // Technology mentions alone need two statements; one is enough when the
+  // work is described in the specialty's own terms.
+  const explicitCount = countDistinctWork(
+    statements.filter((statement) =>
+      explicitWork(specialty, statement, evidence),
+    ),
+    evidence,
+  );
   const composite = COMPOSITE_SPECIALTIES[specialty.id] ?? [];
   const parts = composite.map((id) =>
     specialtySupport(getSpecialty(id)!, evidence),
@@ -298,7 +370,11 @@ export function specialtySupport(
   const supportedParts =
     parts.length > 0 && parts.every((part) => part.supported);
   return {
-    supported: historical.length > 0 || workCount > 0 || supportedParts,
+    supported:
+      historical.length > 0 ||
+      explicitCount > 0 ||
+      workCount >= 2 ||
+      supportedParts,
     historical: supportedParts
       ? [
           ...new Set([

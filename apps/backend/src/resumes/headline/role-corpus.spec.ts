@@ -138,8 +138,9 @@ describe('evidence-supported headline composition', () => {
         'Trained machine learning models for recommendations.',
         'Evaluated machine learning models for production.',
       ],
-      'Senior Software Engineer | Machine Learning',
-      'Machine Learning Engineer',
+      // Machine learning work is AI work, so it supports the whole AI/ML title.
+      'Senior Software Engineer | AI/ML',
+      'AI/ML Engineer',
     ],
     [
       'AI Backend Engineer',

@@ -128,12 +128,41 @@ If the feed exceeds the 10-page budget, the next poll resumes from its saved cur
 | GET | `/api/admin/stats?from&to&tz` | Super admin only: every user + collector health. |
 | GET | `/api/admin/stats/users/:id?from&to&tz` | Super admin only: one user's stats. |
 
-`POST /api/resumes/generate` and `POST /api/resumes/from-json` accept an optional
-`jobId`. With `generate`, the job shows under Generating and is marked applied
-(`source: auto`, linked to the resume) only when the resume completes; a
-failed generation never marks it. `from-json` marks it applied right away.
+| GET | `/api/jobs/lookup?company&title` | Board jobs for a company + title typed in the resume form: `exact` (same company and title) and similar ones, each with the user's `application`. |
 
-Applied/rejected state is per user (`jobapplications` collection).
+## How a resume marks its job Applied
+
+Every way of making a resume ends in the same place: when the resume
+**finishes** (Generate, Retry, Regenerate, from JSON), `BoardLinkService`
+(`apps/backend/src/jobs/board-link.service.ts`) links it. A failed
+generation never marks anything.
+
+1. **The resume has a board job** (`jobId`): that job is marked Applied
+   (`source: auto`, linked to the resume). The job is read again at the end,
+   so one attached while the resume was generating counts too.
+2. **It has none** (typed in by hand, a retried hand-made resume, an extension
+   page the board doesn't know by URL): the board is searched for the same
+   company + title (`BoardJobFinder`: case, punctuation, legal suffixes and
+   run-together names like "Motorolasolutions" ignored). **Exactly one** match
+   is linked and marked Applied. With several postings none is guessed.
+3. **Otherwise the job isn't on the board**: the resume itself is Applied
+   (`appliedAt` / `failedAt` on the resume; the resumes list shows
+   **Not on board**). For 30 days the board is searched again every 10
+   minutes; if the job shows up, the resume is linked and its Applied /
+   Rejected state moves to the job.
+
+| Way of making a resume | Linked by |
+|---|---|
+| Board job → Generate / From JSON | the `jobId` (1) |
+| New resume, typed by hand | company + title (2), or Not on board (3). The form shows the match while you type and lets you pick among several. |
+| Prefilled from a board job, then the company changed to another one | not linked to that job (the form says so; the server checks too), then (2)/(3) |
+| Retry / Regenerate | the resume's job (1), or (2)/(3) |
+| Extension, page URL is a board job | the `jobId` (1); also when it reuses a resume you already had (`POST /resumes/:id/link-job`) |
+| Extension, page not known by URL | company + title (2), or (3) |
+| Marked by hand (board, extension, resumes list) | `source: manual` |
+
+Applied/rejected state is per user: `jobapplications` for board jobs, the
+resume's own fields for jobs not on the board (both counted in the stats).
 
 ## Super admin
 

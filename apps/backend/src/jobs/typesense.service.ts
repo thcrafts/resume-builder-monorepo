@@ -166,10 +166,13 @@ export class TypesenseService {
   async deleteDocuments(collection: string, ids: string[]): Promise<void> {
     if (!ids.length) return;
     const filter = encodeURIComponent(`id:[${ids.map(tsValue).join(',')}]`);
-    await this.request(
+    const res = await this.request(
       `/collections/${collection}/documents?filter_by=${filter}`,
       { method: 'DELETE' },
     );
+    // 404: the collection doesn't exist, so there is nothing to delete.
+    if (!res.ok && res.status !== 404)
+      throw new Error(`Typesense delete failed: HTTP ${res.status}`);
   }
 
   async health(): Promise<boolean> {

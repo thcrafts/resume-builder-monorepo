@@ -315,6 +315,14 @@ export class UsersService {
     if (!user) {
       throw new NotFoundException(`User with ID ${id} not found`);
     }
+    // The user's own data goes with them (models registered by the resumes,
+    // jobs and usage modules on the same connection).
+    for (const name of ['Resume', 'JobApplication', 'AiUsage']) {
+      const model = this.userModel.db.models[name] as
+        | Model<unknown>
+        | undefined;
+      await model?.deleteMany({ userId: id }).exec();
+    }
     return { message: `User with ID ${id} has been deleted` };
   }
 

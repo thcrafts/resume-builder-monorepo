@@ -1051,13 +1051,13 @@ export class ResumesService implements OnApplicationBootstrap {
   }
 
   async delete(id: string, userId: string): Promise<void> {
-    const resume = await this.resumeModel.findOne({ _id: id, userId }).exec();
-
-    if (!resume) {
+    // One scoped query: someone else's id is simply "not found".
+    const { deletedCount } = await this.resumeModel
+      .deleteOne({ _id: id, userId })
+      .exec();
+    if (!deletedCount) {
       throw new NotFoundException(`Resume with id ${id} not found`);
     }
-
-    await this.resumeModel.findByIdAndDelete(id).exec();
     await this.resumeSearch.remove([String(id)]);
   }
 
@@ -1065,30 +1065,17 @@ export class ResumesService implements OnApplicationBootstrap {
     ids: string[],
     userId: string,
   ): Promise<{ deleted: number; failed: string[] }> {
-    const failed: string[] = [];
-    let deleted = 0;
-
-    const resumes = await this.resumeModel
-      .find({ _id: { $in: ids }, userId })
+    const owned = await this.resumeModel
+      .find({ _id: { $in: ids }, userId }, { _id: 1 })
+      .lean()
       .exec();
-
-    const removed: string[] = [];
-    for (const resume of resumes) {
-      try {
-        await this.resumeModel.findByIdAndDelete(resume._id).exec();
-        removed.push(resume._id.toString());
-        deleted++;
-      } catch (error) {
-        failed.push(resume._id.toString());
-        this.logger.error(
-          `Failed to delete resume ${resume._id.toString()}: ${
-            error instanceof Error ? error.message : String(error)
-          }`,
-        );
-      }
-    }
+    const removed = owned.map(({ _id }) => String(_id));
+    if (!removed.length) return { deleted: 0, failed: [] };
+    const { deletedCount } = await this.resumeModel
+      .deleteMany({ _id: { $in: removed }, userId })
+      .exec();
     await this.resumeSearch.remove(removed);
-
-    return { deleted, failed };
+    // A row deleted between the two queries (another tab) counts as done.
+    return { deleted: deletedCount, failed: [] };
   }
 }

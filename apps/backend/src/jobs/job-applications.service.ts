@@ -109,6 +109,16 @@ export function generationByJob(
   return out;
 }
 
+/** A resume as "applied before" needs it. */
+interface CandidateResume {
+  _id: Types.ObjectId;
+  companyName: string;
+  roleType: string;
+  createdAt: Date;
+  status?: string;
+  jobId?: string;
+}
+
 @Injectable()
 export class JobApplicationsService {
   private readonly logger = new Logger(JobApplicationsService.name);
@@ -126,7 +136,7 @@ export class JobApplicationsService {
     uid: Types.ObjectId,
     company: string,
     title: string,
-  ) {
+  ): Promise<CandidateResume[]> {
     const projection = {
       companyName: 1,
       roleType: 1,
@@ -134,29 +144,19 @@ export class JobApplicationsService {
       status: 1,
       jobId: 1,
     };
-    const ids = this.resumeSearch
-      ? await this.resumeSearch
-          .sameCompanyAndTitle(String(uid), company, title)
-          .catch(() => null)
-      : null;
-    if (ids) {
-      if (!ids.length) return [];
-      return this.resumeModel
-        .find(
-          {
-            _id: { $in: ids.map((id) => new Types.ObjectId(id)) },
-            userId: uid,
-          },
-          projection,
-        )
-        .lean()
-        .exec();
-    }
+    if (this.resumeSearch)
+      return this.resumeSearch.findSameCompanyAndTitle<CandidateResume>(
+        String(uid),
+        company,
+        title,
+        { projection },
+      );
+    // Without the search service (tests): the newest resumes, filtered by the caller.
     return this.resumeModel
       .find({ userId: uid }, projection)
       .sort({ createdAt: -1 })
       .limit(RESUME_SCAN_LIMIT)
-      .lean()
+      .lean<CandidateResume[]>()
       .exec();
   }
 

@@ -5,6 +5,7 @@ describe('sanitizeResumeJson', () => {
   it('drops the cover letter and unwraps a Markdown mailto email', () => {
     const json = {
       name: 'Eric Wang',
+      skills: [],
       cover_letter: 'Dear …',
       contact: {
         email: '[eric@example.com](mailto:eric@example.com)',
@@ -13,6 +14,7 @@ describe('sanitizeResumeJson', () => {
     };
     expect(sanitizeResumeJson(json)).toEqual({
       name: 'Eric Wang',
+      skills: [],
       contact: { email: 'eric@example.com', phone: '1' },
     });
     // The input is left as it was.

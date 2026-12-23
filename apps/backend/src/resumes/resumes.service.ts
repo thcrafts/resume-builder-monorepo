@@ -23,7 +23,6 @@ import {
 import { computeStoredResumeAts } from './resume-ats.service';
 import type { FromJsonDto } from './dto/from-json.dto';
 import { ResumeSearchService } from '../jobs/resume-search.service';
-import { normalizeCompany, normalizeTitle } from '../jobs/match';
 import { withAiUsage } from '../openrouter/usage-context';
 
 /** Resume list row: heavy fields are loaded on demand. */
@@ -811,32 +810,11 @@ export class ResumesService implements OnApplicationBootstrap {
         .exec();
     }
     if (!rows.length) {
-      const c = normalizeCompany(company);
-      const t = normalizeTitle(title);
-      if (!c || !t) return null;
-      const ids = await this.resumeSearch
-        .sameCompanyAndTitle(userId, company, title)
-        .catch(() => null);
-      const candidates: Row[] = ids
-        ? ids.length
-          ? await this.resumeModel
-              .find(
-                { _id: { $in: ids }, userId, status: { $in: statuses } },
-                projection,
-              )
-              .lean()
-              .exec()
-          : []
-        : await this.resumeModel
-            .find({ userId, status: { $in: statuses } }, projection)
-            .sort({ updatedAt: -1 })
-            .limit(2000)
-            .lean()
-            .exec();
-      rows = candidates.filter(
-        (r) =>
-          normalizeCompany(r.companyName ?? '') === c &&
-          normalizeTitle(r.roleType ?? '') === t,
+      rows = await this.resumeSearch.findSameCompanyAndTitle<Row>(
+        userId,
+        company,
+        title,
+        { projection, statuses },
       );
     }
     const rank = (s?: string) =>

@@ -150,7 +150,7 @@ Connect to the Nest origin (via Vite proxy `/socket.io` in local dev). CORS foll
 
 | Direction | Event | Payload | When |
 |-----------|-------|---------|------|
-| Server → clients | `generate:progress` | `{ id, step, index?, total? }` | A generation step started (`step`, in order: `jd-requirements`, `experience`, `title` (headline), `summary`, `ats`; `index`/`total` for experience) |
+| Server → clients | `generate:progress` | `{ id, step, index?, total? }` | A generation step started (`step`, in order: `jd-requirements`, `experience`, `title` (headline), `summary` and `skills` (in parallel), `ats`; `index`/`total` for experience) |
 | Server → clients | `generate:done` | `{ id: string }` | AI resume completed |
 | Server → clients | `generate:failed` | `{ id: string, message?: string }` | AI resume failed |
 

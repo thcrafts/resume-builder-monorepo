@@ -68,5 +68,6 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 
-# Runtime addresses discovered by scripts/setup.mjs
+# Local runtime data, never committed: .dev/ at the root (addresses
+# discovered by scripts/setup.mjs) and apps/backend/.dev/ (the headline model)
 .dev/

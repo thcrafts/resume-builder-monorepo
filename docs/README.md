@@ -38,11 +38,13 @@ flowchart LR
 | Service | Port |
 |---------|------|
 | Backend (Nest) | **3001** |
-| Frontend (Vite) | **5173** |
+| Frontend (Vite, https) | **5173** |
+| Typesense (Docker, localhost only) | **8118** |
+| MongoDB (Docker, when started; localhost only) | **27017** |
 
 **Setup:** follow [getting-started.md](./getting-started.md) (from a machine
-with nothing installed) or the quick install in the
-[root README](../README.md#installation): `npm run setup` once, then
+with nothing installed) or the quick start in the
+[root README](../README.md#quick-start): `npm run setup` once, then
 `npm run dev`.
 
 - Backend: http://localhost:3001/api  
@@ -65,6 +67,9 @@ Vite proxies `/api` and `/socket.io` to Nest on port `VITE_BACKEND_PORT` (defaul
 
 | Doc | Topic |
 |-----|--------|
+| [getting-started.md](./getting-started.md) | Install, first resume, extension, WSL, LAN, troubleshooting |
+| [jobs/workflow.md](./jobs/workflow.md) | Job collector, job board, applied / rejected |
+| [extension/README.md](./extension/README.md) | Browser extension (Rolefit Apply) |
 | [auth/workflow.md](./auth/workflow.md) | Register, login, JWT, guards |
 | [users/workflow.md](./users/workflow.md) | Profile, admin CRUD, encrypted keys, resume settings |
 | [resumes/workflow.md](./resumes/workflow.md) | Generate, from-json, retry, filters, Q&A |

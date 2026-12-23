@@ -90,8 +90,11 @@ npm run setup
 
 - installs the JavaScript packages;
 - creates `apps/backend/.env` with fresh random secrets (an existing `.env` is
-  never overwritten);
+  never overwritten; a missing `JWT_SECRET` is added to it);
 - creates the Python environment for the job collector;
+- builds the shared package, then prepares the local headline model (about
+  80 MB, downloaded once into `apps/backend/.dev/headline-models`; without a
+  network it is retried later in the background);
 - starts Typesense (and MongoDB when needed) in Docker and waits until they are ready.
 
 Each step prints how to fix it if something is missing. You can re-run it any

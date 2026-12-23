@@ -11,19 +11,40 @@ import { getApiBaseUrl, getDefaults, saveSettings } from './storage';
 // Vite's preload helper, which uses `document` ("document is not defined").
 import { buildApplicant } from '../shared/applicant';
 
+/** The API address that answered last; reused for a minute. */
+const PROBE_CACHE_MS = 60_000;
+let probed: { base: string; at: number } | null = null;
+let probing: Promise<string> | null = null;
+
+async function probeAndSave(start: string, lanBases: string[]): Promise<string> {
+  const apiBaseUrl = await probeNestApi(start, lanBases);
+  // Settings are written only when the address changed.
+  if (apiBaseUrl !== start)
+    await saveSettings({ apiBaseUrl, defaults: await getDefaults() });
+  probed = { base: apiBaseUrl, at: Date.now() };
+  return apiBaseUrl;
+}
+
+/**
+ * The API address that answers, saved to settings. Opening the popup asks
+ * for it several times at once (resumes, tab state, profile); they share one
+ * probe, and later calls reuse the answer for a minute. An explicit address
+ * (sign-in, settings) is always probed.
+ */
 export async function persistNestBase(
   preferred?: string,
   lanBases: string[] = [],
 ): Promise<string> {
-  const apiBaseUrl = await probeNestApi(
-    preferred ?? (await getApiBaseUrl()),
-    lanBases,
-  );
-  await saveSettings({
-    apiBaseUrl,
-    defaults: await getDefaults(),
+  if (preferred !== undefined || lanBases.length) {
+    return probeAndSave(preferred ?? (await getApiBaseUrl()), lanBases);
+  }
+  const saved = await getApiBaseUrl();
+  if (probed && probed.base === saved && Date.now() - probed.at < PROBE_CACHE_MS)
+    return saved;
+  probing ??= probeAndSave(saved, []).finally(() => {
+    probing = null;
   });
-  return apiBaseUrl;
+  return probing;
 }
 
 export async function injectContentScript(tabId: number): Promise<void> {

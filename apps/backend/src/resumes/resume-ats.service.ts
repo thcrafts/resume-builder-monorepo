@@ -83,7 +83,14 @@ export class ResumeAtsService implements OnApplicationBootstrap {
         ? { $set: { 'generationMeta.ats': ats } }
         : { $set: { generationMeta: { ats } } };
     const result = await this.resumeModel
-      .updateOne({ _id: id, 'generationMeta.ats': { $exists: false } }, update)
+      // A background score is not an edit: leaves updatedAt alone.
+      .updateOne(
+        { _id: id, 'generationMeta.ats': { $exists: false } },
+        update,
+        {
+          timestamps: false,
+        },
+      )
       .exec();
     return result.modifiedCount > 0;
   }
@@ -152,7 +159,7 @@ export class ResumeAtsService implements OnApplicationBootstrap {
             .updateOne(
               { _id: resume._id, 'generationMeta.ats': { $exists: false } },
               { $set: { atsUnscorable: true } },
-              { strict: false },
+              { strict: false, timestamps: false },
             )
             .exec();
           skipped += 1;

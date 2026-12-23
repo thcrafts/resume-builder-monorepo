@@ -315,8 +315,10 @@ export class ResumesService implements OnApplicationBootstrap {
         .exec();
       if (linked && (!linked.jobId || linked.jobId === jobId)) return linked;
     }
+    // Only finished resumes are replaced: failed or still-generating ones
+    // for the job never block saving (a new resume is made instead).
     const matches = await this.resumeModel
-      .find({ userId, jobId })
+      .find({ userId, jobId, status: 'completed' })
       .limit(2)
       .exec();
     if (matches.length > 1) {
@@ -397,7 +399,8 @@ export class ResumesService implements OnApplicationBootstrap {
             ...(jobId ? { jobId } : {}),
             generationMeta: ats ? { ats } : {},
           },
-          $unset: { failureMessage: '', atsUnscorable: '' },
+          // The cover letter was written for the replaced content.
+          $unset: { failureMessage: '', atsUnscorable: '', coverLetter: '' },
         },
         { new: true, strict: false },
       )
@@ -578,8 +581,14 @@ export class ResumesService implements OnApplicationBootstrap {
       throw new NotFoundException('Resume not found');
     }
 
+    // Side data: leaves updatedAt alone, which the JSON editor's "this
+    // resume has changed" check compares.
     await this.resumeModel
-      .updateOne({ _id: resumeId, userId }, { $set: { coverLetter } })
+      .updateOne(
+        { _id: resumeId, userId },
+        { $set: { coverLetter } },
+        { timestamps: false },
+      )
       .exec();
   }
 
@@ -600,6 +609,8 @@ export class ResumesService implements OnApplicationBootstrap {
       .updateOne(
         { _id: resumeId, userId },
         { $push: { answers: { $each: cleaned } } },
+        // Side data: leaves updatedAt (the JSON editor's check) alone.
+        { timestamps: false },
       )
       .exec();
     if (!result.matchedCount) {

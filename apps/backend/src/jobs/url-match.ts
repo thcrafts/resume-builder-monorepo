@@ -54,11 +54,15 @@ export function urlMatchCandidates(raw: string): string[] {
 
   const out = new Set<string>();
   for (const p of paths) {
-    if (query) out.add(`${p}${query}`.toLowerCase());
-    out.add(p.toLowerCase());
     // Stored without the query when it was time-valued only; keep the full
-    // original form too in case the collector kept other params.
-    if (url.search) out.add(`${p}${url.search}`.toLowerCase());
+    // original form too in case the collector kept other params. The
+    // collector only trims a trailing slash at the very end, so
+    // "/careers/?gh_jid=1" stays stored with its slash before the query.
+    for (const q of new Set([query, url.search].filter(Boolean))) {
+      out.add(`${p}${q}`.toLowerCase());
+      out.add(`${p}/${q}`.toLowerCase());
+    }
+    out.add(p.toLowerCase());
   }
   return [...out].filter(Boolean);
 }

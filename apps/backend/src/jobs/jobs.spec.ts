@@ -319,7 +319,10 @@ describe('matching a Workable posting by URL', () => {
           company: posting.company,
         },
       });
-      expect(find.mock.calls[0][0]).toEqual({
+      const query = find.mock.calls[0][0] as {
+        $or: Array<{ canonicalUrl: { $in?: string[]; $regex?: string } }>;
+      };
+      expect(query.$or[0]).toEqual({
         canonicalUrl: {
           $in: expect.arrayContaining([
             canonicalUrl,
@@ -327,6 +330,10 @@ describe('matching a Workable posting by URL', () => {
           ]) as unknown,
         },
       });
+      // A stored #fragment is accepted after the same URL.
+      expect(query.$or.slice(1).map((q) => q.canonicalUrl.$regex)).toContain(
+        `^${canonicalUrl.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}#`,
+      );
       expect(find).toHaveBeenCalledTimes(1);
       expect(forJob).toHaveBeenCalledWith('user', posting._id);
     },

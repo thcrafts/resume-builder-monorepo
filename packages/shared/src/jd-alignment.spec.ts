@@ -11,9 +11,7 @@ describe('jd alignment', () => {
       Experience with microservices and mentoring engineers is required.
     `);
 
-    expect(result.languages).toEqual(
-      expect.arrayContaining(['TypeScript']),
-    );
+    expect(result.languages).toEqual(expect.arrayContaining(['TypeScript']));
     expect(result.requiredSkills).toEqual(
       expect.arrayContaining(['React', 'Node.js', 'AWS', 'Kubernetes']),
     );

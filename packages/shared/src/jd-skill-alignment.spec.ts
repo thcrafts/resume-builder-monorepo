@@ -30,7 +30,13 @@ describe('collectKeyModernBaselineSkills', () => {
     ]);
 
     expect(skills).toEqual(
-      expect.arrayContaining(['TypeScript', 'Go', 'React', 'Next.js', 'Node.js']),
+      expect.arrayContaining([
+        'TypeScript',
+        'Go',
+        'React',
+        'Next.js',
+        'Node.js',
+      ]),
     );
     expect(skills).not.toContain('Healthcare');
     expect(skills).not.toContain('Agile');

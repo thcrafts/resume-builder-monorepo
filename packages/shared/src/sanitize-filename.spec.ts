@@ -28,7 +28,9 @@ describe('resume file names', () => {
 
   it('keeps accents and non-Latin letters', () => {
     expect(uploadFileName('José Núñez')).toBe('José Núñez.pdf');
-    expect(resumeFileName('王伟', '工程师', 'Acme')).toBe('王伟_工程师_Acme.pdf');
+    expect(resumeFileName('王伟', '工程师', 'Acme')).toBe(
+      '王伟_工程师_Acme.pdf',
+    );
   });
 
   it('drops characters Windows forbids and the part separator', () => {

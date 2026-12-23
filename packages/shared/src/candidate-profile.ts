@@ -113,9 +113,14 @@ export function validateCandidateProfile(
 
   const baselineSkills = candidateProfile?.baselineSkills ?? [];
   const hasSkillItems = baselineSkills.some(
-    (cat) => Array.isArray(cat.items) && cat.items.some((item) => isNonEmpty(item)),
+    (cat) =>
+      Array.isArray(cat.items) && cat.items.some((item) => isNonEmpty(item)),
   );
-  if (!Array.isArray(baselineSkills) || baselineSkills.length < 1 || !hasSkillItems) {
+  if (
+    !Array.isArray(baselineSkills) ||
+    baselineSkills.length < 1 ||
+    !hasSkillItems
+  ) {
     errors.push('At least one baseline skill category with items is required');
   }
 
@@ -176,17 +181,23 @@ export function getPrimaryContact(
   return contacts.find((c) => c.isPrimary) ?? contacts[0];
 }
 
-export function sortCompaniesByOrder(companies: CompanyEntry[]): CompanyEntry[] {
+export function sortCompaniesByOrder(
+  companies: CompanyEntry[],
+): CompanyEntry[] {
   return [...companies].sort((a, b) => (b.sortOrder ?? 0) - (a.sortOrder ?? 0));
 }
 
-export function getMostRecentCompany(companies: CompanyEntry[]): CompanyEntry | undefined {
+export function getMostRecentCompany(
+  companies: CompanyEntry[],
+): CompanyEntry | undefined {
   const sorted = sortCompaniesByOrder(companies);
   return sorted[0];
 }
 
 /** Parse the graduation year from an education date_range (uses the end date when a range is given). */
-export function parseGraduationYearFromDateRange(dateRange: string): number | null {
+export function parseGraduationYearFromDateRange(
+  dateRange: string,
+): number | null {
   const trimmed = dateRange.trim();
   if (!trimmed) {
     return null;
@@ -230,8 +241,7 @@ export function clampSummaryLength(
     return compact;
   }
 
-  const countWords = (text: string) =>
-    text.split(/\s+/).filter(Boolean).length;
+  const countWords = (text: string) => text.split(/\s+/).filter(Boolean).length;
 
   if (countWords(compact) <= maxWords) {
     return compact;
@@ -265,7 +275,10 @@ export function clampSummaryLength(
 }
 
 /** Ensure the summary states the required years-of-experience phrase. */
-export function applySummaryExperienceYears(summary: string, years: number): string {
+export function applySummaryExperienceYears(
+  summary: string,
+  years: number,
+): string {
   if (!Number.isFinite(years) || years < 0) {
     return summary;
   }

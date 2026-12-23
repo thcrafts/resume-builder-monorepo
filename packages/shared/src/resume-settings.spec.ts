@@ -1,4 +1,7 @@
-import { resolveResumeSettings, DEFAULT_RESUME_SETTINGS } from './resume-settings';
+import {
+  resolveResumeSettings,
+  DEFAULT_RESUME_SETTINGS,
+} from './resume-settings';
 
 describe('shared resume settings', () => {
   it('forces responsibilitiesCount to zero', () => {
@@ -25,4 +28,3 @@ describe('shared resume settings', () => {
     expect(settings.achievementsCount).toBe(6);
   });
 });
-

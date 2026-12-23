@@ -56,20 +56,34 @@ describe('extractJdKeywords', () => {
   it('splits required and preferred keywords by section', () => {
     const k = extractJdKeywords(jd);
     expect(k.required).toEqual(
-      expect.arrayContaining(['TypeScript', 'Node.js', 'PostgreSQL', 'Distributed Systems', 'Agile', 'Scrum']),
+      expect.arrayContaining([
+        'TypeScript',
+        'Node.js',
+        'PostgreSQL',
+        'Distributed Systems',
+        'Agile',
+        'Scrum',
+      ]),
     );
-    expect(k.preferred).toEqual(expect.arrayContaining(['Kubernetes', 'GraphQL']));
+    expect(k.preferred).toEqual(
+      expect.arrayContaining(['Kubernetes', 'GraphQL']),
+    );
     expect(k.required).not.toContain('Kubernetes');
   });
 
   it('marks a sentence with "a plus" as preferred', () => {
-    const k = extractJdKeywords('Strong Python skills. Experience with Terraform is a plus.');
+    const k = extractJdKeywords(
+      'Strong Python skills. Experience with Terraform is a plus.',
+    );
     expect(k.required).toContain('Python');
     expect(k.preferred).toContain('Terraform');
   });
 
   it('merges keywords extracted by the model', () => {
-    const k = extractJdKeywords('We use Python.', { required: ['FastAPI'], preferred: ['Python'] });
+    const k = extractJdKeywords('We use Python.', {
+      required: ['FastAPI'],
+      preferred: ['Python'],
+    });
     expect(k.required).toEqual(expect.arrayContaining(['FastAPI', 'Python']));
     expect(k.preferred).not.toContain('Python');
   });
@@ -92,30 +106,61 @@ describe('profileSupportsKeyword', () => {
 
 describe('job titles', () => {
   it('cleans posting titles for a headline', () => {
-    expect(cleanJobTitle('Senior AI Fullstack Developer (Python focused)')).toBe('Senior AI Full Stack Developer');
-    expect(cleanJobTitle('Sr. Data Scientist - Marketing Experimentation')).toBe('Senior Data Scientist');
-    expect(cleanJobTitle('Senior Python Engineer (On-site or Remote)')).toBe('Senior Python Engineer');
-    expect(cleanJobTitle('Sr. Full Stack Engineer')).toBe('Senior Full Stack Engineer');
-    expect(cleanJobTitle('Software Engineer, Full-Stack (Remote)')).toBe('Software Engineer, Full Stack');
-    expect(cleanJobTitle('Backend Engineer, Remote - US')).toBe('Backend Engineer');
-    expect(cleanJobTitle('Remote - Senior Backend Engineer')).toBe('Senior Backend Engineer');
+    expect(
+      cleanJobTitle('Senior AI Fullstack Developer (Python focused)'),
+    ).toBe('Senior AI Full Stack Developer');
+    expect(
+      cleanJobTitle('Sr. Data Scientist - Marketing Experimentation'),
+    ).toBe('Senior Data Scientist');
+    expect(cleanJobTitle('Senior Python Engineer (On-site or Remote)')).toBe(
+      'Senior Python Engineer',
+    );
+    expect(cleanJobTitle('Sr. Full Stack Engineer')).toBe(
+      'Senior Full Stack Engineer',
+    );
+    expect(cleanJobTitle('Software Engineer, Full-Stack (Remote)')).toBe(
+      'Software Engineer, Full Stack',
+    );
+    expect(cleanJobTitle('Backend Engineer, Remote - US')).toBe(
+      'Backend Engineer',
+    );
+    expect(cleanJobTitle('Remote - Senior Backend Engineer')).toBe(
+      'Senior Backend Engineer',
+    );
   });
 
   it('scores how much of the job title the headline carries', () => {
-    expect(titleMatchScore('Senior Full Stack Engineer', 'Sr. Full Stack Engineer')).toBe(1);
-    expect(titleMatchScore('Senior Software Engineer', 'Software Engineer III')).toBe(1);
-    expect(titleMatchScore('Senior Software Engineer', 'Senior Full Stack Engineer')).toBe(0.5);
+    expect(
+      titleMatchScore('Senior Full Stack Engineer', 'Sr. Full Stack Engineer'),
+    ).toBe(1);
+    expect(
+      titleMatchScore('Senior Software Engineer', 'Software Engineer III'),
+    ).toBe(1);
+    expect(
+      titleMatchScore('Senior Software Engineer', 'Senior Full Stack Engineer'),
+    ).toBe(0.5);
   });
 });
 
 describe('scoreResume', () => {
-  const keywords = { required: ['TypeScript', 'PostgreSQL', 'Kafka', 'Agile'], preferred: ['GraphQL', 'Terraform'] };
+  const keywords = {
+    required: ['TypeScript', 'PostgreSQL', 'Kafka', 'Agile'],
+    preferred: ['GraphQL', 'Terraform'],
+  };
   const resume = {
     title: 'Senior Backend Engineer',
     summary: Array(80).fill('word').join(' ') + ' TypeScript',
     contact: { email: 'a@b.c', phone: '1' },
-    skills: [{ category: 'Backend', items: ['TypeScript', 'PostgreSQL', 'GraphQL'] }],
-    experience: [{ title: 'Engineer', company: 'X', achievements: ['Built services with PostgreSQL and TypeScript.'] }],
+    skills: [
+      { category: 'Backend', items: ['TypeScript', 'PostgreSQL', 'GraphQL'] },
+    ],
+    experience: [
+      {
+        title: 'Engineer',
+        company: 'X',
+        achievements: ['Built services with PostgreSQL and TypeScript.'],
+      },
+    ],
     education: [{ degree: 'BS', institution: 'U' }],
   };
 
@@ -134,9 +179,16 @@ describe('scoreResume', () => {
     const full = {
       ...resume,
       summary: `${resume.summary} Kafka Agile`,
-      skills: [{ category: 'Backend', items: ['TypeScript', 'PostgreSQL', 'GraphQL', 'Terraform'] }],
+      skills: [
+        {
+          category: 'Backend',
+          items: ['TypeScript', 'PostgreSQL', 'GraphQL', 'Terraform'],
+        },
+      ],
     };
-    expect(scoreResume(full, 'Senior Backend Engineer', keywords).score).toBe(100);
+    expect(scoreResume(full, 'Senior Backend Engineer', keywords).score).toBe(
+      100,
+    );
   });
 });
 
@@ -146,7 +198,9 @@ describe('jdFocus', () => {
       'About us',
       'x'.repeat(3000),
       'Requirements',
-      ...Array(20).fill('- Strong TypeScript and Node.js experience building services'),
+      ...Array(20).fill(
+        '- Strong TypeScript and Node.js experience building services',
+      ),
       'Benefits',
       'y'.repeat(3000),
     ].join('\n');

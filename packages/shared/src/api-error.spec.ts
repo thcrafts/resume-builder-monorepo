@@ -2,17 +2,21 @@ import { messageFromBody } from './api-error';
 
 describe('messageFromBody', () => {
   it('reads Nest messages, single or several', () => {
-    expect(messageFromBody({ message: 'Resume not found' })).toBe('Resume not found');
-    expect(messageFromBody({ message: ['a is required', 'b is too long'] })).toBe(
-      'a is required, b is too long',
+    expect(messageFromBody({ message: 'Resume not found' })).toBe(
+      'Resume not found',
     );
+    expect(
+      messageFromBody({ message: ['a is required', 'b is too long'] }),
+    ).toBe('a is required, b is too long');
   });
 
   it('reads request validation errors', () => {
     expect(
       messageFromBody({
         formErrors: [],
-        fieldErrors: { downloadFolder: ['Invalid input: expected string, received object'] },
+        fieldErrors: {
+          downloadFolder: ['Invalid input: expected string, received object'],
+        },
       }),
     ).toBe('downloadFolder: Invalid input: expected string, received object');
   });
@@ -33,8 +37,12 @@ describe('filenameFromContentDisposition', () => {
         `attachment; filename="Eric Wang.pdf"; filename*=UTF-8''%C3%89ric%20Wang.pdf`,
       ),
     ).toBe('Éric Wang.pdf');
-    expect(filenameFromContentDisposition('attachment; filename="Resume.pdf"')).toBe('Resume.pdf');
-    expect(filenameFromContentDisposition('attachment; filename=Resume.pdf')).toBe('Resume.pdf');
+    expect(
+      filenameFromContentDisposition('attachment; filename="Resume.pdf"'),
+    ).toBe('Resume.pdf');
+    expect(
+      filenameFromContentDisposition('attachment; filename=Resume.pdf'),
+    ).toBe('Resume.pdf');
     expect(filenameFromContentDisposition(undefined)).toBeNull();
   });
 });

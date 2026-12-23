@@ -19,8 +19,12 @@ export function messageFromBody(body: unknown): string | undefined {
   if (Array.isArray(formErrors))
     parts.push(...formErrors.filter((m): m is string => typeof m === 'string'));
   if (fieldErrors && typeof fieldErrors === 'object') {
-    for (const [field, errors] of Object.entries(fieldErrors as Record<string, unknown>)) {
-      const first = Array.isArray(errors) ? errors.find((e) => typeof e === 'string') : undefined;
+    for (const [field, errors] of Object.entries(
+      fieldErrors as Record<string, unknown>,
+    )) {
+      const first = Array.isArray(errors)
+        ? errors.find((e) => typeof e === 'string')
+        : undefined;
       if (first) parts.push(`${field}: ${first}`);
     }
   }

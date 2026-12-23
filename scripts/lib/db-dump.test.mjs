@@ -187,13 +187,13 @@ describe('database export / import', { skip: !mongoUp && 'MongoDB is not running
       assert.match(r.stdout, /backing up the current/);
       assert.match(r.stdout, /done: 2507 documents/);
       assert.ok(readdirSync(resolve(ROOT, '.dev', 'backups')).some((f) => f.includes(`${DST}-before-import`)));
-      // Data from another computer: recent jobs go back into search, its collector lock is dropped.
-      assert.match(r.stdout, /1 recent jobs queued for job search/);
+      // Data from another computer: every job goes back into search, its collector lock is dropped.
+      assert.match(r.stdout, /2 jobs queued for job search/);
       assert.match(r.stdout, /cleared the other computer's collector lock/);
       const indexed = Object.fromEntries(
         (await client.db(DST).collection('jobs').find().toArray()).map((j) => [j._id, j.indexed]),
       );
-      assert.deepEqual(indexed, { recent: false, old: true, dupe: true });
+      assert.deepEqual(indexed, { recent: false, old: false, dupe: true });
       const state = await client.db(DST).collection('collector_state').find().toArray();
       assert.deepEqual(state.map((d) => d._id), ['himalayas_backfill']);
     });

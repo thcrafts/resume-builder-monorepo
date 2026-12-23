@@ -19,7 +19,9 @@ Don't copy these. `npm run setup` and the app recreate them:
 - `node_modules`, the Python `.venv`, `.dev/`;
 - the headline model;
 - the https certificate;
-- the Typesense search index: the collector rebuilds it from the database within minutes;
+- the Typesense search index: it only holds a searchable copy of the jobs and
+  resumes in the database, so the import queues every job and the collector
+  rebuilds the whole index (older dates included) within minutes;
 - Docker volumes.
 
 Each step says where to type it: **old PC, PowerShell** or **new PC, Ubuntu**.
@@ -202,8 +204,9 @@ email and password.
 
 - **Resumes:** your list is there. Generate one resume to check that the
   OpenRouter key works.
-- **Job board:** fills up within a few minutes while the collector rebuilds the
-  search index (the `service` lines in the `npm run dev` output).
+- **Job board:** fills up within a few minutes, older dates included, while
+  the collector rebuilds the search index (the `service` lines in the
+  `npm run dev` output).
 - **Settings → Resume folder:** if it shows the old PC's path (for example
   another Windows user name), change it, or click **Create folder** when
   asked.
@@ -237,6 +240,7 @@ email and password.
 |---|---|
 | Sign-in says the email or password is wrong | The import didn't go into the database the app uses. Run `npm run db:import -- <file> --replace` again from the same folder you run `npm run dev` in, with `npm run dev` stopped. |
 | Generating says *"Your saved OpenRouter API key can't be read"* | That key was saved under a different `ENCRYPTION_KEY` (also possible on the old PC). Enter the key again in **Settings → OpenRouter API key**. |
+| Can I copy Typesense too? | Not needed. Everything in it comes from the database: jobs are pushed by the collector, resumes by the backend. `db:import` queues every job, so the new index ends up the same as the old one. |
 | Job board stays empty after 10 minutes | Check that the `service` lines in the `npm run dev` output show no errors, and that `npm run doctor` passes. |
 | `localhost:5173` doesn't load in the Windows browser | Use `https://`, not `http://`. Or open the WSL address `npm run dev` prints. More in [Getting started → Troubleshooting](./getting-started.md#10-troubleshooting). |
 | `docker: permission denied` | Step 2: run `sudo usermod -aG docker $USER`, then `wsl --terminate Ubuntu`, then reopen Ubuntu. |

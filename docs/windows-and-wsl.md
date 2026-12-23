@@ -105,7 +105,8 @@ before overwriting it. You can also paste the Windows path (`D:\…`) as printed
 on Windows.
 
 **4. Start and sign in.** Run `npm run dev` and sign in with your usual email and
-password. Search results catch up on their own.
+password. The job board and resume search rebuild themselves from the
+imported data within minutes (the import queues every job for the collector).
 
 **5. Delete the export file** when you no longer need it (see
 [Security](#security)).

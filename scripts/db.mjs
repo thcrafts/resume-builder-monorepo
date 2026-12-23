@@ -120,23 +120,23 @@ async function runExport({ values }) {
   }
 }
 
-/** Days of jobs the collector indexes when it builds a new search index (store.py). */
-const REINDEX_DAYS = 45;
-
 /**
  * The imported data comes from another computer:
- * - its jobs say "already in search", but this computer's Typesense may not
- *   have them (e.g. npm run dev ran before the import and created an empty
- *   index): flag recent jobs so the collector pushes them again;
+ * - the search index (Typesense) only holds a searchable copy of the jobs
+ *   and resumes in the database, so it is rebuilt rather than copied. The
+ *   jobs say "already in search", but this computer's index may be empty or
+ *   older (e.g. npm run dev ran before the import), so queue every job and
+ *   the collector pushes them all. Resumes re-sync per user on their own;
  * - the other computer's collector lease would make this one wait.
  */
 async function afterImport(db, counts) {
   if ('jobs' in counts) {
-    const since = new Date(Date.now() - REINDEX_DAYS * 24 * 60 * 60 * 1000);
     const { modifiedCount } = await db
       .collection('jobs')
-      .updateMany({ postedAt: { $gte: since }, duplicateOf: null }, { $set: { indexed: false } });
-    if (modifiedCount) console.log(`  ✔ ${modifiedCount} recent jobs queued for job search (the collector adds them)`);
+      .updateMany({ duplicateOf: null }, { $set: { indexed: false } });
+    if (modifiedCount) {
+      console.log(`  ✔ ${modifiedCount} jobs queued for job search (the collector rebuilds the search index from them)`);
+    }
   }
   if ('collector_state' in counts) {
     const { deletedCount } = await db.collection('collector_state').deleteOne({ _id: 'lease' });

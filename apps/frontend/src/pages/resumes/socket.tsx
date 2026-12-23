@@ -1,3 +1,4 @@
+import type { ResumeSocketEvents } from "@resume-builder/shared";
 import { io, type Socket } from "socket.io-client";
 import { getStoredToken } from "../../utils/authSession";
 
@@ -5,7 +6,8 @@ import { getStoredToken } from "../../utils/authSession";
 // Direct localhost:3001 is unreliable on Windows when Cursor binds 127.0.0.1:3001.
 const socketUrl = import.meta.env.VITE_SOCKET_URL || window.location.origin;
 
-export const socket: Socket = io(socketUrl, {
+// Typed with the server's events: a misspelled event name fails to compile.
+export const socket: Socket<ResumeSocketEvents> = io(socketUrl, {
   withCredentials: true,
   // Prefer websocket; polling+upgrade races through Vite's WS proxy cause ECONNABORTED noise.
   transports: ["websocket"],

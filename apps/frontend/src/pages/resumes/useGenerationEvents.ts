@@ -2,7 +2,8 @@ import * as React from "react";
 import { toast } from "react-toastify";
 import type { ResumeResponse } from "../../services/resumeService";
 import { socket } from "./socket";
-import type { GenerateProgress, GenerateProgressStep } from "./resumeListHelpers";
+import type { GenerationFailedEvent, GenerationProgressEvent } from "@resume-builder/shared";
+import type { GenerateProgress } from "./resumeListHelpers";
 
 /**
  * Live generation events for the signed-in user's resumes (socket rooms are
@@ -37,17 +38,8 @@ export function useGenerationEvents(
   }, []);
 
   React.useEffect(() => {
-    type GenerateDonePayload = {
-      id: string;
-      message?: string;
-    };
-
-    type GenerateProgressPayload = {
-      id: string;
-      step: GenerateProgressStep;
-      index?: number;
-      total?: number;
-    };
+    type GenerateDonePayload = GenerationFailedEvent;
+    type GenerateProgressPayload = GenerationProgressEvent;
 
     const scheduleRefresh = () => reloadRef.current();
 

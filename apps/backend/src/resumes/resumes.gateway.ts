@@ -14,14 +14,9 @@ import { Server, Socket } from 'socket.io';
 import { resolveJwtSecret } from '../auth/constants';
 import { getCorsOptions } from '../config/cors';
 import { Resume } from './schemas/resume.schema';
+import type { GenerationStep } from '@resume-builder/shared';
 
-type ProgressStep =
-  | 'title'
-  | 'jd-requirements'
-  | 'summary'
-  | 'skills'
-  | 'experience'
-  | 'ats';
+type ProgressStep = GenerationStep;
 const OWNER_CACHE_LIMIT = 500;
 
 const userRoom = (userId: string) => `user:${userId}`;

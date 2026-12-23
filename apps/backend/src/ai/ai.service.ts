@@ -30,6 +30,7 @@ import {
   untrusted,
   jdFocus,
   DEFAULT_ATS_FIX_PROMPT,
+  DEFAULT_AI_VERSION,
 } from '@resume-builder/shared';
 import { cleanText } from './clean-text';
 import { parseAtsFix, type AtsFix } from './apply-ats-fix';
@@ -587,7 +588,7 @@ export class AiService {
     jobDescription: string,
     resumeJson: Record<string, unknown>,
     aiProvider: string = 'anthropic',
-    aiVersion: string = 'anthropic/claude-sonnet-4.6',
+    aiVersion: string = DEFAULT_AI_VERSION,
     apiKeys?: UserApiKeys,
     customPrompt?: string,
   ): Promise<string> {
@@ -613,7 +614,7 @@ export class AiService {
     jobDescription: string,
     customPrompt?: string,
     aiProvider: string = 'anthropic',
-    aiVersion: string = 'anthropic/claude-sonnet-4.6',
+    aiVersion: string = DEFAULT_AI_VERSION,
     apiKeys?: UserApiKeys,
   ): Promise<Array<{ question: string; answer: string }>> {
     const cleanedQuestionsText = normalizeQuestionsText(questionsText);

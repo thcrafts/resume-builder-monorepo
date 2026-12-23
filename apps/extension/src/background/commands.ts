@@ -1,3 +1,4 @@
+import { DEFAULT_AI_VERSION } from '@resume-builder/shared';
 import type { ExtensionMessage } from '../shared/messages';
 import type {
   ApplyCapture,
@@ -306,7 +307,7 @@ async function tailorResume(tab: chrome.tabs.Tab): Promise<void> {
   const started = await startResumeGeneration({
     ...job,
     aiModel: profile.defaultAiModel || 'anthropic',
-    aiVersion: profile.defaultAiVersion || 'anthropic/claude-sonnet-4.6',
+    aiVersion: profile.defaultAiVersion || DEFAULT_AI_VERSION,
     ...(jobId ? { jobId } : {}),
   });
   const resumeId = started.resumeId;

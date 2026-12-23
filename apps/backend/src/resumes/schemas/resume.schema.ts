@@ -1,6 +1,10 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Types, Schema as MongooseSchema } from 'mongoose';
-import { HEADLINE_MODES, type HeadlineMode } from '@resume-builder/shared';
+import {
+  HEADLINE_MODES,
+  type HeadlineMode,
+  DEFAULT_AI_VERSION,
+} from '@resume-builder/shared';
 
 // Define question schema without _id
 const QuestionSchema = new MongooseSchema(
@@ -28,7 +32,7 @@ export class Resume {
   @Prop({ required: false })
   aiModel?: string;
 
-  @Prop({ required: false, default: 'anthropic/claude-sonnet-4.6' })
+  @Prop({ required: false, default: DEFAULT_AI_VERSION })
   aiVersion?: string;
 
   @Prop({

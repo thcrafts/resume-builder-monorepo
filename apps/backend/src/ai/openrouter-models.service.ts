@@ -2,6 +2,10 @@ import { Injectable, Optional } from '@nestjs/common';
 import {
   ECONOMY_MODEL_CANDIDATES,
   ECONOMY_MODEL_FALLBACK,
+  DEFAULT_AI_MODEL,
+  DEFAULT_AI_VERSION,
+  DEFAULT_FROM_JSON_AI_MODEL,
+  DEFAULT_FROM_JSON_AI_VERSION,
 } from '@resume-builder/shared';
 
 import { AiUsageService } from '../openrouter/ai-usage.service';
@@ -24,11 +28,6 @@ const PROVIDER_ORDER = [
   'nvidia',
   'amazon',
 ];
-
-const DEFAULT_AI_MODEL = 'anthropic';
-const DEFAULT_AI_VERSION = 'anthropic/claude-sonnet-4.6';
-const DEFAULT_FROM_JSON_AI_MODEL = 'openai';
-const DEFAULT_FROM_JSON_AI_VERSION = 'openai/gpt-5.2';
 
 export interface AiModelOptionDto {
   id: string;

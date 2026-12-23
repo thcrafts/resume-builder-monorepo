@@ -54,7 +54,10 @@ import {
 } from './templates';
 import { AiService } from '../ai/ai.service';
 import { UsersService } from '../users/users.service';
-import { getResumePdfSettings } from '@resume-builder/shared';
+import {
+  getResumePdfSettings,
+  DEFAULT_AI_VERSION,
+} from '@resume-builder/shared';
 import { formatAiProviderError } from '../ai/format-ai-error';
 import { CoverLetterPdfService } from './cover-letter-pdf.service';
 import {
@@ -521,7 +524,7 @@ export class ResumesService implements OnApplicationBootstrap {
         jobDescription,
         questionsPrompt,
         aiModel || 'anthropic',
-        aiVersion || 'anthropic/claude-sonnet-4.6',
+        aiVersion || DEFAULT_AI_VERSION,
         apiKeys,
       ),
     );
@@ -968,7 +971,7 @@ export class ResumesService implements OnApplicationBootstrap {
             resume.jobDescription,
             resumeJson as unknown as Record<string, unknown>,
             aiModel,
-            resume.aiVersion || 'anthropic/claude-sonnet-4.6',
+            resume.aiVersion || DEFAULT_AI_VERSION,
             apiKeys,
             user.coverLetterPrompt,
           ),

@@ -5,7 +5,13 @@ import * as yup from "yup";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { toast } from "react-toastify";
 import { ArrowLeft } from "lucide-react";
-import { resolveHeadlineMode, validateCandidateProfile, type HeadlineMode } from "@resume-builder/shared";
+import {
+  resolveHeadlineMode,
+  validateCandidateProfile,
+  type HeadlineMode,
+  DEFAULT_AI_MODEL,
+  DEFAULT_AI_VERSION,
+} from "@resume-builder/shared";
 import {
   generatePdfFromJson,
   generateResumeStream,
@@ -97,8 +103,8 @@ const CreateResume: React.FC = () => {
     () => fromJsonParam === "1" || !!editingResumeId,
   );
   const [isSubmitting, setIsSubmitting] = React.useState(false);
-  const [aiModel, setAiModel] = React.useState("anthropic");
-  const [aiVersion, setAiVersion] = React.useState("anthropic/claude-sonnet-4.6");
+  const [aiModel, setAiModel] = React.useState(DEFAULT_AI_MODEL);
+  const [aiVersion, setAiVersion] = React.useState(DEFAULT_AI_VERSION);
   const [profile, setProfile] = React.useState<UserResponse | null>(null);
   const [headlineMode, setHeadlineMode] = React.useState<HeadlineMode>();
   const effectiveHeadlineMode = headlineMode ?? resolveHeadlineMode(profile?.headlineMode);

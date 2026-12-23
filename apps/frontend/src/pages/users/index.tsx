@@ -169,6 +169,8 @@ const Users: React.FC = () => {
                       variant="ghost"
                       size="icon"
                       className="h-8 w-8"
+                      aria-label={`Edit ${user.name}`}
+                      title="Edit"
                       onClick={() => {
                         setUpsertDlgOpen(true);
                         upsertUserDialogRef.current?.setUser(user);
@@ -181,6 +183,8 @@ const Users: React.FC = () => {
                       variant="ghost"
                       size="icon"
                       className="h-8 w-8 text-destructive hover:text-destructive"
+                      aria-label={`Delete ${user.name}`}
+                      title="Delete"
                       onClick={() => {
                         deleteUserDialogRef.current?.setUserId(user._id);
                       }}

@@ -150,6 +150,7 @@ const QuestionsDialog: React.FC<QuestionsDialogProps> = ({
                           size="icon"
                           className="h-8 w-8"
                           onClick={() => handleCopyAnswer(qa.answer)}
+                          aria-label={`Copy the answer to question ${index + 1}`}
                           title="Copy answer"
                         >
                           <Copy className="h-4 w-4" />

@@ -191,6 +191,8 @@ export const CandidateProfileSection: React.FC<CandidateProfileSectionProps> = (
                   type="button"
                   variant="ghost"
                   size="icon"
+                  aria-label="Remove this education entry"
+                  title="Remove"
                   onClick={() =>
                     onChange({
                       ...value,
@@ -279,6 +281,8 @@ export const CandidateProfileSection: React.FC<CandidateProfileSectionProps> = (
                   type="button"
                   variant="ghost"
                   size="icon"
+                  aria-label="Remove this skill category"
+                  title="Remove"
                   onClick={() =>
                     onChange({
                       ...value,

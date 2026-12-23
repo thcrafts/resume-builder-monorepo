@@ -259,6 +259,8 @@ const Resumes: React.FC = () => {
   const [jobBusy, setJobBusy] = React.useState<Set<string>>(new Set());
   const [menu, setMenu] = React.useState<MenuState>(null);
   const menuRef = React.useRef<HTMLDivElement>(null);
+  /** The button that opened the menu: focus returns there on Escape. */
+  const menuAnchorRef = React.useRef<HTMLElement | null>(null);
   const [metaResume, setMetaResume] = React.useState<ResumeResponse | null>(null);
   const [metaCompany, setMetaCompany] = React.useState("");
   const [metaRole, setMetaRole] = React.useState("");
@@ -275,7 +277,29 @@ const Resumes: React.FC = () => {
   React.useEffect(() => {
     if (!menu) return;
     const close = (e: MouseEvent) => !menuRef.current?.contains(e.target as Node) && setMenu(null);
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setMenu(null);
+    const items = () =>
+      [...(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])') ?? [])];
+    // Keyboard: focus starts on the first item; arrows, Home and End move;
+    // Escape closes and returns to the button; Tab closes.
+    items()[0]?.focus();
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setMenu(null);
+        menuAnchorRef.current?.focus();
+        return;
+      }
+      if (e.key === "Tab") return setMenu(null);
+      const list = items();
+      if (!list.length || !["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
+      e.preventDefault();
+      const at = list.indexOf(document.activeElement as HTMLElement);
+      const next =
+        e.key === "Home" ? 0
+        : e.key === "End" ? list.length - 1
+        : e.key === "ArrowDown" ? (at + 1) % list.length
+        : (at - 1 + list.length) % list.length;
+      list[next].focus();
+    };
     const onScroll = () => setMenu(null);
     window.addEventListener("mousedown", close);
     window.addEventListener("keydown", esc);
@@ -474,6 +498,7 @@ const Resumes: React.FC = () => {
   };
 
   const anchorMenu = (kind: "cover" | "more", resume: ResumeResponse, anchor: HTMLElement) => {
+    menuAnchorRef.current = anchor;
     const rect = anchor.getBoundingClientRect();
     const width = kind === "more" ? 216 : 176;
     const height = kind === "more" ? 236 : 92;

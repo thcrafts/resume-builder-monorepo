@@ -54,7 +54,6 @@ export interface GenerationStepMeta {
 
 export interface ChunkedGenerationResult {
   resumeJson: ReturnType<typeof normalizeResumeExperienceBullets>;
-  threadId: string;
   /** The model that wrote the summary — shown as the resume's model. */
   primaryModel: string;
   generationMeta: {
@@ -549,7 +548,6 @@ export class ChunkedResumeBuilder {
 
     return {
       resumeJson,
-      threadId: `chunked-${options.resumeId}`,
       primaryModel: summaryModel,
       generationMeta: {
         chunked: true,

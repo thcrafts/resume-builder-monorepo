@@ -1,5 +1,9 @@
 import type { HeadlineMode } from '@resume-builder/shared';
-import { selectResumeHeadline } from './resume-headline';
+import { selectResumeHeadlineDecision } from './resume-headline';
+
+const selectResumeHeadline = (
+  input: Parameters<typeof selectResumeHeadlineDecision>[0],
+) => selectResumeHeadlineDecision(input).headline;
 
 const experience = [
   {

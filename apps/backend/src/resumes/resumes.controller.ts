@@ -361,7 +361,6 @@ export class ResumesController {
           fromJsonDto.jobDescription,
           json,
           req.user.template,
-          undefined,
           'completed',
           fromJsonDto.aiModel,
           fromJsonDto.aiVersion,

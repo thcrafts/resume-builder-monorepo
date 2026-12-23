@@ -398,29 +398,6 @@ export function cleanJobTitle(raw: string): string {
   return title;
 }
 
-const AI_ENGINEER = /\b(ai|ml|machine learning|llm|genai|generative ai|applied ai|ai\/ml)\b.*\b(engineer|developer)\b|\b(engineer|developer)\b.*\b(ai|ml|llm)\b/i;
-
-/**
- * True when a job title is the same kind of role as the candidate's title,
- * so using it as the resume headline is honest.
- */
-export function isHeadlineCompatible(profileTitle: string, jobTitle: string): boolean {
-  const job = cleanJobTitle(jobTitle);
-  if (!job || !ROLE_NOUN.test(job)) {
-    return false;
-  }
-  const profileFamily = normalizeJobTitleFamily(profileTitle);
-  const jobFamily = normalizeJobTitleFamily(job);
-  if (jobFamily === 'other' || profileFamily === 'other') {
-    return false;
-  }
-  if (profileFamily === jobFamily) {
-    return true;
-  }
-  // Software engineers can head an AI / ML engineering application.
-  return profileFamily === 'software_eng' && jobFamily === 'data' && AI_ENGINEER.test(job) && !/\b(scientist|analyst)\b/i.test(job);
-}
-
 const TITLE_STOPWORDS = new Set(['the', 'and', 'of', 'for', 'a', 'an', 'to', 'in', 'with', 'at', 'iii', 'ii', 'iv', 'i', 'l1', 'l2', 'l3', 'l4', 'l5']);
 
 function titleTokens(title: string): string[] {

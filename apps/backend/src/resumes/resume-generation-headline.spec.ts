@@ -186,7 +186,7 @@ describe('headline-only generation', () => {
     await service.generateResume('r1', 'owner');
     expect(save).toHaveBeenCalledTimes(1);
     const json = save.mock.calls[0][2];
-    const meta = save.mock.calls[0][6] as {
+    const meta = save.mock.calls[0][5] as {
       ats: { titleMatch: number };
       headline: { headline: string; mode: HeadlineMode };
     };

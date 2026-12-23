@@ -1132,7 +1132,3 @@ export async function selectResumeHeadlineWithSemantics(
       : 'no eligible experience statements',
   };
 }
-
-export function selectResumeHeadline(input: HeadlineInput): string | undefined {
-  return selectResumeHeadlineDecision(input).headline;
-}

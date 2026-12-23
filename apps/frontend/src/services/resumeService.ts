@@ -24,7 +24,6 @@ export interface ResumeResponse {
   roleType: string;
   jobDescription: string;
   resumeJson?: Record<string, unknown>;
-  conversationId?: string;
   status?: 'in_progress' | 'completed' | 'failed';
   failureMessage?: string;
   aiModel?: string;

@@ -1,7 +1,6 @@
 import {
   cleanJobTitle,
   extractJdKeywords,
-  isHeadlineCompatible,
   jdFocus,
   profileSupportsKeyword,
   sameKeyword,
@@ -100,15 +99,6 @@ describe('job titles', () => {
     expect(cleanJobTitle('Software Engineer, Full-Stack (Remote)')).toBe('Software Engineer, Full Stack');
     expect(cleanJobTitle('Backend Engineer, Remote - US')).toBe('Backend Engineer');
     expect(cleanJobTitle('Remote - Senior Backend Engineer')).toBe('Senior Backend Engineer');
-  });
-
-  it('adopts the job title only for the same kind of role', () => {
-    const profile = 'Senior Software Engineer';
-    expect(isHeadlineCompatible(profile, 'Sr. Full Stack Engineer')).toBe(true);
-    expect(isHeadlineCompatible(profile, 'Senior AI Engineer')).toBe(true);
-    expect(isHeadlineCompatible(profile, 'Lead Product Counsel (AI, Data & Privacy)')).toBe(false);
-    expect(isHeadlineCompatible(profile, 'Sr. Data Scientist - Marketing Experimentation')).toBe(false);
-    expect(isHeadlineCompatible(profile, 'Ascertain')).toBe(false);
   });
 
   it('scores how much of the job title the headline carries', () => {

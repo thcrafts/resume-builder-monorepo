@@ -104,37 +104,36 @@ export class ResumeGenerationService {
       const headlineMode = resolveHeadlineMode(
         overrides.headlineMode ?? resume.headlineMode,
       );
-      const { resumeJson, threadId, primaryModel, generationMeta } =
-        await withDeadline(
-          withAiUsage({ userId, resumeId, purpose: 'resume', mode }, () =>
-            this.chunkedBuilder.run({
-              mode,
-              model: overrides.model,
-              headlineMode,
-              companyName: resume.companyName,
-              resumeId,
-              jobDescription: resume.jobDescription,
-              roleType: resume.roleType,
-              apiKeys,
-              resumeSettings,
-              user: {
-                name: user.name,
-                contacts: user.contacts ?? [],
-                candidateProfile: user.candidateProfile ?? {
-                  professionalTitle: '',
-                  education: [],
-                  certifications: [],
-                  baselineSkills: [],
-                },
-                companies: user.companies ?? [],
-                summaryExperienceYears: user.summaryExperienceYears,
-                instructions: user.instructions,
-                experiencePrompt: user.experiencePrompt,
+      const { resumeJson, primaryModel, generationMeta } = await withDeadline(
+        withAiUsage({ userId, resumeId, purpose: 'resume', mode }, () =>
+          this.chunkedBuilder.run({
+            mode,
+            model: overrides.model,
+            headlineMode,
+            companyName: resume.companyName,
+            resumeId,
+            jobDescription: resume.jobDescription,
+            roleType: resume.roleType,
+            apiKeys,
+            resumeSettings,
+            user: {
+              name: user.name,
+              contacts: user.contacts ?? [],
+              candidateProfile: user.candidateProfile ?? {
+                professionalTitle: '',
+                education: [],
+                certifications: [],
+                baselineSkills: [],
               },
-            }),
-          ),
-          this.deadlineMs,
-        );
+              companies: user.companies ?? [],
+              summaryExperienceYears: user.summaryExperienceYears,
+              instructions: user.instructions,
+              experiencePrompt: user.experiencePrompt,
+            },
+          }),
+        ),
+        this.deadlineMs,
+      );
 
       if (resumeJson.cover_letter) {
         delete resumeJson.cover_letter;
@@ -145,7 +144,6 @@ export class ResumeGenerationService {
           resumeId,
           userId,
           resumeJson,
-          threadId,
           primaryModel.split('/')[0],
           primaryModel,
           generationMeta,

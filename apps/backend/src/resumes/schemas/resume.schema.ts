@@ -42,8 +42,6 @@ export class Resume {
   resumeJson?: Record<string, unknown>;
 
   @Prop({ required: false })
-  conversationId?: string;
-
   @Prop({
     required: false,
     enum: ['in_progress', 'completed', 'failed'],
@@ -56,6 +54,10 @@ export class Resume {
 
   @Prop({ type: MongooseSchema.Types.Mixed, required: false })
   generationMeta?: Record<string, unknown>;
+
+  /** Set by the startup ATS backfill when a resume can't be scored. */
+  @Prop({ required: false })
+  atsUnscorable?: boolean;
 
   @Prop({ required: false })
   coverLetter?: string;

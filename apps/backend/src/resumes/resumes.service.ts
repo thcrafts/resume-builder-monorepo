@@ -29,12 +29,7 @@ import { withAiUsage } from '../openrouter/usage-context';
 /** Resume list row: heavy fields are loaded on demand. */
 type ResumeListItem = Omit<
   Resume,
-  | 'resumeJson'
-  | 'jobDescription'
-  | 'coverLetter'
-  | 'answers'
-  | 'generationMeta'
-  | 'conversationId'
+  'resumeJson' | 'jobDescription' | 'coverLetter' | 'answers' | 'generationMeta'
 > & {
   _id: Types.ObjectId;
   hasCoverLetter: boolean;
@@ -253,7 +248,6 @@ export class ResumesService implements OnApplicationBootstrap {
     jobDescription: string,
     json: ResumeData,
     userTemplate?: string,
-    conversationId?: string,
     status: string = 'completed',
     aiModel?: string,
     aiVersion?: string,
@@ -273,7 +267,6 @@ export class ResumesService implements OnApplicationBootstrap {
       roleType,
       jobDescription,
       resumeJson: json,
-      conversationId: conversationId,
       status: status,
       aiModel,
       aiVersion,
@@ -462,14 +455,12 @@ export class ResumesService implements OnApplicationBootstrap {
     resumeId: string,
     userId: string,
     json: ResumeData,
-    conversationId?: string,
     aiModel?: string,
     aiVersion?: string,
     generationMeta?: Record<string, unknown>,
   ) {
     const updateData: Record<string, unknown> = {
       resumeJson: json,
-      conversationId: conversationId,
       status: 'completed',
     };
 
@@ -762,7 +753,6 @@ export class ResumesService implements OnApplicationBootstrap {
             coverLetter: 0,
             answers: 0,
             generationMeta: 0,
-            conversationId: 0,
           },
         },
       ])

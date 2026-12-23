@@ -1,10 +1,3 @@
-export function sanitizeFilename(name: string, separator = '_'): string {
-  return name
-    .replace(/[^a-zA-Z0-9\s-]/g, '')
-    .trim()
-    .replace(/\s+/g, separator);
-}
-
 /** Longest file name part kept, so full paths stay well under Windows limits. */
 const MAX_PART_LENGTH = 80;
 

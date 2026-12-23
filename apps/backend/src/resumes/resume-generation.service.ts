@@ -23,7 +23,6 @@ import {
 } from '@resume-builder/shared';
 import { withAiUsage } from '../openrouter/usage-context';
 import { ChunkedResumeBuilder } from './chunked-resume.builder';
-import { selectResumeHeadlineWithSemantics } from './resume-headline';
 import { JobApplicationsService } from '../jobs/job-applications.service';
 
 /** Per-run choices (Regenerate); unset fields use the user's settings. */
@@ -81,11 +80,16 @@ export class ResumeGenerationService {
         : isGenerationMode(user.generationMode)
           ? user.generationMode
           : DEFAULT_GENERATION_MODE;
+      const headlineMode = resolveHeadlineMode(
+        overrides.headlineMode ?? resume.headlineMode,
+      );
       const { resumeJson, threadId, primaryModel, generationMeta } =
         await withAiUsage({ userId, resumeId, purpose: 'resume', mode }, () =>
           this.chunkedBuilder.run({
             mode,
             model: overrides.model,
+            headlineMode,
+            companyName: resume.companyName,
             resumeId,
             jobDescription: resume.jobDescription,
             roleType: resume.roleType,
@@ -112,26 +116,6 @@ export class ResumeGenerationService {
         delete resumeJson.cover_letter;
       }
 
-      // Select the headline from the completed experience section after the
-      // existing generator and ATS pass have finished.
-      const headlineMode = resolveHeadlineMode(
-        overrides.headlineMode ?? resume.headlineMode,
-      );
-      const {
-        headline,
-        reason,
-        titleClassification,
-        semanticStatus,
-        semanticDetail,
-      } = await selectResumeHeadlineWithSemantics({
-        profileTitle: user.candidateProfile?.professionalTitle,
-        postingTitle: resume.roleType,
-        companyName: resume.companyName,
-        experience: resumeJson.experience,
-        summary: resumeJson.summary,
-        mode: headlineMode,
-      });
-
       const {
         resume: updatedResume,
         pdfBuffer,
@@ -140,7 +124,7 @@ export class ResumeGenerationService {
         resumeId,
         userId,
         userName,
-        headline ? { ...resumeJson, title: headline } : resumeJson,
+        resumeJson,
         userTemplate,
         threadId,
         primaryModel.split('/')[0],
@@ -149,7 +133,7 @@ export class ResumeGenerationService {
       );
 
       this.logger.log(
-        `Resume ${resumeId} generated (headline mode: ${headlineMode}, headline: ${headline ?? resumeJson.title ?? ''}, reason: ${reason}, title classification: ${titleClassification ?? 'unknown'}, semantic evidence: ${semanticStatus}${semanticDetail ? ` (${semanticDetail})` : ''})`,
+        `Resume ${resumeId} generated (headline: ${resumeJson.title ?? ''})`,
       );
 
       // Only a finished resume counts as applying to the job it was built for

@@ -195,6 +195,8 @@ export function formatProgressLabel(progress?: GenerateProgress): string | null 
       ? "JD requirements"
       : progress.step === "ats"
         ? "ATS check"
+        : progress.step === "title"
+        ? "Headline"
         : progress.step === "experience"
         ? "Experience"
         : progress.step.charAt(0).toUpperCase() + progress.step.slice(1);
@@ -204,18 +206,21 @@ export function formatProgressLabel(progress?: GenerateProgress): string | null 
   return stepLabel;
 }
 
-/** Rough 0–1 progress through the generation steps, for the inline bar. */
+/**
+ * Rough 0–1 progress through the generation steps, for the inline bar.
+ * Order: JD requirements → experience → headline → summary + skills → ATS.
+ */
 export function progressFraction(progress?: GenerateProgress): number {
   if (!progress) return 0.05;
   switch (progress.step) {
-    case "title":
-      return 0.08;
     case "jd-requirements":
-      return 0.18;
-    case "summary":
-      return 0.3;
+      return 0.1;
     case "experience":
-      return progress.index && progress.total ? 0.3 + 0.55 * (progress.index / progress.total) : 0.45;
+      return progress.index && progress.total ? 0.1 + 0.6 * (progress.index / progress.total) : 0.4;
+    case "title":
+      return 0.74;
+    case "summary":
+      return 0.8;
     case "skills":
       return 0.9;
     case "ats":

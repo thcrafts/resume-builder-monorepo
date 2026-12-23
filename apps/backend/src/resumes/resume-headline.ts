@@ -68,7 +68,7 @@ type SelectionReason =
   | 'supported-specialty'
   | 'supported-partial-specialty'
   | 'supported-occupation';
-interface HeadlineDecision {
+export interface HeadlineDecision {
   headline: string | undefined;
   mode: HeadlineMode;
   reason: SelectionReason;

@@ -125,6 +125,15 @@ jest.mock('./headline/semantic-matcher', () => ({
   ),
 }));
 
+const SUMMARY_PROMPT = 'Write the professional summary';
+type ProviderCall = [string, string, string];
+const summaryInputs = (calls: ProviderCall[]) =>
+  calls
+    .filter(([prompt]) => prompt.includes(SUMMARY_PROMPT))
+    .map(([, input]) => input);
+const otherCalls = (calls: ProviderCall[]) =>
+  calls.filter(([prompt]) => !prompt.includes(SUMMARY_PROMPT));
+
 describe('headline-only generation', () => {
   beforeEach(() => {
     jest
@@ -142,70 +151,77 @@ describe('headline-only generation', () => {
     ['optimized', 'adaptive', 'Senior Java Backend Engineer | Payments'],
   ];
 
-  it.each(cases)(
-    'changes only the saved headline in %s / %s',
-    async (mode, headlineMode, title) => {
-      const { builder, provider } = fixture();
-      const apiKeys = { openrouter: 'mock-key' };
-      const baseline = await builder.run({
-        ...resume,
-        resumeId: 'r1',
-        mode,
-        apiKeys,
-        user,
-        resumeSettings: DEFAULT_RESUME_SETTINGS,
+  async function generateWith(
+    mode: GenerationMode,
+    headlineMode: HeadlineMode,
+  ) {
+    const { builder, provider } = fixture();
+    const apiKeys = { openrouter: 'mock-key' };
+    const save = jest
+      .fn<
+        Promise<{ resume: object; pdfBuffer: Buffer; userName: string }>,
+        Parameters<ResumesService['updateResumeWithGeneratedData']>
+      >()
+      .mockResolvedValue({
+        resume: {},
+        pdfBuffer: Buffer.from('%PDF-'),
+        userName: user.name,
       });
-      expect(baseline.resumeJson.title).toBe(postingTitle);
-      expect(baseline.resumeJson.experience).toHaveLength(
-        user.companies.length,
-      );
-      for (const employment of user.companies) {
-        const experience = baseline.resumeJson.experience?.find(
-          (entry) => entry.company === employment.company,
-        );
-        expect(experience?.title).toBe(employment.title);
-        expect(experience?.achievements?.length ?? 0).toBeGreaterThan(0);
-      }
-      const baselineCalls = provider.mock.calls.slice();
-      expect(baselineCalls.length).toBeGreaterThan(0);
-      provider.mockClear();
+    const service = new ResumeGenerationService(
+      {
+        findOne: () => ({
+          exec: () => Promise.resolve({ ...resume, headlineMode }),
+        }),
+      } as never,
+      {
+        findById: () => ({
+          exec: () => Promise.resolve({ ...user, generationMode: mode }),
+        }),
+      } as never,
+      {
+        getApiKeysForUser: () => Promise.resolve(apiKeys),
+        getResumeSettings: () => Promise.resolve(DEFAULT_RESUME_SETTINGS),
+      } as never,
+      { emitDone: jest.fn() } as never,
+      builder,
+      { updateResumeWithGeneratedData: save } as never,
+      { markFromResume: jest.fn() } as never,
+    );
+    await service.generateResume('r1', 'owner', user.name);
+    expect(save).toHaveBeenCalledTimes(1);
+    const json = save.mock.calls[0][3];
+    const meta = save.mock.calls[0][8] as {
+      ats: { titleMatch: number };
+      headline: { headline: string; mode: HeadlineMode };
+    };
+    return { json, meta, calls: provider.mock.calls.slice() };
+  }
 
-      const save = jest
-        .fn<
-          Promise<{ resume: object; pdfBuffer: Buffer; userName: string }>,
-          Parameters<ResumesService['updateResumeWithGeneratedData']>
-        >()
-        .mockResolvedValue({
-          resume: {},
-          pdfBuffer: Buffer.from('%PDF-'),
-          userName: user.name,
-        });
-      const service = new ResumeGenerationService(
-        {
-          findOne: () => ({
-            exec: () => Promise.resolve({ ...resume, headlineMode }),
-          }),
-        } as never,
-        {
-          findById: () => ({
-            exec: () => Promise.resolve({ ...user, generationMode: mode }),
-          }),
-        } as never,
-        {
-          getApiKeysForUser: () => Promise.resolve(apiKeys),
-          getResumeSettings: () => Promise.resolve(DEFAULT_RESUME_SETTINGS),
-        } as never,
-        { emitDone: jest.fn() } as never,
-        builder,
-        { updateResumeWithGeneratedData: save } as never,
-        { markFromResume: jest.fn() } as never,
+  it.each(cases)(
+    'uses one headline for the summary, the PDF and the ATS score in %s / %s',
+    async (mode, headlineMode, title) => {
+      const { json, meta, calls } = await generateWith(mode, headlineMode);
+      expect(json.title).toBe(title);
+      expect(meta.headline).toMatchObject({
+        headline: title,
+        mode: headlineMode,
+      });
+      // The summary is written for the chosen headline.
+      expect(summaryInputs(calls)).toEqual([
+        expect.stringContaining(`Resume Title: ${title}`),
+      ]);
+      // Employment titles never change (listed newest first).
+      expect(json.experience?.map((entry) => entry.title).sort()).toEqual(
+        user.companies.map((employment) => employment.title).sort(),
       );
-      await service.generateResume('r1', 'owner', user.name);
+      for (const entry of json.experience ?? [])
+        expect(entry.achievements?.length ?? 0).toBeGreaterThan(0);
 
-      expect(save).toHaveBeenCalledTimes(1);
-      expect(save.mock.calls[0][3]).toEqual({ ...baseline.resumeJson, title });
-      expect(save.mock.calls[0][8]).toEqual(baseline.generationMeta);
-      expect(provider.mock.calls).toEqual(baselineCalls);
+      // Tailoring never adds AI calls: only the summary's title differs.
+      const strict = await generateWith(mode, 'strict');
+      expect(otherCalls(calls)).toEqual(otherCalls(strict.calls));
+      if (title !== strict.json.title)
+        expect(meta.ats.titleMatch).toBeGreaterThan(strict.meta.ats.titleMatch);
     },
   );
 
@@ -497,7 +513,11 @@ describe('headline-only generation', () => {
         expect(record.headlineMode).toBe(headlineMode);
         expect(record.roleType).toBe(payload.roleType);
         expect(record.resumeJson).toEqual({ ...firstJson, title });
-        expect(provider.mock.calls).toEqual(firstCalls);
+        // Same AI work; only the summary is written for the new headline.
+        expect(otherCalls(provider.mock.calls)).toEqual(otherCalls(firstCalls));
+        expect(summaryInputs(provider.mock.calls)).toEqual([
+          expect.stringContaining(`Resume Title: ${title}`),
+        ]);
       }
 
       if (name === 'QA') {

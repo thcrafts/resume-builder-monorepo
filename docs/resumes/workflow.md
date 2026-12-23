@@ -11,7 +11,7 @@ Create and manage tailored resumes: **chunked** async AI generation (SSE kickoff
 | Authenticated user | Owns resumes scoped by `userId`; stores candidate profile on User |
 | ResumesController | HTTP + SSE |
 | ResumeGenerationService | Background orchestration entry |
-| ChunkedResumeBuilder | Headline → JD requirements → summary + experience (parallel) → skills → ATS pass |
+| ChunkedResumeBuilder | JD requirements → experience → headline (no AI) → summary + skills (parallel) → ATS pass |
 | ResumesService | CRUD, filters, download, cover letter orchestration |
 | ResumesGateway | Emits `generate:progress` / `generate:done` / `generate:failed` |
 | AiService / OpenRouter | Per-step model inference |
@@ -39,14 +39,14 @@ sequenceDiagram
   API-->>UI: end SSE stream
   Note over Gen: async after response closed
   Gen->>Orch: validateCandidateProfile then run steps
-  Orch->>GW: emitProgress(title) — headline by rule, no AI
   Orch->>OR: JD requirements (gpt-4o-mini)
-  par summary (claude-sonnet-4.6)
+  Orch->>OR: experience x N (gpt-5.4-mini / fallback, concurrency 2)
+  Orch->>GW: emitProgress(title) — headline from the generated experience, no AI
+  par summary (claude-sonnet-4.6), written for the headline
     Orch->>OR: summary
-  and experience x N (concurrency 2)
-    Orch->>OR: experience (gpt-5.4-mini / fallback)
+  and skills (gpt-4o-mini)
+    Orch->>OR: skills
   end
-  Orch->>OR: skills (gpt-4o-mini)
   Orch->>Orch: assembleResumeJson + normalize bullets
   Orch->>OR: ATS pass (only when keywords are missing)
   alt success
@@ -133,13 +133,13 @@ resumes do, and a failed regenerate never un-applies it. `from-json` with a
 
 **From profile (never AI-written):** name, primary contact, education, certifications, company shell (name, dates, job_type, product, mission).
 
-**AI-generated:** summary, skills (from baseline), experience achievements/skills per company. The headline is chosen by rule: the job's cleaned title when it is the same kind of role as the profile title, otherwise the profile title.
+**AI-generated:** summary, skills (from baseline), experience achievements/skills per company. The headline is chosen without AI after the experience is generated, by the headline mode (strict / balanced / adaptive): the summary, the PDF title and the ATS score all use that one headline. The decision and its reason are stored in `generationMeta.headline`.
 
 ## WebSocket events
 
 | Event | Payload |
 |-------|---------|
-| `generate:progress` | `{ id, step: title\|jd-requirements\|summary\|experience\|skills\|ats, index?, total? }` |
+| `generate:progress` | `{ id, step: jd-requirements\|experience\|title\|summary\|skills\|ats, index?, total? }` |
 | `generate:done` | `{ id }` |
 | `generate:failed` | `{ id, message? }` |
 

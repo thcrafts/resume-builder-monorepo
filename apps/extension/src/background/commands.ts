@@ -207,7 +207,7 @@ async function existingResumeFor(match: JobMatch | null): Promise<{ id: string; 
 }
 
 /** Use the resume this job already has (a second one is made in the web app). */
-async function useExistingResume(
+async function adoptExistingResume(
   tabId: number,
   resumeId: string,
   stillWriting: boolean,
@@ -258,7 +258,7 @@ async function tailorResume(tab: chrome.tabs.Tab): Promise<void> {
       roleType: match?.job?.title || page.roleGuess,
       stage: 'Found your resume for this job',
     });
-    await useExistingResume(tabId, known.id, known.status === 'in_progress', {
+    await adoptExistingResume(tabId, known.id, known.status === 'in_progress', {
       companyName: match?.job?.company || page.companyGuess,
       roleType: match?.job?.title || page.roleGuess,
     });
@@ -312,7 +312,7 @@ async function tailorResume(tab: chrome.tabs.Tab): Promise<void> {
   });
   const resumeId = started.resumeId;
   if (started.existing) {
-    await useExistingResume(tabId, resumeId, started.existing === 'in_progress', job);
+    await adoptExistingResume(tabId, resumeId, started.existing === 'in_progress', job);
     return;
   }
   await stage(tabId, {

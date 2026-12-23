@@ -15,7 +15,11 @@ import { ResumesGateway } from './resumes.gateway';
 import { Types, Model } from 'mongoose';
 
 import { Resume } from './schemas/resume.schema';
-import { profileEvidence, type StoredAtsScore } from './chunked-resume.builder';
+import {
+  profileEvidence,
+  type StoredAtsScore,
+  type StoredHeadlineDecision,
+} from './chunked-resume.builder';
 import { computeStoredResumeAts } from './resume-ats.service';
 import type { FromJsonDto } from './dto/from-json.dto';
 import { ResumeSearchService } from '../jobs/resume-search.service';
@@ -37,6 +41,8 @@ type ResumeListItem = Omit<
   hasJobDescription: boolean;
   /** ATS match against the job (null until scored). */
   ats: StoredAtsScore | null;
+  /** How the headline was chosen (null for older resumes). */
+  headline: StoredHeadlineDecision | null;
 };
 import { User } from '../users/schemas/user.schema';
 import {
@@ -765,6 +771,7 @@ export class ResumesService implements OnApplicationBootstrap {
               $gt: [{ $strLenCP: { $ifNull: ['$jobDescription', ''] } }, 0],
             },
             ats: { $ifNull: ['$generationMeta.ats', null] },
+            headline: { $ifNull: ['$generationMeta.headline', null] },
           },
         },
         {

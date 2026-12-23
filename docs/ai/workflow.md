@@ -26,6 +26,12 @@ Call OpenRouter for **chunked** resume generation (JD requirements, summary, per
 | ATS pass | experience model | Scores the resume, adds supported missing keywords to Skills, then one edit call works missing required keywords into ≤3 bullets / the summary (`DEFAULT_ATS_FIX_PROMPT`). Edits are applied only if facts, numbers and length are kept. |
 
 Order: JD requirements → experience → headline → summary and skills (in parallel) → ATS pass. The summary is written for the chosen headline.
+
+**Why a resume got its headline:** hover the job title in the resume list
+(headline, mode and reason). To check saved resumes without changing them:
+`npm run headline:explain -w resume-builder-backend` (latest 5), `-- --latest 20`,
+or `-- <resumeId>`; it prints each mode's headline and reason from the stored
+experience.
 Bullets contain a number only when the company context states one; no
 metrics are invented.
 

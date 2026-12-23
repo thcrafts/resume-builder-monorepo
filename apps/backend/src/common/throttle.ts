@@ -50,12 +50,12 @@ export class RequestThrottlerGuard implements CanActivate {
     );
     if (!rule) return true;
     const req = context.switchToHttp().getRequest<Request>();
-    // JwtStrategy puts the user's id on req.user as a string.
-    const userId = (req.user as { _id?: unknown } | undefined)?._id;
-    const caller =
-      typeof userId === 'string' && userId
-        ? `user:${userId}`
-        : `ip:${clientAddress(req)}`;
+    // JwtStrategy puts the user's id on req.user (an ObjectId).
+    const userId = (
+      req.user as { _id?: string | { toString(): string } } | undefined
+    )?._id;
+    const id = userId ? String(userId) : '';
+    const caller = id ? `user:${id}` : `ip:${clientAddress(req)}`;
     const key = `${context.getClass().name}.${context.getHandler().name}:${caller}`;
     const now = Date.now();
     sweep(now);

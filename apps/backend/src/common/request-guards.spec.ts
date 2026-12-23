@@ -1,6 +1,6 @@
 import { BadRequestException, HttpException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { Error as MongooseError } from 'mongoose';
+import { Error as MongooseError, Types } from 'mongoose';
 import { LocalStrategy } from '../auth/local.strategy';
 import { updateProfileSchema } from '../users/dto/user.schemas';
 import { MongoExceptionFilter } from './mongo-exception.filter';
@@ -111,6 +111,29 @@ describe('RequestThrottlerGuard', () => {
       guard.canActivate(context('login', viaProxy('192.168.1.30')) as never);
     expect(
       guard.canActivate(context('login', viaProxy('192.168.1.31')) as never),
+    ).toBe(true);
+  });
+
+  it('counts signed-in users by their id (an ObjectId), wherever they connect from', () => {
+    const user = { _id: new Types.ObjectId() };
+    for (let i = 0; i < 10; i++)
+      guard.canActivate(
+        context('login', { ...viaProxy(`192.168.1.${i}`), user }) as never,
+      );
+    // Same user, new address: still over the limit.
+    expect(() =>
+      guard.canActivate(
+        context('login', { ...viaProxy('192.168.1.99'), user }) as never,
+      ),
+    ).toThrow(HttpException);
+    // Another user from the same address: own budget.
+    expect(
+      guard.canActivate(
+        context('login', {
+          ...viaProxy('192.168.1.99'),
+          user: { _id: new Types.ObjectId() },
+        }) as never,
+      ),
     ).toBe(true);
   });
 

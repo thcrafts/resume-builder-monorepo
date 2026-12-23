@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 
 import { createPdfDocument } from './pdf-doc-internals';
 import {
@@ -115,6 +115,9 @@ async function layout(
         text.push(
           `p${page} ${pos.map((n) => round(Number(n))).join(',')} ${this._font?.name ?? '?'} ${round(this._fontSize ?? 0)} ${JSON.stringify(plain(this._fillColor))} ${args[0].slice(0, 48)}`,
         );
+      } else if (name === 'image' && typeof args[0] === 'string') {
+        // The file name only: the full path depends on where the repo lives.
+        calls.push([name, basename(args[0]), plain(args.slice(1))]);
       } else calls.push([name, plain(args)]);
       return original.apply(this, args);
     };

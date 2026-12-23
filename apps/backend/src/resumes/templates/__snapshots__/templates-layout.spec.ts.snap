@@ -248,7 +248,7 @@ exports[`PDF template layout (golden) template1 1`] = `
 exports[`PDF template layout (golden) template2 1`] = `
 {
   "long": {
-    "drawing": "f8a971df2e0b817e",
+    "drawing": "89b51ffe72ff262b",
     "pages": 5,
     "text": [
       "p1 28.8,57.6 Caladea-Bold 24 ["#2C3E50","undefined"] Thomas Ford",
@@ -395,7 +395,7 @@ exports[`PDF template layout (golden) template2 1`] = `
     ],
   },
   "sample": {
-    "drawing": "1c1a1b24cac5b76c",
+    "drawing": "afa89aedca63831a",
     "pages": 3,
     "text": [
       "p1 28.8,57.6 Caladea-Bold 24 ["#2C3E50","undefined"] Thomas Ford",

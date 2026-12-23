@@ -57,6 +57,11 @@ let catalog:
     }
   | undefined;
 
+/** Read the catalog now (backend startup), not inside the first request. */
+export function preloadOccupationCatalog(): void {
+  loadCatalog();
+}
+
 function loadCatalog() {
   if (catalog) return catalog;
   const bytes = readFileSync(OCCUPATION_DATA);

@@ -22,6 +22,7 @@ import { cn } from "@/lib/utils";
 import { relativeTime } from "@/lib/time";
 import {
   formatProgressLabel,
+  headlineTooltip,
   hueFor,
   initials,
   postingHost,
@@ -280,7 +281,7 @@ function ResumeRowImpl({ resume, progress, selected, downloaded, coverBusy, retr
             ) : null}
           </div>
           <div className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate text-xs text-muted-foreground" title={resume.roleType}>
+            <span className="truncate text-xs text-muted-foreground" title={headlineTooltip(resume)}>
               {resume.roleType}
             </span>
             {resume.job?.appliedAt ? (

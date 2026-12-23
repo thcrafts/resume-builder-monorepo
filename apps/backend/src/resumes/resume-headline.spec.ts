@@ -58,7 +58,7 @@ describe('export headline selection', () => {
         postingTitle: 'Senior React Engineer',
         experience: notes,
       }),
-    ).toBe('Senior React Software Engineer');
+    ).toBe('Senior React Engineer');
     expect(
       selectResumeHeadline({
         profileTitle,
@@ -653,4 +653,104 @@ describe('employer metadata in posting titles', () => {
       ).toBe('AI Engineer');
     },
   );
+});
+
+describe('evidence written the way generated bullets read', () => {
+  const run = (
+    postingTitle: string,
+    achievements: string[],
+    mode: HeadlineMode = 'balanced',
+    companyName?: string,
+  ) =>
+    selectResumeHeadline({
+      profileTitle,
+      postingTitle,
+      companyName,
+      experience: [{ title: 'Software Engineer', achievements }],
+      mode,
+    });
+
+  it('counts applied work that names a framework of the specialty', () => {
+    expect(
+      run('Full-stack Engineer 5, Shopping Tech', [
+        'Built React and TypeScript dashboards used by 40 internal teams.',
+        'Developed Node.js services and PostgreSQL schemas for order management.',
+        'Implemented end-to-end features across the React frontend and Express backend.',
+      ]),
+    ).toBe('Senior Full Stack Engineer');
+  });
+
+  it('keeps the posting technology when the work uses it for that specialty', () => {
+    const java = [
+      'Built Java Spring Boot payment services processing card transactions.',
+      'Designed backend APIs for refunds and payment reconciliation.',
+    ];
+    expect(run('Senior Java Backend Engineer, Payments', java)).toBe(
+      'Senior Java Backend Engineer',
+    );
+    expect(
+      run('Senior Java Backend Engineer, Payments', java, 'adaptive'),
+    ).toBe('Senior Java Backend Engineer | Payments');
+  });
+
+  it('treats machine learning work as AI work', () => {
+    expect(
+      run(
+        'DreamWorks Technology - Senior AI Software Engineer',
+        [
+          'Trained and deployed PyTorch machine learning models for demand forecasting.',
+          'Deployed LLM-based document classification into production.',
+        ],
+        'balanced',
+        'DreamWorks Technology',
+      ),
+    ).toBe('Senior Software Engineer | AI');
+  });
+
+  it('needs two statements when only a technology name supports the specialty', () => {
+    const one = ['Maintained a React admin page.', 'Improved billing reports.'];
+    expect(run('Senior Frontend Engineer', one)).toBe(profileTitle);
+    expect(
+      run('Senior Frontend Engineer', [
+        ...one,
+        'Built React dashboards for support agents.',
+      ]),
+    ).toBe('Senior Frontend Engineer');
+  });
+
+  it('does not read TypeScript as frontend work', () => {
+    expect(
+      run('Senior Frontend Engineer', [
+        'Built TypeScript services for billing.',
+        'Maintained TypeScript workers for webhooks.',
+      ]),
+    ).toBe(profileTitle);
+  });
+});
+
+describe("the posting's own words", () => {
+  const backend = [
+    'Designed backend services for checkout and refunds.',
+    'Built Node.js APIs with Express for the payments platform.',
+  ];
+
+  it('keeps Developer when the posting says Developer', () => {
+    expect(
+      selectResumeHeadline({
+        profileTitle: 'Software Developer',
+        postingTitle: 'Senior Backend Developer',
+        experience: [{ title: 'Software Developer', achievements: backend }],
+      }),
+    ).toBe('Backend Developer');
+  });
+
+  it('does not insert Software into a technology title', () => {
+    expect(
+      selectResumeHeadline({
+        profileTitle,
+        postingTitle: 'Senior Node.js Engineer',
+        experience: [{ title: 'Software Engineer', achievements: backend }],
+      }),
+    ).toBe('Senior Node.js Engineer');
+  });
 });

@@ -276,6 +276,9 @@ export function JobSidebar({ onNavigate, onClose, accountId }: {
   const handleSelect = React.useCallback(
     (job: JobListItem) => {
       const params = new URLSearchParams(location.pathname.startsWith("/resumes/new") ? location.search : "");
+      // Picking a job starts a resume for that job: it leaves any JSON edit
+      // of another resume (whose job would not match).
+      params.delete("resumeId");
       params.set("jobId", job.id);
       navigate(`/resumes/new?${params.toString()}`);
       onNavigate?.();

@@ -1,5 +1,4 @@
 import {
-  chooseResumeHeadline,
   cleanJobTitle,
   extractJdKeywords,
   isHeadlineCompatible,
@@ -110,9 +109,6 @@ describe('job titles', () => {
     expect(isHeadlineCompatible(profile, 'Lead Product Counsel (AI, Data & Privacy)')).toBe(false);
     expect(isHeadlineCompatible(profile, 'Sr. Data Scientist - Marketing Experimentation')).toBe(false);
     expect(isHeadlineCompatible(profile, 'Ascertain')).toBe(false);
-    expect(chooseResumeHeadline(profile, 'Sr. Full Stack Engineer')).toBe('Senior Full Stack Engineer');
-    expect(chooseResumeHeadline(profile, 'Lead Product Counsel')).toBe(profile);
-    expect(chooseResumeHeadline(profile, undefined)).toBe(profile);
   });
 
   it('scores how much of the job title the headline carries', () => {

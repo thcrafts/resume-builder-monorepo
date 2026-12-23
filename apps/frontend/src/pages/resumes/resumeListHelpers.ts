@@ -195,6 +195,8 @@ export function formatProgressLabel(progress?: GenerateProgress): string | null 
       ? "JD requirements"
       : progress.step === "ats"
         ? "ATS check"
+        : progress.step === "title"
+        ? "Headline"
         : progress.step === "experience"
         ? "Experience"
         : progress.step.charAt(0).toUpperCase() + progress.step.slice(1);
@@ -204,18 +206,21 @@ export function formatProgressLabel(progress?: GenerateProgress): string | null 
   return stepLabel;
 }
 
-/** Rough 0–1 progress through the generation steps, for the inline bar. */
+/**
+ * Rough 0–1 progress through the generation steps, for the inline bar.
+ * Order: JD requirements → experience → headline → summary + skills → ATS.
+ */
 export function progressFraction(progress?: GenerateProgress): number {
   if (!progress) return 0.05;
   switch (progress.step) {
-    case "title":
-      return 0.08;
     case "jd-requirements":
-      return 0.18;
-    case "summary":
-      return 0.3;
+      return 0.1;
     case "experience":
-      return progress.index && progress.total ? 0.3 + 0.55 * (progress.index / progress.total) : 0.45;
+      return progress.index && progress.total ? 0.1 + 0.6 * (progress.index / progress.total) : 0.4;
+    case "title":
+      return 0.74;
+    case "summary":
+      return 0.8;
     case "skills":
       return 0.9;
     case "ats":
@@ -242,3 +247,28 @@ export const ROW_GRID =
   "@3xl:grid-cols-[28px_minmax(0,1fr)_164px_150px_176px]",
   "@6xl:grid-cols-[28px_minmax(0,1fr)_164px_150px_160px_80px_176px]",
 ].join(" ");
+
+const HEADLINE_REASONS: Record<string, string> = {
+  strict: "Strict mode keeps your profile title",
+  "missing-profile-title": "Your profile has no professional title",
+  "ambiguous-or-unknown-title": "The job title wasn't recognized, so your title was kept",
+  "occupation-evidence-tied": "Two occupations fit the experience equally, so your title was kept",
+  "occupation-unconfirmed": "The experience doesn't confirm the job's occupation, so your title was kept",
+  "original-identity": "The job is the same role as your title",
+  "insufficient-generated-evidence": "The experience doesn't show the job's specialty, so your title was kept",
+  "supported-specialty": "Tailored: the experience shows the job's specialty",
+  "supported-partial-specialty": "Partly tailored: the experience shows part of the job's specialty",
+  "supported-occupation": "Tailored: the experience shows the job's occupation",
+};
+
+/** Tooltip for the role line: the posting title, the headline and why. */
+export function headlineTooltip(resume: Pick<ResumeResponse, "roleType" | "headline">): string {
+  const decision = resume.headline;
+  if (!decision) return resume.roleType;
+  const reason = HEADLINE_REASONS[decision.reason] ?? decision.reason;
+  const model =
+    decision.semanticStatus && !["used", "skipped"].includes(decision.semanticStatus)
+      ? ` (local model ${decision.semanticStatus}: rules only)`
+      : "";
+  return `Job: ${resume.roleType}\nHeadline: ${decision.headline} (${decision.mode})\n${reason}${model}`;
+}

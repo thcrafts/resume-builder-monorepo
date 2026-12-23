@@ -1,3 +1,4 @@
+import { ResumesController } from './resumes.controller';
 import { ResumesService } from './resumes.service';
 
 type Row = {
@@ -173,5 +174,70 @@ describe('findReusableResume', () => {
     await expect(
       service(rows).findReusableResume('u1', undefined, 'Globex', 'Engineer'),
     ).resolves.toBeNull();
+  });
+});
+
+describe('extension reuse of an existing resume', () => {
+  const jobId = 'a'.repeat(32);
+  const req = {
+    user: { _id: 'owner', name: 'Jamie', template: 'template1' },
+  } as never;
+  const res = { setHeader: jest.fn(), write: jest.fn(), end: jest.fn() };
+
+  function controller(found: { resumeId: string; status: string }) {
+    const resumes = {
+      findReusableResume: jest.fn().mockResolvedValue(found),
+      attachJobIfMissing: jest.fn().mockResolvedValue(undefined),
+      retryResume: jest.fn().mockResolvedValue(undefined),
+    };
+    const applications = { markFromResume: jest.fn() };
+
+    const ctrl = new ResumesController(
+      resumes as never,
+      {} as never,
+      applications as never,
+      {} as never,
+    );
+    return { ctrl, resumes, applications };
+  }
+  const dto = {
+    companyName: 'ActivTrak',
+    roleType: 'Senior Software Engineer',
+    jobDescription: 'Build things.',
+    reuseExisting: true,
+    jobId,
+  };
+
+  it('links a completed resume to the board job and marks it applied', async () => {
+    const { ctrl, resumes, applications } = controller({
+      resumeId: 'r1',
+      status: 'completed',
+    });
+    await ctrl.generate(req, dto as never, res as never);
+    expect(resumes.attachJobIfMissing).toHaveBeenCalledWith(
+      'owner',
+      'r1',
+      jobId,
+    );
+    expect(applications.markFromResume).toHaveBeenCalledWith(
+      'owner',
+      jobId,
+      'r1',
+    );
+  });
+
+  it('links a failed resume before retrying it, so its completion marks the job', async () => {
+    const { ctrl, resumes, applications } = controller({
+      resumeId: 'r2',
+      status: 'failed',
+    });
+    await ctrl.generate(req, dto as never, res as never);
+    expect(resumes.attachJobIfMissing).toHaveBeenCalledWith(
+      'owner',
+      'r2',
+      jobId,
+    );
+    expect(resumes.retryResume).toHaveBeenCalled();
+    expect(applications.markFromResume).not.toHaveBeenCalled();
   });
 });

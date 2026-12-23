@@ -78,6 +78,11 @@ function indexDefinitions() {
   return definitions;
 }
 
+/** Changes whenever the occupation reference embeddings must be rebuilt. */
+export function titleReferenceVersion(): string {
+  return indexDefinitions().version.toString('hex');
+}
+
 function referenceTexts(candidate: TitleCandidate): string[] {
   const record = candidate.occupation;
   const samples = candidate.role?.primary

@@ -18,7 +18,6 @@ import {
   planJdTechStackPerCompany,
   isTitleSimilarToJd,
   computeSoftwareEngineeringCareerYears,
-  chooseResumeHeadline,
   extractJdKeywords,
   jdFocus,
   normalizeSkillCategories,
@@ -40,8 +39,12 @@ import { cleanText } from '../ai/clean-text';
 import type { UserApiKeys } from '../ai/user-api-keys';
 import type { ResumeSettings } from '@resume-builder/shared';
 import { withAiUsage } from '../openrouter/usage-context';
-import type { GenerationMode } from '@resume-builder/shared';
+import type { GenerationMode, HeadlineMode } from '@resume-builder/shared';
 import { ResumesGateway } from './resumes.gateway';
+import {
+  selectResumeHeadlineWithSemantics,
+  type HeadlineDecision,
+} from './resume-headline';
 
 export interface GenerationStepMeta {
   step: string;
@@ -59,8 +62,16 @@ export interface ChunkedGenerationResult {
     mode: GenerationMode;
     steps: GenerationStepMeta[];
     ats: StoredAtsScore;
+    /** Why the resume carries its headline (shown in the resume list). */
+    headline: StoredHeadlineDecision;
   };
 }
+
+/** What a resume keeps of its headline decision. */
+export type StoredHeadlineDecision = Pick<
+  HeadlineDecision,
+  'mode' | 'reason' | 'titleClassification' | 'semanticStatus'
+> & { headline: string };
 
 /** What a resume keeps of its ATS check (shown in the list and after generating). */
 export interface StoredAtsScore {
@@ -265,6 +276,10 @@ export class ChunkedResumeBuilder {
     mode?: GenerationMode;
     /** Run every step on this model instead of the mode's models. */
     model?: string;
+    /** strict / balanced / adaptive headline tailoring. */
+    headlineMode?: HeadlineMode;
+    /** The employer, stripped from postings like "Acme - Backend Engineer". */
+    companyName?: string;
   }): Promise<ChunkedGenerationResult> {
     const mode = options.mode ?? 'normal';
     const validation = validateCandidateProfile({
@@ -292,16 +307,7 @@ export class ChunkedResumeBuilder {
       experienceSkills: experienceSkillsModel,
     } = models;
 
-    this.gateway.emitProgress(options.resumeId, { step: 'title' });
-    // Headline: the job's own title when it is the same kind of role as the
-    // candidate's (ATS scanners weight a title match heavily); past job
-    // titles in Experience are never changed.
     const profileTitle = options.user.candidateProfile.professionalTitle.trim();
-    const finalTitle = chooseResumeHeadline(profileTitle, options.roleType);
-    steps.push({
-      step: 'title',
-      model: finalTitle === profileTitle ? 'profile' : 'job title',
-    });
 
     this.gateway.emitProgress(options.resumeId, { step: 'jd-requirements' });
 
@@ -315,7 +321,7 @@ export class ChunkedResumeBuilder {
     steps.push({ step: 'jd-requirements', model: models.jdExtraction });
 
     const mostRecentCompany = getMostRecentCompany(sortedCompanies);
-    const jdRoleTitle = options.roleType?.trim() || finalTitle;
+    const jdRoleTitle = options.roleType?.trim() || profileTitle;
     const companySummaries = sortedCompanies.map(
       (c) => `${c.company}: ${c.product}`,
     );
@@ -384,9 +390,104 @@ export class ChunkedResumeBuilder {
       Awaited<ReturnType<AiService['generateCompanyExperience']>>
     >();
 
-    this.gateway.emitProgress(options.resumeId, { step: 'summary' });
+    await this.runWithConcurrency(
+      sortedCompanies,
+      EXPERIENCE_CONCURRENCY_LIMIT,
+      async (company, index) => {
+        this.gateway.emitProgress(options.resumeId, {
+          step: 'experience',
+          index: index + 1,
+          total,
+        });
 
-    const [summaryResult] = await Promise.all([
+        const jdEligible = isJdEligible(company);
+        const eligibleRecency = eligibleRecencyById.get(company.id);
+
+        try {
+          const result = await withAiUsage({ step: 'experience' }, () =>
+            this.aiService.generateCompanyExperience(
+              cleanedJd,
+              company,
+              experienceSystem,
+              options.apiKeys,
+              experienceModel,
+              {
+                jdAlignment,
+                isMostRecent:
+                  jdEligible && company.id === mostRecentEligibleCompany?.id,
+                recencyRank:
+                  eligibleRecency ??
+                  (company.id === mostRecentCompany?.id ? 0 : index),
+                assignedJdSkills: jdSkillsByCompanyId.get(company.id) ?? [],
+                keyModernSkills,
+                companySkillsCount: options.resumeSettings.companySkillsCount,
+                achievementsCount: options.resumeSettings.achievementsCount,
+                experienceSkillsModel,
+                jdEligible,
+              },
+            ),
+          );
+          experienceByCompanyId.set(company.id, result);
+          steps.push({
+            step: 'experience',
+            model: experienceModel,
+            company: company.company,
+          });
+          return result;
+        } catch (error) {
+          const message =
+            error instanceof Error ? error.message : 'Unknown error';
+          throw new Error(
+            `Experience generation failed for ${company.company}: ${message}`,
+          );
+        }
+      },
+    );
+
+    // One headline for the whole resume, chosen from the generated
+    // experience before the summary is written: the summary, the PDF title
+    // and the ATS score all use it. Past job titles are never changed.
+    this.gateway.emitProgress(options.resumeId, { step: 'title' });
+    const headlineDecision = await this.chooseHeadline({
+      profileTitle,
+      postingTitle: options.roleType,
+      companyName: options.companyName,
+      mode: options.headlineMode,
+      experience: normalizeResumeExperienceBullets(
+        assembleResumeJson({
+          name: options.user.name,
+          contacts: options.user.contacts,
+          candidateProfile: options.user.candidateProfile,
+          companies: options.user.companies,
+          finalTitle: profileTitle,
+          summary: '',
+          skills: [],
+          experienceByCompanyId,
+        }),
+        options.resumeSettings.achievementsCount,
+        options.resumeSettings.companySkillsCount,
+      ).experience,
+    });
+    const finalTitle = headlineDecision.headline;
+    steps.push({
+      step: 'title',
+      model: finalTitle === profileTitle ? 'profile' : 'job title',
+    });
+
+    const skillsContext = {
+      companies: sortedCompanies.map((company) => ({
+        company: company.company,
+        title: company.title,
+        product: company.product,
+        mission: company.mission,
+        roleSkills: experienceByCompanyId.get(company.id)?.skills ?? [],
+      })),
+    };
+
+    // The summary is written for the chosen headline; skills never needed
+    // the summary, so the two run side by side.
+    this.gateway.emitProgress(options.resumeId, { step: 'summary' });
+    const [summaryResult, skillsResult] = await Promise.all([
       withAiUsage({ step: 'summary' }, () =>
         this.aiService.generateSummaryChunk(
           summaryJobContext,
@@ -401,85 +502,19 @@ export class ChunkedResumeBuilder {
           mandatoryJdExperience,
         ),
       ),
-      this.runWithConcurrency(
-        sortedCompanies,
-        EXPERIENCE_CONCURRENCY_LIMIT,
-        async (company, index) => {
-          this.gateway.emitProgress(options.resumeId, {
-            step: 'experience',
-            index: index + 1,
-            total,
-          });
-
-          const jdEligible = isJdEligible(company);
-          const eligibleRecency = eligibleRecencyById.get(company.id);
-
-          try {
-            const result = await withAiUsage({ step: 'experience' }, () =>
-              this.aiService.generateCompanyExperience(
-                cleanedJd,
-                company,
-                experienceSystem,
-                options.apiKeys,
-                experienceModel,
-                {
-                  jdAlignment,
-                  isMostRecent:
-                    jdEligible && company.id === mostRecentEligibleCompany?.id,
-                  recencyRank:
-                    eligibleRecency ??
-                    (company.id === mostRecentCompany?.id ? 0 : index),
-                  assignedJdSkills: jdSkillsByCompanyId.get(company.id) ?? [],
-                  keyModernSkills,
-                  companySkillsCount: options.resumeSettings.companySkillsCount,
-                  achievementsCount: options.resumeSettings.achievementsCount,
-                  experienceSkillsModel,
-                  jdEligible,
-                },
-              ),
-            );
-            experienceByCompanyId.set(company.id, result);
-            steps.push({
-              step: 'experience',
-              model: experienceModel,
-              company: company.company,
-            });
-            return result;
-          } catch (error) {
-            const message =
-              error instanceof Error ? error.message : 'Unknown error';
-            throw new Error(
-              `Experience generation failed for ${company.company}: ${message}`,
-            );
-          }
-        },
+      withAiUsage({ step: 'skills' }, () =>
+        this.aiService.generateSkillsChunk(
+          skillsJobContext,
+          options.user.candidateProfile.baselineSkills,
+          options.resumeSettings,
+          options.apiKeys,
+          skillsModel,
+          skillsContext,
+          jdTechStackSkills,
+        ),
       ),
     ]);
     steps.push({ step: 'summary', model: summaryModel });
-
-    this.gateway.emitProgress(options.resumeId, { step: 'skills' });
-
-    const skillsContext = {
-      companies: sortedCompanies.map((company) => ({
-        company: company.company,
-        title: company.title,
-        product: company.product,
-        mission: company.mission,
-        roleSkills: experienceByCompanyId.get(company.id)?.skills ?? [],
-      })),
-    };
-
-    const skillsResult = await withAiUsage({ step: 'skills' }, () =>
-      this.aiService.generateSkillsChunk(
-        skillsJobContext,
-        options.user.candidateProfile.baselineSkills,
-        options.resumeSettings,
-        options.apiKeys,
-        skillsModel,
-        skillsContext,
-        jdTechStackSkills,
-      ),
-    );
     steps.push({ step: 'skills', model: skillsModel });
 
     const assembled = assembleResumeJson({
@@ -516,7 +551,33 @@ export class ChunkedResumeBuilder {
       resumeJson,
       threadId: `chunked-${options.resumeId}`,
       primaryModel: summaryModel,
-      generationMeta: { chunked: true, mode, steps, ats },
+      generationMeta: {
+        chunked: true,
+        mode,
+        steps,
+        ats,
+        headline: headlineDecision,
+      },
+    };
+  }
+
+  /** The tailored headline, or the profile title when none applies. */
+  private async chooseHeadline(
+    input: Parameters<typeof selectResumeHeadlineWithSemantics>[0] & {
+      profileTitle: string;
+    },
+  ): Promise<StoredHeadlineDecision> {
+    const decision = await selectResumeHeadlineWithSemantics(input);
+    const headline = decision.headline || input.profileTitle;
+    this.logger.log(
+      `Headline (mode: ${decision.mode}): ${headline} — reason: ${decision.reason}, title classification: ${decision.titleClassification ?? 'unknown'}, semantic evidence: ${decision.semanticStatus ?? 'skipped'}${decision.semanticDetail ? ` (${decision.semanticDetail})` : ''}`,
+    );
+    return {
+      headline,
+      mode: decision.mode,
+      reason: decision.reason,
+      titleClassification: decision.titleClassification,
+      semanticStatus: decision.semanticStatus,
     };
   }
 

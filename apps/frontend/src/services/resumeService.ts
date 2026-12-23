@@ -42,6 +42,17 @@ export interface ResumeResponse {
   hasJobDescription?: boolean;
   /** ATS match against the job; null until scored. */
   ats?: ResumeAts | null;
+  /** How the headline was chosen; null for resumes made before it was stored. */
+  headline?: ResumeHeadlineDecision | null;
+}
+
+/** Stored headline decision (generationMeta.headline). */
+export interface ResumeHeadlineDecision {
+  headline: string;
+  mode: HeadlineMode;
+  reason: string;
+  titleClassification?: string;
+  semanticStatus?: string;
 }
 
 /** ATS match of a resume against its job (see packages/shared/src/ats-score.ts). */

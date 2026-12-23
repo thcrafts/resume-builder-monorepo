@@ -396,7 +396,8 @@ export const SPECIALTIES = [
     'ai',
     'ai',
     ['artificial intelligence', 'applied ai', 'ai'],
-    /\b(?:AI[- ]powered (?:applications?|services?|agents?|features?)|AI (?:models?|applications?|agents?|services?|systems?|inference|integrations?)|artificial intelligence (?:models?|applications?|services?|systems?)|LLM (?:applications?|services?|inference)|generative AI (?:applications?|services?))\b/i,
+    // AI covers machine learning: ML and LLM work supports an AI headline.
+    /\b(?:AI[- ]powered (?:applications?|services?|agents?|features?)|AI (?:models?|applications?|agents?|services?|systems?|inference|integrations?)|artificial intelligence (?:models?|applications?|services?|systems?)|LLM (?:applications?|services?|inference)|LLM[- ]based|large language models?|generative AI (?:applications?|services?)|machine learning (?:models?|pipelines?|systems?|inference)|deep learning (?:models?|systems?)|neural networks?)\b/i,
   ),
   specialty(
     'ml',
@@ -1022,6 +1023,8 @@ export const TECHNOLOGIES = [
   technology('Unreal Engine', [], 'game-engine'),
   technology('Solidity', [], 'smart-contract'),
   technology('Ethereum', [], 'blockchain'),
+  technology('PyTorch', [], 'ml'),
+  technology('TensorFlow', [], 'ml'),
 ] as const;
 
 export const DOMAINS = [

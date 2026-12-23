@@ -390,7 +390,7 @@ describe('local semantic matcher', () => {
     );
   });
 
-  it('returns a timeout without starting overlapping CPU work', async () => {
+  it('returns a timeout and starts the next inference only after the CPU work stops', async () => {
     let complete!: (vectors: number[][]) => void;
     const encode = jest.fn(
       () =>
@@ -405,11 +405,63 @@ describe('local semantic matcher', () => {
     expect(await matcher.match([statement], ['frontend'])).toEqual({
       status: 'timeout',
     });
-    expect(await matcher.match([statement], ['frontend'])).toEqual({
-      status: 'busy',
-    });
+    // A second request waits for its turn instead of being skipped.
+    const second = matcher.match([statement], ['frontend']);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(encode).toHaveBeenCalledTimes(1);
     complete([[1, 0]]);
     await new Promise((resolve) => setImmediate(resolve));
-    expect(encode).toHaveBeenCalledTimes(1);
+    expect(encode).toHaveBeenCalledTimes(2);
+    complete([[1, 0]]);
+    expect((await second).status).toBe('used');
+  });
+
+  it('serves parallel requests in turn instead of skipping them', async () => {
+    const encode = jest.fn((texts: string[]) =>
+      Promise.resolve(texts.map(() => [1, 0])),
+    );
+    const matcher = new SemanticMatcher(
+      () => Promise.resolve({ encode, references }),
+      500,
+    );
+    const results = await Promise.all(
+      [1, 2, 3].map(() => matcher.match([statement], ['frontend'])),
+    );
+    expect(results.map(({ status }) => status)).toEqual([
+      'used',
+      'used',
+      'used',
+    ]);
+  });
+
+  it('does not count loading the model against the inference deadline', async () => {
+    const encode = jest.fn((texts: string[]) =>
+      Promise.resolve(texts.map(() => [1, 0])),
+    );
+    const matcher = new SemanticMatcher(
+      () =>
+        new Promise((resolve) =>
+          setTimeout(() => resolve({ encode, references }), 40),
+        ),
+      10,
+    );
+    expect((await matcher.match([statement], ['frontend'])).status).toBe(
+      'used',
+    );
+  });
+
+  it('waits a minute before loading again after a failed load', async () => {
+    let now = 0;
+    const load = jest.fn(() => Promise.reject(new Error('missing model')));
+    const matcher = new SemanticMatcher(load, 500, undefined, () => now);
+    expect((await matcher.match([statement], ['frontend'])).status).toBe(
+      'unavailable',
+    );
+    now = 30_000;
+    await matcher.match([statement], ['frontend']);
+    expect(load).toHaveBeenCalledTimes(1);
+    now = 61_000;
+    await matcher.match([statement], ['frontend']);
+    expect(load).toHaveBeenCalledTimes(2);
   });
 });

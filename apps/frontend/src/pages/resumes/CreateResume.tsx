@@ -145,6 +145,10 @@ const CreateResume: React.FC = () => {
     },
   });
 
+  // Saving JSON replaces a resume when editing one, or when the selected job
+  // already has one (the backend replaces the job's linked resume).
+  const replacing = !!editingResumeId || (generateFromJson && !!job?.application?.resumeId);
+
   const generateFromJsonRef = React.useRef(generateFromJson);
   generateFromJsonRef.current = generateFromJson;
 
@@ -199,6 +203,23 @@ const CreateResume: React.FC = () => {
     next.delete("jobId");
     setSearchParams(next, { replace: true });
   };
+
+  // Leaving an edit (e.g. the nav link to a new resume) must not keep the
+  // edited resume's company, job description and JSON in the form.
+  const editedRef = React.useRef(false);
+  React.useEffect(() => {
+    if (editingResumeId) {
+      editedRef.current = true;
+      return;
+    }
+    if (!editedRef.current) return;
+    editedRef.current = false;
+    setLoadedResumeId(null);
+    setResumeUpdatedAt(undefined);
+    jsonForm.reset({ companyName: "", roleType: "", jobDescription: "", jsonContent: "" });
+    aiForm.reset({ ...aiForm.getValues(), ...EMPTY_FIELDS });
+    lastPrefillRef.current = EMPTY_FIELDS;
+  }, [editingResumeId, jsonForm, aiForm]);
 
   React.useEffect(() => {
     if (!editingResumeId) return;
@@ -432,8 +453,12 @@ const CreateResume: React.FC = () => {
           </Alert>
         ) : null}
 
-        {editingResumeId ? (
-          <Alert variant="default">Saving replaces the existing resume and preserves its application link.</Alert>
+        {replacing ? (
+          <Alert variant="default">
+            {editingResumeId
+              ? "Saving replaces the existing resume and preserves its application link."
+              : "This job already has a resume. Saving replaces it (its cover letter is removed) and keeps its application link."}
+          </Alert>
         ) : !generateFromJson ? (
           <Alert variant="default">You can start multiple AI resume jobs. Track their progress on the Resumes page.</Alert>
         ) : null}
@@ -476,7 +501,7 @@ const CreateResume: React.FC = () => {
                   Generating…
                 </span>
               ) : (
-                editingResumeId ? "Replace Resume" : "Generate from JSON"
+                replacing ? "Replace Resume" : "Generate from JSON"
               )}
             </Button>
           </form>

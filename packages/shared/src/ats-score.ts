@@ -421,16 +421,6 @@ export function isHeadlineCompatible(profileTitle: string, jobTitle: string): bo
   return profileFamily === 'software_eng' && jobFamily === 'data' && AI_ENGINEER.test(job) && !/\b(scientist|analyst)\b/i.test(job);
 }
 
-/** Headline for a tailored resume: the job's cleaned title when it fits, else the profile title. */
-export function chooseResumeHeadline(profileTitle: string, jobTitle: string | undefined): string {
-  const profile = (profileTitle ?? '').trim();
-  const job = cleanJobTitle(jobTitle ?? '');
-  if (job && isHeadlineCompatible(profile, job)) {
-    return job;
-  }
-  return profile || job;
-}
-
 const TITLE_STOPWORDS = new Set(['the', 'and', 'of', 'for', 'a', 'an', 'to', 'in', 'with', 'at', 'iii', 'ii', 'iv', 'i', 'l1', 'l2', 'l3', 'l4', 'l5']);
 
 function titleTokens(title: string): string[] {

@@ -47,7 +47,7 @@ Manual checks after local setup (`npm run dev`, MongoDB up, backend **:3001**, f
 
 - [ ] Without API key → generate shows error (SSE `type:error` or toast)
 - [ ] Without complete candidate profile → blocked client-side and/or server error listing fields
-- [ ] With key + complete profile: submit generate → receive `resumeId`; progress steps visible (`title` → `jd-requirements` → `summary` / `experience` → `skills` → `ats`)
+- [ ] With key + complete profile: submit generate → receive `resumeId`; progress steps visible (`jd-requirements` → `experience` → `title` (headline) → `summary` → `ats`)
 - [ ] On success → socket `generate:done`; status `completed`; JSON present
 - [ ] Static fields (name, contact, education, company names/dates) unchanged vs profile
 - [ ] Experience bullets mention product/mission; numbers appear only where the company context states them

@@ -15,7 +15,11 @@ import { ResumesGateway } from './resumes.gateway';
 import { Types, Model } from 'mongoose';
 
 import { Resume } from './schemas/resume.schema';
-import { profileEvidence, type StoredAtsScore } from './chunked-resume.builder';
+import {
+  profileEvidence,
+  type StoredAtsScore,
+  type StoredHeadlineDecision,
+} from './chunked-resume.builder';
 import { computeStoredResumeAts } from './resume-ats.service';
 import type { FromJsonDto } from './dto/from-json.dto';
 import { ResumeSearchService } from '../jobs/resume-search.service';
@@ -37,6 +41,8 @@ type ResumeListItem = Omit<
   hasJobDescription: boolean;
   /** ATS match against the job (null until scored). */
   ats: StoredAtsScore | null;
+  /** How the headline was chosen (null for older resumes). */
+  headline: StoredHeadlineDecision | null;
 };
 import { User } from '../users/schemas/user.schema';
 import {
@@ -309,8 +315,10 @@ export class ResumesService implements OnApplicationBootstrap {
         .exec();
       if (linked && (!linked.jobId || linked.jobId === jobId)) return linked;
     }
+    // Only finished resumes are replaced: failed or still-generating ones
+    // for the job never block saving (a new resume is made instead).
     const matches = await this.resumeModel
-      .find({ userId, jobId })
+      .find({ userId, jobId, status: 'completed' })
       .limit(2)
       .exec();
     if (matches.length > 1) {
@@ -391,7 +399,8 @@ export class ResumesService implements OnApplicationBootstrap {
             ...(jobId ? { jobId } : {}),
             generationMeta: ats ? { ats } : {},
           },
-          $unset: { failureMessage: '', atsUnscorable: '' },
+          // The cover letter was written for the replaced content.
+          $unset: { failureMessage: '', atsUnscorable: '', coverLetter: '' },
         },
         { new: true, strict: false },
       )
@@ -572,8 +581,14 @@ export class ResumesService implements OnApplicationBootstrap {
       throw new NotFoundException('Resume not found');
     }
 
+    // Side data: leaves updatedAt alone, which the JSON editor's "this
+    // resume has changed" check compares.
     await this.resumeModel
-      .updateOne({ _id: resumeId, userId }, { $set: { coverLetter } })
+      .updateOne(
+        { _id: resumeId, userId },
+        { $set: { coverLetter } },
+        { timestamps: false },
+      )
       .exec();
   }
 
@@ -594,6 +609,8 @@ export class ResumesService implements OnApplicationBootstrap {
       .updateOne(
         { _id: resumeId, userId },
         { $push: { answers: { $each: cleaned } } },
+        // Side data: leaves updatedAt (the JSON editor's check) alone.
+        { timestamps: false },
       )
       .exec();
     if (!result.matchedCount) {
@@ -765,6 +782,7 @@ export class ResumesService implements OnApplicationBootstrap {
               $gt: [{ $strLenCP: { $ifNull: ['$jobDescription', ''] } }, 0],
             },
             ats: { $ifNull: ['$generationMeta.ats', null] },
+            headline: { $ifNull: ['$generationMeta.headline', null] },
           },
         },
         {
@@ -881,6 +899,28 @@ export class ResumesService implements OnApplicationBootstrap {
           status: best.status as 'completed' | 'in_progress' | 'failed',
         }
       : null;
+  }
+
+  /**
+   * Tie a reused resume to the board job it is used for, unless it already
+   * belongs to one: its completion then marks that job applied.
+   */
+  async attachJobIfMissing(
+    userId: string,
+    resumeId: string,
+    jobId: string,
+  ): Promise<void> {
+    await this.resumeModel
+      .updateOne(
+        {
+          _id: resumeId,
+          userId,
+          $or: [{ jobId: { $exists: false } }, { jobId: null }, { jobId: '' }],
+        },
+        { $set: { jobId } },
+        { timestamps: false },
+      )
+      .exec();
   }
 
   /** Role and company used in file names; 404 when the resume isn't the user's. */

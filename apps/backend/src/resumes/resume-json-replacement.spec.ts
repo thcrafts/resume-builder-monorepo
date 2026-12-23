@@ -43,9 +43,17 @@ function fixture() {
   const update = jest.fn(
     (
       _filter: Record<string, unknown>,
-      { $set }: { $set: Record<string, unknown> },
+      {
+        $set,
+        $unset = {},
+      }: { $set: Record<string, unknown>; $unset?: Record<string, unknown> },
     ) => ({
-      exec: () => Promise.resolve(Object.assign(existing, $set)),
+      exec: () => {
+        Object.assign(existing, $set);
+        for (const key of Object.keys($unset))
+          delete (existing as Record<string, unknown>)[key];
+        return Promise.resolve(existing);
+      },
     }),
   );
   const resumes = new ResumesService(
@@ -118,10 +126,11 @@ describe('JSON resume replacement', () => {
       resumeJson: json,
       companyName: payload.companyName,
       roleType: payload.roleType,
-      coverLetter: 'Existing cover letter',
       answers: [{ question: 'Q', answer: 'A' }],
       generationSource: 'manual',
     });
+    // The old cover letter described the replaced content.
+    expect(f.existing).not.toHaveProperty('coverLetter');
     expect(f.update.mock.calls[0][0]).toMatchObject({
       _id: f.existing._id,
       userId,
@@ -157,7 +166,7 @@ describe('JSON resume replacement', () => {
       fromJsonSchema.parse({ ...payload, jobId }),
       f.res,
     );
-    expect(f.find).toHaveBeenCalledWith({ userId, jobId });
+    expect(f.find).toHaveBeenCalledWith({ userId, jobId, status: 'completed' });
     expect(f.create).not.toHaveBeenCalled();
     expect(f.markFromResume).toHaveBeenCalledWith(
       userId,
@@ -214,6 +223,28 @@ describe('JSON resume replacement', () => {
     ).rejects.toThrow('Multiple resumes');
     expect(f.update).not.toHaveBeenCalled();
     expect(f.create).not.toHaveBeenCalled();
+  });
+
+  it('ignores failed and generating resumes of the job when looking for the one to replace', async () => {
+    const f = fixture();
+    f.forJob.mockResolvedValueOnce({ resumeId: String(new Types.ObjectId()) });
+    // Only completed resumes are candidates; none here, so a new one is made.
+    f.find.mockReturnValueOnce({
+      limit: () => ({ exec: () => Promise.resolve([]) }),
+    });
+    f.create.mockResolvedValueOnce({
+      resume: {} as never,
+      resumeId: String(new Types.ObjectId()),
+      pdfBuffer: Buffer.from('%PDF-'),
+      userName: 'Candidate',
+    });
+    await f.controller.generateFromJson(
+      f.req,
+      fromJsonSchema.parse({ ...payload, jobId }),
+      f.res,
+    );
+    expect(f.find).toHaveBeenCalledWith({ userId, jobId, status: 'completed' });
+    expect(f.create).toHaveBeenCalledTimes(1);
   });
 
   it('restores missing job identity from the existing application', async () => {

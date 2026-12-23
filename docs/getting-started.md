@@ -132,6 +132,10 @@ also started from a Windows folder (e.g. `D:\...\resume-builder-monorepo`),
 Windows `localhost` reaches that copy instead — `npm run dev` in WSL warns
 when it sees one. Stop the other copy with Ctrl+C in its terminal.
 
+**A copy on Windows and one in WSL?** Each has its own database, so accounts
+made in one aren't in the other. To move them, and to run in WSL only, see
+[Windows and WSL](./windows-and-wsl.md).
+
 > The job collector needs a few minutes on the first run to fill the job board
 > (it looks back 3 days). After that it keeps checking for new postings on its
 > own.
@@ -332,6 +336,7 @@ The person must sign out and in again to see the change.
 | Rebuild the extension after an update | `npm run build:extension`, then reload it in `chrome://extensions` |
 | Scan job boards once and exit | `npm run service:once` |
 | Stop Docker containers | `npm run infra:down` |
+| Copy all data to another copy (e.g. Windows → WSL) | `npm run db:export`, then `npm run db:import -- <file>` there ([guide](./windows-and-wsl.md)) |
 
 You can turn the computer off any time: next time `npm run dev` continues where
 it stopped and the collector resumes each board from its last complete scan.

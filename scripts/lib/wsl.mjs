@@ -36,19 +36,19 @@ export function wslAddress() {
 }
 
 /**
- * Windows node.exe processes listening on these ports, as
- * [{ port, folder }] (folder: the project the process runs from, when it
- * can be told). Empty when none, or when Windows can't be asked.
+ * Windows programs listening on these ports, as [{ port, process, folder }]
+ * (process: e.g. "node", "mongod"; folder: for node, the project it runs
+ * from, when it can be told). WSL's own forwarding (wslrelay) is left out.
+ * Empty when none, or when Windows can't be asked.
  */
-export function windowsNodeListeners(ports) {
+export function windowsListeners(ports) {
   const powershell = '/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe';
   if (!isWsl() || !existsSync(powershell)) return [];
   const script =
     `Get-NetTCPConnection -State Listen -LocalPort ${ports.join(',')} -ErrorAction SilentlyContinue | ` +
     `ForEach-Object { $p = Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue; ` +
-    `if ($p.ProcessName -eq 'node') { ` +
-    `$c = (Get-CimInstance Win32_Process -Filter "ProcessId=$($_.OwningProcess)").CommandLine; ` +
-    `'{0}|{1}' -f $_.LocalPort, $c } }`;
+    `$c = if ($p.ProcessName -eq 'node') { (Get-CimInstance Win32_Process -Filter "ProcessId=$($_.OwningProcess)").CommandLine } else { '' }; ` +
+    `'{0}|{1}|{2}' -f $_.LocalPort, $p.ProcessName, $c }`;
   const result = spawnSync(powershell, ['-NoProfile', '-NonInteractive', '-Command', script], {
     cwd: '/mnt/c',
     encoding: 'utf8',
@@ -61,13 +61,14 @@ export function windowsNodeListeners(ports) {
     .map((line) => line.trim())
     .filter(Boolean)
     .map((line) => {
-      const [port, command = ''] = line.split('|');
+      const [port, name = '', command = ''] = line.split('|');
       const folder = /([A-Za-z]:\\[^"|]*?)\\(?:node_modules|apps|packages)\\/.exec(command)?.[1] ?? null;
-      return { port: Number(port), folder };
+      return { port: Number(port), process: name.toLowerCase(), folder };
     })
-    .filter(({ port }) => {
-      if (seen.has(port)) return false;
-      seen.add(port);
+    .filter(({ port, process }) => {
+      const key = `${port}|${process}`;
+      if (process === 'wslrelay' || seen.has(key)) return false;
+      seen.add(key);
       return true;
     });
 }

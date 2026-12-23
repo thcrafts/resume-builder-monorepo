@@ -20,6 +20,8 @@
     "infra:up": "node scripts/compose.mjs up",
     "infra:down": "node scripts/compose.mjs down",
     "infra:status": "node scripts/compose.mjs status",
+    "db:export": "node scripts/db.mjs export",
+    "db:import": "node scripts/db.mjs import",
     "service:setup": "npm run setup -w resume-builder-service",
     "service:once": "npm run once -w resume-builder-service",
     "build": "npm run build -w @resume-builder/shared && npm run build -w resume-builder-backend && npm run build -w resume-builder-frontend && npm run build -w resume-builder-extension",
@@ -27,7 +29,8 @@
     "build:frontend": "npm run build -w resume-builder-frontend",
     "build:extension": "npm run build -w resume-builder-extension",
     "lint": "npm run lint -w resume-builder-backend && npm run lint -w resume-builder-frontend && npm run lint -w resume-builder-extension && npm run lint -w resume-builder-service",
-    "test": "npm run test -w resume-builder-backend && npm run test -w resume-builder-frontend && npm run test -w resume-builder-extension && npm run test -w resume-builder-service",
+    "test": "npm run test -w resume-builder-backend && npm run test -w resume-builder-frontend && npm run test -w resume-builder-extension && npm run test -w resume-builder-service && npm run test:scripts",
+    "test:scripts": "node --test \"scripts/**/*.test.mjs\"",
     "test:e2e": "npm run test:e2e -w resume-builder-backend",
     "typecheck": "npm run build -w @resume-builder/shared && npm run typecheck -w resume-builder-backend && npm run typecheck -w resume-builder-frontend && npm run typecheck -w resume-builder-extension"
   },

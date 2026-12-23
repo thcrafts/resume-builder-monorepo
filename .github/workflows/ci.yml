@@ -41,6 +41,8 @@ jobs:
           npm run test -w resume-builder-backend
           npm run test -w resume-builder-frontend
           npm run test -w resume-builder-extension
+      - name: Script tests (database export / import)
+        run: npm run test:scripts
       - name: Backend end-to-end tests
         run: npm run test:e2e -w resume-builder-backend
       - name: Build

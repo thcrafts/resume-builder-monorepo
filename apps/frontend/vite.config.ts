@@ -222,6 +222,10 @@ export default defineConfig(async ({ mode }) => {
       },
     },
     server: {
+      // IPv4 on every interface: WSL forwards only IPv4 listeners to the
+      // Windows localhost (a bare --host listens on IPv6 [::] only), and the
+      // LAN keeps working.
+      host: '0.0.0.0',
       fs: {
         allow: [
           path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..'),

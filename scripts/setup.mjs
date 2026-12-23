@@ -15,6 +15,7 @@ import { copyFileSync, existsSync, readdirSync, readFileSync, statSync, writeFil
 import { join, resolve } from 'node:path';
 import { ROOT, readEnvFile } from './lib/env.mjs';
 import { dockerDaemonStatus, dockerHelp, ensureInfra, isWin, resolveCompose } from './lib/infra.mjs';
+import { isWsl, windowsNodeListeners, wslAddress } from './lib/wsl.mjs';
 
 const args = new Set(process.argv.slice(2));
 const CHECK = args.has('--check');
@@ -179,6 +180,27 @@ async function checkInfra() {
   ok(`Typesense on http://${result.host}:${result.port}${result.mongoStarted ? ' · MongoDB container started' : ''}`);
 }
 
+/**
+ * Inside WSL the app is opened from a Windows browser: say where, and warn
+ * when a copy started from Windows already holds the ports (then Windows
+ * localhost reaches that copy, not this one).
+ */
+function checkWsl() {
+  if (!isWsl()) return;
+  const address = wslAddress();
+  const taken = windowsNodeListeners([5173, 3001]);
+  if (taken.length) {
+    const folder = taken.find((t) => t.folder)?.folder;
+    warn(
+      `Rolefit is also running on Windows${folder ? ` (${folder})` : ''}, on port ${taken.map((t) => t.port).join(' and ')}.\n` +
+        `      In the Windows browser, localhost reaches that copy. Stop it (Ctrl+C in its terminal)` +
+        `${address ? `, or open this one at https://${address}:5173` : ''}.`,
+    );
+  } else if (!CHECK) {
+    console.log(`[setup] From Windows, open https://localhost:5173${address ? ` (or https://${address}:5173)` : ''}`);
+  }
+}
+
 // ---------------------------------------------------------------------------------
 if (!QUICK) console.log(bold(CHECK ? '\nRolefit — doctor\n' : '\nRolefit — setup\n'));
 checkNode();
@@ -202,6 +224,7 @@ checkEnv();
 checkPython();
 checkShared();
 await checkInfra();
+checkWsl();
 
 if (problems.length) {
   console.log(red(`\n${problems.length} problem(s) to fix — see above.`));

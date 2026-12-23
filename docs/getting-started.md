@@ -121,6 +121,14 @@ first time, the browser warns about the certificate (the website uses its own
 self-signed one): click **Advanced → Proceed to localhost**. Each browser asks
 once. Plain `http://` does not work on port 5173.
 
+**Running it in Ubuntu (WSL) and browsing from Windows:** start it in the
+WSL terminal and open <https://localhost:5173> in the Windows browser. If that
+doesn't load, open the WSL address instead (`npm run dev` prints it, e.g.
+`https://172.20.175.198:5173`). Run **one copy at a time**: if the project is
+also started from a Windows folder (e.g. `D:\...\resume-builder-monorepo`),
+Windows `localhost` reaches that copy instead — `npm run dev` in WSL warns
+when it sees one. Stop the other copy with Ctrl+C in its terminal.
+
 > The job collector needs a few minutes on the first run to fill the job board
 > (it looks back 3 days). After that it keeps checking for new postings on its
 > own.
@@ -332,6 +340,7 @@ Recovery covers postings still available from each source.
 
 | Problem | Fix |
 |---|---|
+| Windows browser: `localhost:5173` refused or shows another copy (Rolefit in WSL) | Stop any copy started from Windows (the WSL `npm run dev` names its folder), use `https://` not `http://`, or open the WSL address `npm run dev` prints. If localhost stopped working after sleep: `wsl --shutdown` in PowerShell, then start again. |
 | `EADDRINUSE ... :3001` | Rolefit is already running in another terminal. Stop it there with Ctrl+C (or close that terminal), then run `npm run dev` again. |
 | Setup says Docker is not running | Open Docker Desktop and wait for *Engine running* (Ubuntu: `sudo systemctl start docker`), then re-run `npm run setup`. |
 | `python` not found (Windows) | Reinstall Python with **Add python.exe to PATH** ticked, open a new terminal, run `npm run service:setup`. |

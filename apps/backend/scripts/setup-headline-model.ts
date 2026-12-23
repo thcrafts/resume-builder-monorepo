@@ -202,6 +202,9 @@ async function startupCheck() {
     process.execPath,
     [
       require.resolve('ts-node/dist/bin.js'),
+      // @resume-builder/shared from source: its build may not exist yet.
+      '-r',
+      'tsconfig-paths/register',
       '--transpile-only',
       __filename,
       '--background',

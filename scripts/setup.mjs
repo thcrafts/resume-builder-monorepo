@@ -206,6 +206,10 @@ if (!QUICK) console.log(bold(CHECK ? '\nRolefit — doctor\n' : '\nRolefit — s
 checkNode();
 checkDeps();
 checkNativeModules();
+checkEnv();
+checkPython();
+checkShared();
+// After the shared build: the headline scripts import @resume-builder/shared.
 if (CHECK) {
   if (run('npm', ['run', 'headline:check', '-w', 'resume-builder-backend'])) {
     ok('local headline model and references ready');
@@ -220,9 +224,6 @@ if (CHECK) {
     warn('Local semantic matching is unavailable. Run npm run headline:setup -w resume-builder-backend when online.');
   }
 }
-checkEnv();
-checkPython();
-checkShared();
 await checkInfra();
 checkWsl();
 

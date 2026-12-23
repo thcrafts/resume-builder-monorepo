@@ -545,6 +545,34 @@ describe('headline-only generation', () => {
   );
 });
 
+describe('generation deadline', () => {
+  it('marks a generation that never finishes as failed', async () => {
+    const markResumeFailed = jest.fn();
+    const exec = (value: unknown) => ({ exec: () => Promise.resolve(value) });
+    const service = new ResumeGenerationService(
+      { findOne: () => exec({ jobDescription: 'x', roleType: 'y' }) } as never,
+      { findById: () => exec({ name: 'Jamie' }) } as never,
+      {
+        getApiKeysForUser: () => Promise.resolve({ openrouter: 'k' }),
+        getResumeSettings: () => Promise.resolve(DEFAULT_RESUME_SETTINGS),
+      } as never,
+      {} as never,
+      { run: () => new Promise(() => undefined) } as never,
+      { markResumeFailed } as never,
+      {} as never,
+    );
+    service.deadlineMs = 20;
+    await expect(
+      service.generateResume('r1', 'owner', 'Jamie'),
+    ).rejects.toThrow('Generation took longer than');
+    expect(markResumeFailed).toHaveBeenCalledWith(
+      'r1',
+      'owner',
+      expect.stringContaining('was stopped'),
+    );
+  });
+});
+
 describe('profile headline mode', () => {
   it('defaults an older profile to Balanced and saves the chosen mode independently', async () => {
     const save = jest.fn().mockResolvedValue(undefined);

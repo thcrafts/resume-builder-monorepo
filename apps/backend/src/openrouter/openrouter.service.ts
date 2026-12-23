@@ -10,6 +10,15 @@ const OPENROUTER_BASE_URL = 'https://openrouter.ai/api/v1';
 const OPENROUTER_APP_TITLE = 'Rolefit';
 const OPENROUTER_MAX_ATTEMPTS = 4;
 const OPENROUTER_RETRY_BASE_MS = 1000;
+/** One completion; a hung request must not keep a resume "Generating". */
+export const OPENROUTER_REQUEST_TIMEOUT_MS = 120_000;
+/** Account endpoints (key usage, credits) answer quickly or not at all. */
+const OPENROUTER_ACCOUNT_TIMEOUT_MS = 15_000;
+/** Sent as HTTP-Referer: OpenRouter attributes usage to this app address. */
+const appUrl = () =>
+  process.env.OPENROUTER_APP_URL ||
+  process.env.FRONTEND_URL?.split(',')[0]?.trim() ||
+  'https://localhost:5173';
 
 interface ChatCompletionMessage {
   content?: string | null;
@@ -122,6 +131,7 @@ export class OpenRouterService {
       /^429\b/.test(message) ||
       /\brate[_ ]?limit\b/i.test(message) ||
       /fetch failed/i.test(message) ||
+      /did not answer within/i.test(message) ||
       /networkerror|econnreset|etimedout|socket hang up/i.test(message)
     );
   }
@@ -138,24 +148,32 @@ export class OpenRouterService {
 
     for (let attempt = 1; attempt <= OPENROUTER_MAX_ATTEMPTS; attempt += 1) {
       try {
-        const response = await fetch(
-          `${OPENROUTER_BASE_URL}/chat/completions`,
-          {
+        const signal = AbortSignal.timeout(OPENROUTER_REQUEST_TIMEOUT_MS);
+        let response: Response;
+        let payload: ChatCompletion | OpenRouterErrorBody;
+        try {
+          response = await fetch(`${OPENROUTER_BASE_URL}/chat/completions`, {
             method: 'POST',
             headers: {
               Authorization: `Bearer ${this.resolveApiKey(apiKeys)}`,
               'Content-Type': 'application/json',
-              'HTTP-Referer': 'http://localhost:5173',
+              'HTTP-Referer': appUrl(),
               'X-OpenRouter-Title': OPENROUTER_APP_TITLE,
             },
             // usage.include: ask OpenRouter to report the real cost.
             body: JSON.stringify({ ...body, usage: { include: true } }),
-          },
-        );
-
-        const payload = (await response.json()) as
-          | ChatCompletion
-          | OpenRouterErrorBody;
+            signal,
+          });
+          payload = (await response.json()) as
+            | ChatCompletion
+            | OpenRouterErrorBody;
+        } catch (error) {
+          if (signal.aborted)
+            throw new Error(
+              `OpenRouter did not answer within ${OPENROUTER_REQUEST_TIMEOUT_MS / 1000} s (${String(body.model)})`,
+            );
+          throw error;
+        }
 
         if (!response.ok) {
           const error = this.buildApiError(
@@ -298,6 +316,7 @@ export class OpenRouterService {
     const key = this.resolveApiKey(apiKeys);
     const response = await fetch(`${OPENROUTER_BASE_URL}/key`, {
       headers: { Authorization: `Bearer ${key}` },
+      signal: AbortSignal.timeout(OPENROUTER_ACCOUNT_TIMEOUT_MS),
     });
 
     if (!response.ok) {
@@ -335,6 +354,7 @@ export class OpenRouterService {
     try {
       const response = await fetch(`${OPENROUTER_BASE_URL}/credits`, {
         headers: { Authorization: `Bearer ${key}` },
+        signal: AbortSignal.timeout(OPENROUTER_ACCOUNT_TIMEOUT_MS),
       });
       if (!response.ok) return null;
       const body = (await response.json()) as {

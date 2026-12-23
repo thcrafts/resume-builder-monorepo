@@ -108,7 +108,9 @@ export class OpenRouterModelsService {
       return this.cache.catalog;
     }
 
-    const response = await fetch(OPENROUTER_MODELS_URL);
+    const response = await fetch(OPENROUTER_MODELS_URL, {
+      signal: AbortSignal.timeout(15_000),
+    });
     if (!response.ok) {
       throw new Error('Failed to fetch models from OpenRouter');
     }

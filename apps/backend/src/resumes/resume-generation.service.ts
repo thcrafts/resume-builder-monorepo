@@ -25,6 +25,26 @@ import { withAiUsage } from '../openrouter/usage-context';
 import { ChunkedResumeBuilder } from './chunked-resume.builder';
 import { JobApplicationsService } from '../jobs/job-applications.service';
 
+/** A whole generation; each AI call also has its own timeout. */
+export const GENERATION_DEADLINE_MS = 15 * 60 * 1000;
+
+/** Rejects when `work` hasn't settled in time (the work itself continues). */
+function withDeadline<T>(work: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () =>
+        reject(
+          new Error(
+            `Generation took longer than ${Math.round(ms / 60000)} minutes and was stopped. Retry it.`,
+          ),
+        ),
+      ms,
+    );
+  });
+  return Promise.race([work, deadline]).finally(() => clearTimeout(timer));
+}
+
 /** Per-run choices (Regenerate); unset fields use the user's settings. */
 export interface GenerationOverrides {
   mode?: GenerationMode;
@@ -47,6 +67,9 @@ export class ResumeGenerationService {
     private readonly resumesService: ResumesService,
     private readonly jobApplications: JobApplicationsService,
   ) {}
+
+  /** Overridable in tests. */
+  deadlineMs = GENERATION_DEADLINE_MS;
 
   /**
    * Builds the resume and saves it. On any failure the resume is marked
@@ -84,32 +107,35 @@ export class ResumeGenerationService {
         overrides.headlineMode ?? resume.headlineMode,
       );
       const { resumeJson, threadId, primaryModel, generationMeta } =
-        await withAiUsage({ userId, resumeId, purpose: 'resume', mode }, () =>
-          this.chunkedBuilder.run({
-            mode,
-            model: overrides.model,
-            headlineMode,
-            companyName: resume.companyName,
-            resumeId,
-            jobDescription: resume.jobDescription,
-            roleType: resume.roleType,
-            apiKeys,
-            resumeSettings,
-            user: {
-              name: user.name,
-              contacts: user.contacts ?? [],
-              candidateProfile: user.candidateProfile ?? {
-                professionalTitle: '',
-                education: [],
-                certifications: [],
-                baselineSkills: [],
+        await withDeadline(
+          withAiUsage({ userId, resumeId, purpose: 'resume', mode }, () =>
+            this.chunkedBuilder.run({
+              mode,
+              model: overrides.model,
+              headlineMode,
+              companyName: resume.companyName,
+              resumeId,
+              jobDescription: resume.jobDescription,
+              roleType: resume.roleType,
+              apiKeys,
+              resumeSettings,
+              user: {
+                name: user.name,
+                contacts: user.contacts ?? [],
+                candidateProfile: user.candidateProfile ?? {
+                  professionalTitle: '',
+                  education: [],
+                  certifications: [],
+                  baselineSkills: [],
+                },
+                companies: user.companies ?? [],
+                summaryExperienceYears: user.summaryExperienceYears,
+                instructions: user.instructions,
+                experiencePrompt: user.experiencePrompt,
               },
-              companies: user.companies ?? [],
-              summaryExperienceYears: user.summaryExperienceYears,
-              instructions: user.instructions,
-              experiencePrompt: user.experiencePrompt,
-            },
-          }),
+            }),
+          ),
+          this.deadlineMs,
         );
 
       if (resumeJson.cover_letter) {

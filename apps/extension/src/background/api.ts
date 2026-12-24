@@ -287,6 +287,22 @@ export async function markJobApplied(id: string): Promise<void> {
   if (!res.ok) throw new Error(await readError(res));
 }
 
+/**
+ * An existing resume was used for this board job: mark the job Applied (now,
+ * or when the resume finishes).
+ */
+export async function linkResumeToJob(resumeId: string, jobId: string): Promise<void> {
+  const res = await fetch(
+    await apiUrl(`/api/resumes/${encodeURIComponent(resumeId)}/link-job`),
+    {
+      method: 'POST',
+      headers: await authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ jobId }),
+    },
+  );
+  if (!res.ok) throw new Error(await readError(res));
+}
+
 /** A new resume, or this job's existing one (`existing`), or a failed one retried. */
 export interface StartedResume {
   resumeId: string;

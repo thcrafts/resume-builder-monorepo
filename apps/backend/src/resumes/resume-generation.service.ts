@@ -23,7 +23,7 @@ import {
 } from '@resume-builder/shared';
 import { withAiUsage } from '../openrouter/usage-context';
 import { ChunkedResumeBuilder } from './chunked-resume.builder';
-import { JobApplicationsService } from '../jobs/job-applications.service';
+import { BoardLinkService } from '../jobs/board-link.service';
 import { sanitizeResumeJson } from './resume-json';
 
 /** A whole generation; each AI call also has its own timeout. */
@@ -66,7 +66,7 @@ export class ResumeGenerationService {
     private readonly chunkedBuilder: ChunkedResumeBuilder,
     @Inject(forwardRef(() => ResumesService))
     private readonly resumesService: ResumesService,
-    private readonly jobApplications: JobApplicationsService,
+    private readonly boardLink: BoardLinkService,
   ) {}
 
   /** Overridable in tests. */
@@ -151,9 +151,10 @@ export class ResumeGenerationService {
       );
 
       // Only a finished resume counts as applying to the job it was built for
-      // (covers Generate, Retry and Regenerate). Before emitDone so the job
-      // board, which refreshes on that event, already sees it.
-      await this.jobApplications.markFromResume(userId, resume.jobId, resumeId);
+      // (covers Generate, Retry and Regenerate); without one it is matched
+      // to the board by company + title. Before emitDone so the job board,
+      // which refreshes on that event, already sees it.
+      await this.boardLink.linkFinishedResume(userId, resumeId);
 
       this.gateway.emitDone(resumeId);
 

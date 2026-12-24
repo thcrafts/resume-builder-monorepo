@@ -181,7 +181,7 @@ describe('headline-only generation', () => {
       { emitDone: jest.fn() } as never,
       builder,
       { updateResumeWithGeneratedData: save } as never,
-      { markFromResume: jest.fn() } as never,
+      { linkFinishedResume: jest.fn() } as never,
     );
     await service.generateResume('r1', 'owner');
     expect(save).toHaveBeenCalledTimes(1);
@@ -457,13 +457,14 @@ describe('headline-only generation', () => {
         gateway as never,
         builder,
         resumes,
-        { markFromResume: jest.fn() } as never,
+        { linkFinishedResume: jest.fn() } as never,
       );
       const generate = jest.spyOn(generation, 'generateResume');
       const controller = new ResumesController(
         resumes,
         generation,
         {} as never,
+        { jobIdForCompany: (id?: string) => Promise.resolve(id) } as never,
         {} as never,
       );
       const req = {
@@ -655,6 +656,7 @@ describe('headline setting contract', () => {
       } as never,
       { generateResume } as never,
       {} as never,
+      { jobIdForCompany: (id?: string) => Promise.resolve(id) } as never,
       {} as never,
     );
     return { controller, createInProgress, findReusableResume, generateResume };

@@ -327,7 +327,21 @@ export class JobsService {
     const hitLimit = 5;
     let hits = keys.length
       ? await this.jobModel
-          .find({ canonicalUrl: { $in: keys } }, projection)
+          .find(
+            {
+              $or: [
+                { canonicalUrl: { $in: keys } },
+                // The collector keeps a #fragment in canonicalUrl; the tab URL
+                // has none. Anchored prefixes, so each one is an index range.
+                ...keys.map((k) => ({
+                  canonicalUrl: {
+                    $regex: `^${k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}#`,
+                  },
+                })),
+              ],
+            },
+            projection,
+          )
           .limit(hitLimit)
           .lean()
           .exec()

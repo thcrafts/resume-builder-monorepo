@@ -6,6 +6,7 @@ import { Link, useNavigate, useSearchParams } from "react-router";
 import { toast } from "react-toastify";
 import { ArrowLeft } from "lucide-react";
 import {
+  relatedCompany,
   resolveHeadlineMode,
   validateCandidateProfile,
   type HeadlineMode,
@@ -39,6 +40,8 @@ import { Dialog } from "../../components/ui/dialog";
 import { getJob, type JobDetail } from "../../services/jobService";
 import { useJobBoard } from "../../components/jobs/JobBoardContext";
 import { JobPrefillCard } from "./JobPrefillCard";
+import { BoardMatchChip } from "./BoardMatchChip";
+import type { BoardJobCandidate } from "../../services/jobService";
 import { fallbackAnchorDownload, getFilenameFromContentDisposition } from "../../utils/downloadPdfWithOverwrite";
 import { markForAutoSave, saveResumeFile } from "../../utils/saveResumeFile";
 import { errorMessage } from "../../lib/apiError";
@@ -152,6 +155,19 @@ const CreateResume: React.FC = () => {
     },
   });
 
+  // The company typed now. A prefilled job stays linked while it is still that
+  // company (spelling aside); rewritten for another one, it isn't marked.
+  const aiCompany = aiForm.watch("companyName");
+  const aiRole = aiForm.watch("roleType");
+  const jsonCompany = jsonForm.watch("companyName");
+  const jsonRole = jsonForm.watch("roleType");
+  const companyField = (generateFromJson ? jsonCompany : aiCompany) ?? "";
+  const roleField = (generateFromJson ? jsonRole : aiRole) ?? "";
+  const companyChanged = !!job && !!companyField.trim() && !relatedCompany(companyField, job.company);
+  const linkedJobId = jobId && !companyChanged ? jobId : null;
+  /** Set by "Link" on a board match: attach the job, keep what was typed. */
+  const linkingRef = React.useRef(false);
+
   // Saving JSON replaces a resume when editing one, or when the selected job
   // already has one (the backend replaces the job's linked resume).
   const replacing = !!editingResumeId || (generateFromJson && !!job?.application?.resumeId);
@@ -189,6 +205,16 @@ const CreateResume: React.FC = () => {
     getJob(jobId, controller.signal)
       .then((detail) => {
         const current = (generateFromJsonRef.current ? jsonForm : aiForm).getValues();
+        if (linkingRef.current) {
+          linkingRef.current = false;
+          lastPrefillRef.current = {
+            companyName: current.companyName,
+            roleType: current.roleType,
+            jobDescription: current.jobDescription,
+          };
+          setJob(detail);
+          return;
+        }
         const edited =
           !sameFields(current, lastPrefillRef.current) && !sameFields(current, EMPTY_FIELDS);
         if (edited) setPendingJob(detail);
@@ -204,6 +230,13 @@ const CreateResume: React.FC = () => {
       });
     return () => controller.abort();
   }, [jobId, aiForm, jsonForm, applyJob]);
+
+  const linkBoardJob = (candidate: BoardJobCandidate) => {
+    linkingRef.current = true;
+    const next = new URLSearchParams(searchParams);
+    next.set("jobId", candidate.id);
+    setSearchParams(next);
+  };
 
   const clearJob = () => {
     const next = new URLSearchParams(searchParams);
@@ -349,7 +382,7 @@ const CreateResume: React.FC = () => {
         companyName: data.companyName,
         roleType: data.roleType,
         jobDescription: data.jobDescription,
-        ...(jobId ? { jobId } : {}),
+        ...(linkedJobId ? { jobId: linkedJobId } : {}),
         headlineMode: effectiveHeadlineMode,
       };
 
@@ -360,13 +393,13 @@ const CreateResume: React.FC = () => {
         markForAutoSave(response.resumeId);
         // Fire-and-forget: return to the list so another job can be started.
         toast.success(
-          jobId
+          linkedJobId
             ? "Resume generation started — the job moves to Applied once the resume is ready"
             : "Resume generation started — track progress on the Resumes page",
         );
         // The job now shows under Generating; it becomes Applied when the
         // resume completes (the sidebar refreshes on that socket event).
-        if (jobId) refreshJobBoard();
+        if (linkedJobId) refreshJobBoard();
         aiForm.reset({
           companyName: "",
           roleType: "",
@@ -400,7 +433,7 @@ const CreateResume: React.FC = () => {
         ...(editingResumeId ? { resumeId: editingResumeId, resumeUpdatedAt } : {}),
         aiModel,
         aiVersion,
-        ...(jobId ? { jobId } : {}),
+        ...(linkedJobId ? { jobId: linkedJobId } : {}),
       });
       const resumeId = response.headers["x-resume-id"];
       if (resumeId) {
@@ -411,7 +444,8 @@ const CreateResume: React.FC = () => {
         fallbackAnchorDownload(response.data, filename);
         toast.success(`Resume saved and downloaded as ${filename}`);
       }
-      if (jobId || editingResumeId) refreshJobBoard();
+      // Also a resume typed by hand: it may have matched a board job.
+      refreshJobBoard();
       navigate("/resumes");
     } catch (error: unknown) {
       // fetchBlobPost already turned the server's reason into the message.
@@ -438,7 +472,15 @@ const CreateResume: React.FC = () => {
       </CardHeader>
       <CardContent className="space-y-4">
         {jobId ? (
-          <JobPrefillCard job={job} loading={jobLoading} error={jobError} onClear={clearJob} />
+          <JobPrefillCard
+            job={job}
+            loading={jobLoading}
+            error={jobError}
+            onClear={clearJob}
+            companyChanged={companyChanged}
+          />
+        ) : !editingResumeId ? (
+          <BoardMatchChip company={companyField} title={roleField} onLink={linkBoardJob} />
         ) : null}
 
         <label className="flex items-center gap-2 text-sm">

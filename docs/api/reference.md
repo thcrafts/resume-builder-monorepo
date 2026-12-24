@@ -31,11 +31,11 @@ Auth header for protected routes: `Authorization: Bearer <access_token>`.
 | `PUT` | `/api/users/:id` | JWT + Admin | Update user |
 | `DELETE` | `/api/users/:id` | JWT + Admin | Delete user |
 
-## Resumes (18)
+## Resumes (20)
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
-| `GET` | `/api/resumes` | JWT | Slim list (no JSON/JD/cover letter); optional query: `companyName`, `roleType`, `startDate`, `endDate` |
+| `GET` | `/api/resumes` | JWT | Slim list (no JSON/JD/cover letter); optional query: `companyName`, `roleType`, `startDate`, `endDate`. Each row has `job` (board job + application) or `offBoard` (`{ appliedAt, failedAt }` kept on the resume) |
 | `GET` | `/api/resumes/search?q=` | JWT | `{ ids }` matching company or role (Typesense, typo-tolerant); `ids: null` = search offline |
 | `GET` | `/api/resumes/templates/:template/preview` | JWT | Sample template PDF |
 | `GET` | `/api/resumes/folder` | JWT | `{ local, folder, exists }`: the resume folder, when the browser runs on the computer running the app (`local`) |
@@ -49,6 +49,8 @@ Auth header for protected routes: `Authorization: Bearer <access_token>`.
 | `PUT` | `/api/resumes/:id` | JWT | Rename: `{ companyName, roleType }` |
 | `GET` | `/api/resumes/:id/download` | JWT | Resume PDF, named after the account (`Name.pdf`); `?name=full` → `Name_Role_Company.pdf` |
 | `POST` | `/api/resumes/:id/retry` | JWT | Restart failed AI generation |
+| `PUT` | `/api/resumes/:id/application` | JWT | `{ applied?, failed? }`: Applied / Rejected / Not applied. For a board job's resume this is the job's application; otherwise it is kept on the resume ("Not on board"). Returns `{ appliedAt, failedAt }` |
+| `POST` | `/api/resumes/:id/link-job` | JWT | `{ jobId }`: the extension used this resume for that board job; marks it Applied (now, or when the resume finishes) |
 | `POST` | `/api/resumes/:id/regenerate` | JWT | Generate a completed resume again. Optional body `{ mode?: "normal" \| "optimized", model?: "provider/model-id" }` for this run only: `mode` replaces the profile's generation mode; `model` runs every step on that model. Empty body = profile settings |
 | `GET` | `/api/resumes/:id/download-cover-letter?format=pdf\|txt` | JWT | Cover letter (written on first download) |
 | `DELETE` | `/api/resumes/bulk/delete` | JWT | Body `{ ids: string[] }` |
@@ -102,7 +104,8 @@ SSE error shape: `data: {"type":"error","message":"..."}`.
 }
 ```
 
-With `jobId`, the job is marked applied right away. The PDF response carries
+With `jobId`, the job is marked applied right away; without one, the board
+job with the same company + title is (see [jobs/workflow.md](../jobs/workflow.md#how-a-resume-marks-its-job-applied)). The PDF response carries
 the new resume's id in `X-Resume-Id`, so the web app can save it into the
 resume folder.
 
@@ -112,12 +115,13 @@ resume folder.
 |--------|------|------|-------------|
 | `GET` | `/api/ai/models` | JWT | `{ providers, defaults, economyModel }` catalog with prices (USD / 1M tokens) |
 
-## Jobs (5)
+## Jobs (6)
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
 | `GET` | `/api/jobs` | JWT | Job board for a date window: not applied / generating / applied sections, facets |
 | `GET` | `/api/jobs/match?url=&company=&title=` | JWT | Board job a tab URL belongs to (posting or its application form) + `appliedBefore` (extension) |
+| `GET` | `/api/jobs/lookup?company=&title=` | JWT | Board jobs for a company + title (resume form): `{ jobs: [{ id, title, company, url, postedAt, closed, exact, application }] }` |
 | `GET` | `/api/jobs/:id` | JWT | Job detail with description, application state, `appliedBefore` |
 | `PUT` | `/api/jobs/:id/application` | JWT | `{ applied }` |
 | `PUT` | `/api/jobs/:id/application/failed` | JWT | `{ failed }` (rejected) |

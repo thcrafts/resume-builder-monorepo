@@ -27,6 +27,7 @@ import {
   initials,
   postingHost,
   progressFraction,
+  resumeOutcome,
   ROW_GRID,
   type GenerateProgress,
 } from "./resumeListHelpers";
@@ -41,6 +42,8 @@ export interface RowActions {
   openMoreMenu: (resume: ResumeResponse, anchor: HTMLElement) => void;
   retry: (resume: ResumeResponse) => void;
   toggleRejected: (resume: ResumeResponse) => void;
+  /** Resumes not on the board: Applied ⇄ Not applied. */
+  setApplied: (resume: ResumeResponse, applied: boolean) => void;
 }
 
 interface Props {
@@ -74,23 +77,54 @@ function CompanyAvatar({ name }: { name: string }) {
   );
 }
 
+/** Shown next to the outcome when the resume's job isn't on the job board. */
+function NotOnBoardTag({ compact }: { compact: boolean }) {
+  if (compact) return null;
+  return (
+    <span
+      className="shrink-0 text-[11px] text-muted-foreground"
+      title="This job isn't on the job board, so the state is kept on the resume. It is linked if the job shows up on the board within 30 days."
+    >
+      Not on board
+    </span>
+  );
+}
+
 /**
- * Job-board application outcome. A job counts as applied only once a resume
- * for it finished: until then the pill is a plain "Generating" / "Not
- * applied" label; afterwards one pill flips Applied ⇄ Rejected.
+ * Application outcome: the board job's, or the resume's own when its job
+ * isn't on the board ("Not on board"). A job counts as applied only once a
+ * resume for it finished: until then the pill is a plain "Generating" /
+ * "Not applied" label; afterwards one pill flips Applied ⇄ Rejected.
  */
-function OutcomePill({ resume, busy, onToggle, compact = false }: {
+function OutcomePill({ resume, busy, onToggle, onApply, compact = false }: {
   resume: ResumeResponse;
   busy: boolean;
   onToggle: () => void;
+  onApply: () => void;
   compact?: boolean;
 }) {
-  const job = resume.job;
-  if (!job) {
+  const outcome = resumeOutcome(resume);
+  const generating = resume.status === "in_progress";
+  if (!outcome) {
     return <span className="hidden text-xs text-muted-foreground/60 @3xl:inline">—</span>;
   }
-  if (!job.appliedAt) {
-    const generating = resume.status === "in_progress";
+  if (!outcome.appliedAt) {
+    if (outcome.offBoard && !generating) {
+      return (
+        <span className="hidden items-center gap-2 @3xl:inline-flex">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onApply}
+            title="Mark this application as applied"
+            className="inline-flex h-7 min-w-[132px] items-center justify-center rounded-full border border-border px-2.5 text-xs font-semibold text-muted-foreground transition-colors hover:border-emerald-500/40 hover:text-emerald-700 disabled:opacity-60 dark:hover:text-emerald-300"
+          >
+            Not applied
+          </button>
+          <NotOnBoardTag compact={compact} />
+        </span>
+      );
+    }
     return (
       <span
         title={generating ? "The job becomes Applied when this resume is ready" : "This job is not marked applied"}
@@ -106,38 +140,41 @@ function OutcomePill({ resume, busy, onToggle, compact = false }: {
       </span>
     );
   }
-  const rejected = !!job.failedAt;
-  const since = rejected ? job.failedAt : job.appliedAt;
+  const rejected = !!outcome.failedAt;
+  const since = rejected ? outcome.failedAt : outcome.appliedAt;
   return (
-    <button
-      type="button"
-      disabled={busy}
-      onClick={onToggle}
-      aria-pressed={rejected}
-      aria-label={rejected ? "Rejected — click to undo" : "Applied — click to mark rejected"}
-      title={rejected ? "Undo: mark as still applied" : "Mark this application as rejected"}
-      className={cn(
-        "group/outcome relative inline-flex shrink-0 items-center gap-1.5 overflow-hidden rounded-full border font-semibold transition-colors disabled:opacity-60",
-        compact ? "h-5 px-1.5 text-[10px]" : "h-7 min-w-[132px] px-2.5 text-xs",
-        rejected
-          ? "border-rose-500/35 bg-rose-500/10 text-rose-700 hover:bg-rose-500/15 dark:text-rose-300"
-          : "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-700 dark:text-emerald-300 dark:hover:text-rose-300",
-      )}
-    >
-      {/* Resting label */}
-      <span className={cn("inline-flex items-center gap-1.5", !compact && "transition-opacity group-hover/outcome:opacity-0 group-focus-visible/outcome:opacity-0")}>
-        {rejected ? <XCircle className="h-3.5 w-3.5" /> : <Send className="h-3.5 w-3.5" />}
-        {rejected ? "Rejected" : "Applied"}
-        {since && !compact ? <span className="font-normal opacity-70">· {relativeTime(since)}</span> : null}
-      </span>
-      {/* Hover label: what a click does */}
-      {!compact ? (
-        <span className="absolute inset-0 inline-flex items-center justify-center gap-1.5 opacity-0 transition-opacity group-hover/outcome:opacity-100 group-focus-visible/outcome:opacity-100">
-          {rejected ? <RotateCcw className="h-3.5 w-3.5" /> : <XCircle className="h-3.5 w-3.5" />}
-          {rejected ? "Undo rejected" : "Mark rejected"}
+    <span className="inline-flex items-center gap-2">
+      <button
+        type="button"
+        disabled={busy}
+        onClick={onToggle}
+        aria-pressed={rejected}
+        aria-label={rejected ? "Rejected — click to undo" : "Applied — click to mark rejected"}
+        title={rejected ? "Undo: mark as still applied" : "Mark this application as rejected"}
+        className={cn(
+          "group/outcome relative inline-flex shrink-0 items-center gap-1.5 overflow-hidden rounded-full border font-semibold transition-colors disabled:opacity-60",
+          compact ? "h-5 px-1.5 text-[10px]" : "h-7 min-w-[132px] px-2.5 text-xs",
+          rejected
+            ? "border-rose-500/35 bg-rose-500/10 text-rose-700 hover:bg-rose-500/15 dark:text-rose-300"
+            : "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-700 dark:text-emerald-300 dark:hover:text-rose-300",
+        )}
+      >
+        {/* Resting label */}
+        <span className={cn("inline-flex items-center gap-1.5", !compact && "transition-opacity group-hover/outcome:opacity-0 group-focus-visible/outcome:opacity-0")}>
+          {rejected ? <XCircle className="h-3.5 w-3.5" /> : <Send className="h-3.5 w-3.5" />}
+          {rejected ? "Rejected" : "Applied"}
+          {since && !compact ? <span className="font-normal opacity-70">· {relativeTime(since)}</span> : null}
         </span>
-      ) : null}
-    </button>
+        {/* Hover label: what a click does */}
+        {!compact ? (
+          <span className="absolute inset-0 inline-flex items-center justify-center gap-1.5 opacity-0 transition-opacity group-hover/outcome:opacity-100 group-focus-visible/outcome:opacity-100">
+            {rejected ? <RotateCcw className="h-3.5 w-3.5" /> : <XCircle className="h-3.5 w-3.5" />}
+            {rejected ? "Undo rejected" : "Mark rejected"}
+          </span>
+        ) : null}
+      </button>
+      {outcome.offBoard ? <NotOnBoardTag compact={compact} /> : null}
+    </span>
   );
 }
 
@@ -284,9 +321,15 @@ function ResumeRowImpl({ resume, progress, selected, downloaded, coverBusy, retr
             <span className="truncate text-xs text-muted-foreground" title={headlineTooltip(resume)}>
               {resume.roleType}
             </span>
-            {resume.job?.appliedAt ? (
+            {resumeOutcome(resume)?.appliedAt ? (
               <div className="shrink-0 @3xl:hidden">
-                <OutcomePill resume={resume} busy={jobBusy} compact onToggle={() => actions.toggleRejected(resume)} />
+                <OutcomePill
+                  resume={resume}
+                  busy={jobBusy}
+                  compact
+                  onToggle={() => actions.toggleRejected(resume)}
+                  onApply={() => actions.setApplied(resume, true)}
+                />
               </div>
             ) : null}
             {ready ? <AtsBadge ats={resume.ats} /> : null}
@@ -294,9 +337,14 @@ function ResumeRowImpl({ resume, progress, selected, downloaded, coverBusy, retr
         </div>
       </div>
 
-      {/* Application outcome (job-board resumes) */}
+      {/* Application outcome (board job, or kept on the resume) */}
       <div className="hidden @3xl:block">
-        <OutcomePill resume={resume} busy={jobBusy} onToggle={() => actions.toggleRejected(resume)} />
+        <OutcomePill
+          resume={resume}
+          busy={jobBusy}
+          onToggle={() => actions.toggleRejected(resume)}
+          onApply={() => actions.setApplied(resume, true)}
+        />
       </div>
 
       {/* Generation status */}

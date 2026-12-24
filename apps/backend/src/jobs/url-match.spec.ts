@@ -34,6 +34,12 @@ describe('urlMatchCandidates', () => {
     ).toBe(false);
   });
 
+  it('also tries the slash before the query that the collector keeps', () => {
+    expect(
+      urlMatchCandidates('https://www.acme.com/careers/?gh_jid=8959715002'),
+    ).toContain('https://www.acme.com/careers/?gh_jid=8959715002');
+  });
+
   it('ignores non-web URLs', () => {
     expect(urlMatchCandidates('chrome://extensions')).toEqual([]);
     expect(urlMatchCandidates('not a url')).toEqual([]);

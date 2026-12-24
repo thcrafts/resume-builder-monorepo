@@ -15,6 +15,8 @@ import { Job, JobSchema } from './schemas/job.schema';
 import { Resume, ResumeSchema } from '../resumes/schemas/resume.schema';
 import { TypesenseService } from './typesense.service';
 import { ResumeSearchService } from './resume-search.service';
+import { BoardJobFinder } from './board-job-finder.service';
+import { BoardLinkService } from './board-link.service';
 
 @Module({
   imports: [
@@ -22,7 +24,7 @@ import { ResumeSearchService } from './resume-search.service';
     MongooseModule.forFeature([
       { name: Job.name, schema: JobSchema },
       { name: JobApplication.name, schema: JobApplicationSchema },
-      // Read-only: 'applied before' checks against resumes built earlier.
+      // 'Applied before' checks, and linking resumes to board jobs.
       { name: Resume.name, schema: ResumeSchema },
     ]),
     UsersModule,
@@ -33,10 +35,14 @@ import { ResumeSearchService } from './resume-search.service';
     JobApplicationsService,
     TypesenseService,
     ResumeSearchService,
+    BoardJobFinder,
+    BoardLinkService,
   ],
   controllers: [JobsController],
   exports: [
     JobApplicationsService,
+    BoardJobFinder,
+    BoardLinkService,
     TypesenseService,
     ResumeSearchService,
     MongooseModule,

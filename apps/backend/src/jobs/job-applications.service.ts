@@ -396,6 +396,19 @@ export class JobApplicationsService {
     return links;
   }
 
+  /** Application state of these jobs (absent = not applied). */
+  async forJobs(
+    userId: string,
+    jobIds: string[],
+  ): Promise<Map<string, ApplicationState>> {
+    if (!jobIds.length) return new Map();
+    const apps = await this.applicationModel
+      .find({ userId: new Types.ObjectId(userId), jobId: { $in: jobIds } })
+      .lean()
+      .exec();
+    return new Map(apps.map((app) => [app.jobId, toState(app)]));
+  }
+
   async forJob(
     userId: string,
     jobId: string,
@@ -471,6 +484,8 @@ export class JobApplicationsService {
     userId: string,
     jobId: string | undefined,
     resumeId: string,
+    /** Applied / Rejected carried over from a resume that wasn't on the board. */
+    state?: { appliedAt: Date | null; failedAt: Date | null },
   ): Promise<void> {
     if (!jobId) return;
     try {
@@ -481,8 +496,8 @@ export class JobApplicationsService {
           {
             $set: { resumeId: new Types.ObjectId(resumeId) },
             $setOnInsert: {
-              appliedAt: new Date(),
-              failedAt: null,
+              appliedAt: state?.appliedAt ?? new Date(),
+              failedAt: state?.failedAt ?? null,
               source: 'auto',
               jobPostedAt: job.postedAt ?? job.firstSeenAt ?? new Date(),
               company: job.company,

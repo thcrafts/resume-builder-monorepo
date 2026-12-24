@@ -139,11 +139,22 @@ export class StatsService {
     from: string,
     to: string,
     tz: string,
+    /** Resumes whose job isn't on the board keep their state themselves. */
+    offBoard = false,
   ) {
     const { start, end } = utcCoverage(from, to);
-    return this.applicationModel
+    const model: Model<JobApplication> | Model<Resume> = offBoard
+      ? this.resumeModel
+      : this.applicationModel;
+    return (model as Model<JobApplication>)
       .aggregate<AppDayRow>([
-        { $match: { ...match, [field]: { $gte: start, $lt: end } } },
+        {
+          $match: {
+            ...match,
+            ...(offBoard ? { jobId: { $in: [null, ''] } } : {}),
+            [field]: { $gte: start, $lt: end },
+          },
+        },
         {
           $group: {
             _id: {
@@ -171,12 +182,19 @@ export class StatsService {
     to: string,
     tz: string,
   ) {
-    const [resumes, applied, rejected] = await Promise.all([
-      this.resumeDays(match, from, to, tz),
-      this.applicationDays(match, 'appliedAt', from, to, tz),
-      this.applicationDays(match, 'failedAt', from, to, tz),
-    ]);
-    return { resumes, applied, rejected };
+    const [resumes, applied, rejected, appliedOff, rejectedOff] =
+      await Promise.all([
+        this.resumeDays(match, from, to, tz),
+        this.applicationDays(match, 'appliedAt', from, to, tz),
+        this.applicationDays(match, 'failedAt', from, to, tz),
+        this.applicationDays(match, 'appliedAt', from, to, tz, true),
+        this.applicationDays(match, 'failedAt', from, to, tz, true),
+      ]);
+    return {
+      resumes,
+      applied: [...applied, ...appliedOff],
+      rejected: [...rejected, ...rejectedOff],
+    };
   }
 
   private fold(

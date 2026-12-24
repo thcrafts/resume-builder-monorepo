@@ -8,6 +8,7 @@ import {
   Plus,
   RefreshCw,
   SearchX,
+  Send,
   Sparkles,
   Trash2,
   Type,
@@ -25,6 +26,7 @@ import {
   downloadCoverLetter,
   retryResume,
   regenerateResume,
+  setResumeApplication,
   searchResumeIds,
   type ResumeResponse,
   type CoverLetterFormat,
@@ -137,6 +139,7 @@ const Resumes: React.FC = () => {
   }, [loadResumes]);
 
   // Socket events update the list immediately. Poll only the active IDs as a fallback.
+  const { refreshKey: jobBoardKey, refresh: refreshJobBoard } = useJobBoard();
   const activeResumeIds = React.useMemo(
     () => resumes.filter((resume) => resume.status === "in_progress").map((resume) => resume._id).sort().join(","),
     [resumes],
@@ -156,6 +159,8 @@ const Resumes: React.FC = () => {
           if (controller.signal.aborted) return;
           if (statuses.length !== batch.length || statuses.some(({ status }) => status !== "in_progress")) {
             await loadRef.current({ silent: true });
+            // Without the socket the job board never hears it finished either.
+            if (!socket.connected) refreshJobBoard();
             break;
           }
         }
@@ -181,7 +186,7 @@ const Resumes: React.FC = () => {
       window.clearInterval(id);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [activeResumeIds]);
+  }, [activeResumeIds, refreshJobBoard]);
 
   // One reload for a burst of triggers: a finished generation fires both the
   // socket event here and a job-board refresh from the sidebar.
@@ -194,7 +199,6 @@ const Resumes: React.FC = () => {
 
   const { generateProgressById, clearProgress } = useGenerationEvents(resumes, setResumes, reloadSoon);
 
-  const { refreshKey: jobBoardKey, refresh: refreshJobBoard } = useJobBoard();
   React.useEffect(() => {
     if (jobBoardKey > 0) reloadSoon();
   }, [jobBoardKey, reloadSoon]);
@@ -383,9 +387,41 @@ const Resumes: React.FC = () => {
     }
   };
 
+  /** Applied / Rejected / Not applied kept on a resume whose job isn't on the board. */
+  const changeOffBoard = async (resume: ResumeResponse, change: { applied?: boolean; failed?: boolean }) => {
+    const before = resume.offBoard ?? { appliedAt: null, failedAt: null };
+    const now = new Date().toISOString();
+    const guess =
+      change.failed !== undefined
+        ? { appliedAt: before.appliedAt ?? now, failedAt: change.failed ? now : null }
+        : change.applied
+          ? { appliedAt: before.appliedAt ?? now, failedAt: before.failedAt }
+          : { appliedAt: null, failedAt: null };
+    const patch = (offBoard: typeof before) =>
+      setResumes((prev) => prev.map((r) => (r._id === resume._id ? { ...r, offBoard } : r)));
+    toggleIn(setJobBusy, resume._id, true);
+    patch(guess);
+    try {
+      patch(await setResumeApplication(resume._id, change));
+    } catch {
+      patch(before);
+      toast.error("Could not update the application");
+    } finally {
+      toggleIn(setJobBusy, resume._id, false);
+    }
+  };
+
+  const handleSetApplied = (resume: ResumeResponse, applied: boolean) => {
+    setMenu(null);
+    if (!resume.job) void changeOffBoard(resume, { applied });
+  };
+
   const handleToggleRejected = async (resume: ResumeResponse) => {
     const job = resume.job;
-    if (!job) return;
+    if (!job) {
+      if (resume.offBoard?.appliedAt) await changeOffBoard(resume, { failed: !resume.offBoard.failedAt });
+      return;
+    }
     const failed = !job.failedAt;
     const patch = (failedAt: string | null) =>
       setResumes((prev) => prev.map((r) => (r.job?.id === job.id && r.job ? { ...r, job: { ...r.job, failedAt } } : r)));
@@ -516,10 +552,10 @@ const Resumes: React.FC = () => {
   };
 
   // Rows are memoized: hand them stable callbacks that always see fresh state.
-  const latest = React.useRef({ handleDownload, openMeta, handleRestart, handleToggleRejected, anchorMenu, viewJd });
+  const latest = React.useRef({ handleDownload, openMeta, handleRestart, handleToggleRejected, handleSetApplied, anchorMenu, viewJd });
   const selectedRef = React.useRef(selected);
   React.useLayoutEffect(() => {
-    latest.current = { handleDownload, openMeta, handleRestart, handleToggleRejected, anchorMenu, viewJd };
+    latest.current = { handleDownload, openMeta, handleRestart, handleToggleRejected, handleSetApplied, anchorMenu, viewJd };
     selectedRef.current = selected;
   });
   const actions = React.useMemo<RowActions>(
@@ -533,6 +569,7 @@ const Resumes: React.FC = () => {
       openMoreMenu: (r, el) => latest.current.anchorMenu("more", r, el),
       retry: (r) => void latest.current.handleRestart(r, "retry"),
       toggleRejected: (r) => void latest.current.handleToggleRejected(r),
+      setApplied: (r, applied) => latest.current.handleSetApplied(r, applied),
     }),
     [],
   );
@@ -694,7 +731,7 @@ const Resumes: React.FC = () => {
                         downloaded={downloaded.has(item.resume._id)}
                         coverBusy={coverBusy.has(item.resume._id)}
                         retrying={retryingId === item.resume._id}
-                        jobBusy={!!item.resume.job && jobBusy.has(item.resume.job.id)}
+                        jobBusy={jobBusy.has(item.resume.job?.id ?? item.resume._id)}
                         actions={actions}
                       />
                     )}
@@ -786,6 +823,17 @@ const Resumes: React.FC = () => {
               >
                 <RefreshCw className="h-4 w-4 text-muted-foreground" /> Regenerate…
               </button>
+              {!menu.resume.job && menu.resume.status === "completed" ? (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={menuItem}
+                  onClick={() => handleSetApplied(menu.resume, !menu.resume.offBoard?.appliedAt)}
+                >
+                  <Send className="h-4 w-4 text-muted-foreground" />
+                  {menu.resume.offBoard?.appliedAt ? "Mark as not applied" : "Mark as applied"}
+                </button>
+              ) : null}
               <div className="my-1 h-px bg-border" />
               <button
                 type="button"

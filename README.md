@@ -25,6 +25,9 @@ Open **<https://localhost:5173>** (accept the self-signed certificate once:
 
 - Running it inside WSL and browsing from Windows, sharing it on your network,
   the browser extension, troubleshooting: [Getting started](./docs/getting-started.md).
+- A copy on Windows and one in WSL, moving accounts and resumes between them:
+  [Windows and WSL](./docs/windows-and-wsl.md).
+- Moving to a new PC (data, keys and `.env` files): [Move to a new PC](./docs/new-pc.md).
 - How it works (workflows, API, architecture): [docs/](./docs/README.md).
 - Browser extension: [docs/extension/README.md](./docs/extension/README.md).
 
@@ -37,11 +40,12 @@ Open **<https://localhost:5173>** (accept the self-signed certificate once:
 | `npm run dev` / `npm start` | Everything at once (re-runs the quick setup checks first) |
 | `npm run dev:backend` · `dev:frontend` · `dev:service` · `dev:extension` | One piece |
 | `npm run infra:up` · `infra:down` · `infra:status` | Typesense (+ MongoDB when needed) in Docker; `infra:up -- --mongo` forces MongoDB |
+| `npm run db:export` · `db:import -- <file>` | Copy the whole database to a file · load it into this copy ([guide](./docs/windows-and-wsl.md)) |
 | `npm run service:setup` · `service:once` | Collector virtualenv · scan the due job boards once |
 | `npm run build` | Build shared, backend, frontend and extension |
 | `npm run typecheck` | Typecheck shared, backend, frontend and extension |
 | `npm run lint` | Lint backend, frontend, extension and collector (no files changed) |
-| `npm run test` | Unit tests: backend (jest), frontend and extension (Vitest), collector (pytest) |
+| `npm run test` | Unit tests: backend (jest), frontend and extension (Vitest), collector (pytest), scripts (node:test) |
 | `npm run test:e2e` | Backend end-to-end tests (needs MongoDB; uses its own database) |
 | `npm run headline:setup -w resume-builder-backend` | Download / rebuild the local headline model (normally automatic) |
 | `npm run headline:explain -w resume-builder-backend` | Show, read-only, which headline each mode gives your saved resumes |

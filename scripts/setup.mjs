@@ -14,8 +14,8 @@ import { randomBytes } from 'node:crypto';
 import { copyFileSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { ROOT, readEnvFile } from './lib/env.mjs';
-import { dockerDaemonStatus, dockerHelp, ensureInfra, isWin, resolveCompose } from './lib/infra.mjs';
-import { isWsl, windowsNodeListeners, wslAddress } from './lib/wsl.mjs';
+import { dockerDaemonStatus, dockerHelp, ensureInfra, infraSettings, isWin, resolveCompose } from './lib/infra.mjs';
+import { isWsl, windowsListeners, wslAddress } from './lib/wsl.mjs';
 
 const args = new Set(process.argv.slice(2));
 const CHECK = args.has('--check');
@@ -195,10 +195,30 @@ async function checkInfra() {
  * when a copy started from Windows already holds the ports (then Windows
  * localhost reaches that copy, not this one).
  */
-function checkWsl() {
+/** Users in this copy's database; null when it can't be asked. */
+async function localUserCount() {
+  try {
+    const { mongodb } = await import('./lib/db-dump.mjs');
+    const env = readEnvFile(BACKEND_ENV);
+    const client = await mongodb().MongoClient.connect(env.DATABASE_URL || 'mongodb://127.0.0.1:27017/ResumeBuilder', {
+      serverSelectionTimeoutMS: 2000,
+    });
+    try {
+      return await client.db().collection('users').estimatedDocumentCount();
+    } finally {
+      await client.close();
+    }
+  } catch {
+    return null;
+  }
+}
+
+async function checkWsl() {
   if (!isWsl()) return;
   const address = wslAddress();
-  const taken = windowsNodeListeners([5173, 3001]);
+  const { mongoIsLocal, mongoPort } = infraSettings();
+  const listeners = windowsListeners([5173, 3001, ...(mongoIsLocal ? [mongoPort] : [])]);
+  const taken = listeners.filter((l) => l.process === 'node' && l.port !== mongoPort);
   if (taken.length) {
     const folder = taken.find((t) => t.folder)?.folder;
     warn(
@@ -208,6 +228,16 @@ function checkWsl() {
     );
   } else if (!CHECK) {
     console.log(`[setup] From Windows, open https://localhost:5173${address ? ` (or https://${address}:5173)` : ''}`);
+  }
+  // A MongoDB installed on Windows is not reachable from WSL: accounts made
+  // with a Windows copy live there, not in this copy's database.
+  const windowsMongo = mongoIsLocal && listeners.some((l) => l.port === mongoPort && l.process === 'mongod');
+  if (windowsMongo && (!QUICK || (await localUserCount()) === 0)) {
+    warn(
+      `A MongoDB also runs on Windows (port ${mongoPort}). This copy can't reach it and uses its own database in WSL,\n` +
+        `      so accounts made with a Windows copy aren't here. To bring them over: npm run db:export on Windows,\n` +
+        `      then npm run db:import -- <file> here. Guide: docs/windows-and-wsl.md`,
+    );
   }
 }
 
@@ -235,7 +265,7 @@ if (CHECK) {
   }
 }
 await checkInfra();
-checkWsl();
+await checkWsl();
 
 if (problems.length) {
   console.log(red(`\n${problems.length} problem(s) to fix — see above.`));

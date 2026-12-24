@@ -226,6 +226,24 @@ export class UsersService {
     } as Partial<ResumeSettings>);
   }
 
+  /**
+   * The saved key in plain text. A key saved under another ENCRYPTION_KEY
+   * (e.g. data copied from another computer) can't be read: say so instead
+   * of failing with a server error.
+   */
+  private readApiKey(encrypted: string | undefined): string | null {
+    if (!encrypted) return null;
+    try {
+      return this.encryptionService.decrypt(encrypted);
+    } catch {
+      throw new BadRequestException({
+        code: 'API_KEY_UNREADABLE',
+        message:
+          "Your saved OpenRouter API key can't be read (it was saved with a different ENCRYPTION_KEY). Enter it again in Settings.",
+      });
+    }
+  }
+
   async getApiKeysForUser(userId: string): Promise<{
     openrouter: string | null;
   }> {
@@ -239,9 +257,7 @@ export class UsersService {
     }
 
     return {
-      openrouter: user.encryptedOpenrouterApiKey
-        ? this.encryptionService.decrypt(user.encryptedOpenrouterApiKey)
-        : null,
+      openrouter: this.readApiKey(user.encryptedOpenrouterApiKey),
     };
   }
 
@@ -386,9 +402,7 @@ export class UsersService {
     }
 
     return {
-      openrouterApiKey: user.encryptedOpenrouterApiKey
-        ? this.encryptionService.decrypt(user.encryptedOpenrouterApiKey)
-        : null,
+      openrouterApiKey: this.readApiKey(user.encryptedOpenrouterApiKey),
     };
   }
 

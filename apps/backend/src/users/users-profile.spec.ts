@@ -77,6 +77,20 @@ describe('profile: OpenRouter API key', () => {
       openrouterApiKey: 'sk-or-v1-abc',
     });
   });
+
+  it('says a key saved under another ENCRYPTION_KEY must be entered again', async () => {
+    const record = await userRecord();
+    const other = new EncryptionService({ get: () => 'other-key' } as never);
+    record.encryptedOpenrouterApiKey = other.encrypt('sk-or-v1-abc');
+    const users = service(record);
+    for (const read of [
+      () => users.getApiKeysForUser('u1'),
+      () => users.revealApiKeys('u1', 'old-password'),
+    ]) {
+      await expect(read()).rejects.toThrow(BadRequestException);
+      await expect(read()).rejects.toThrow(/Enter it again in Settings/);
+    }
+  });
 });
 
 describe('JwtStrategy', () => {
